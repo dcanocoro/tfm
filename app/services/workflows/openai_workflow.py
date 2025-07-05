@@ -1,7 +1,7 @@
 from openai import OpenAI
 from core.config import settings
 from schemas.workflow import WorkflowRequest
-from base import Workflow
+from services.workflows.base import Workflow
 
 class OpenAIWorkflow(Workflow):
     """Implementación sencilla que llama al endpoint chat completions."""

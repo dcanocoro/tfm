@@ -1,4 +1,43 @@
 {
-    "python-envs.pythonProjects": [],
-    "python-envs.defaultEnvManager": "ms-python.python:system"
+  // Theme and UI
+  "workbench.colorTheme": "Default Dark+",
+  "workbench.startupEditor": "none",
+  "editor.semanticHighlighting.enabled": true,
+
+  // Enable semantic token colors (makes 'import', 'def', etc. colorful)
+  "editor.tokenColorCustomizations": {
+    "semanticTokenColors": {}
+  },
+
+  // Python interpreter (adjust this path to match your Python install)
+  "python.defaultInterpreterPath": "c:\\Users\\OMEN\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+
+  // Pylance + type checking
+  "python.languageServer": "Pylance",
+  "python.analysis.typeCheckingMode": "basic",
+  "python.analysis.diagnosticMode": "workspace",
+
+  // Python-specific editor settings
+  "[python]": {
+    "editor.semanticHighlighting.enabled": true,
+    "editor.formatOnType": true,
+    "editor.wordBasedSuggestions": "off",
+    "editor.defaultFormatter": null
+  },
+
+  // Git and terminal
+  "git.enableSmartCommit": true,
+  "terminal.integrated.defaultProfile.windows": "Command Prompt",
+
+  // Optional: Disable unused stuff like Docker Compose LSP
+  "docker.extension.enableComposeLanguageServer": false,
+
+  // Optional: Markdown formatting
+  "[markdown]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+},
+"python.analysis.addHoverSummaries": true,
+"python.analysis.autoFormatStrings": true,
+"python.analysis.autoImportCompletions": true,
+"python.analysis.completeFunctionParens": true
 }
