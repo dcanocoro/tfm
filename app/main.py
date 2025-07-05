@@ -1,6 +1,7 @@
 from fastapi import FastAPI
+from core import auth
 from core.config import settings
-from routes import workflows
+from routes import workflows, auth
 
 app = FastAPI(
     title="AI Orchestrator",
@@ -9,6 +10,7 @@ app = FastAPI(
 )
 
 app.include_router(workflows.router, prefix="/api/v1", tags=["Workflows"])
+app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 
 @app.get("/health")
 def healthcheck():
