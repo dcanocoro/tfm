@@ -1,0 +1,11 @@
+.env
+.env.example
+
+.venv
+.venv\
+\.venv
+venv
+venv\
+Lib
+Scripts
+Include
