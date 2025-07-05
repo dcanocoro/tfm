@@ -1,5 +1,5 @@
 from openai import OpenAI
-from core.config import settings
+from utils.config import settings
 from schemas.workflow import WorkflowRequest
 from services.workflows.base import Workflow
 

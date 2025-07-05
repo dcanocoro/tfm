@@ -5,4 +5,6 @@ python-jose==3.3.0
 openai==1.30.1
 python-dotenv==1.0.1
 pydantic_settings==2.10.1
-httx==0.28.1
+httpx==0.28.1
+sql_alchemy==2.0.41
+

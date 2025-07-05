@@ -11,6 +11,7 @@ app = FastAPI(
 
 app.include_router(workflows.router, prefix="/api/v1", tags=["Workflows"])
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
+app.include_router(financial_qa.router, prefix="/api")
 
 @app.get("/health")
 def healthcheck():

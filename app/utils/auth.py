@@ -4,7 +4,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
 from pydantic import ValidationError
 
-from core.config import settings
+from utils.config import settings
 from schemas.token import TokenData
 
 security = HTTPBearer()
