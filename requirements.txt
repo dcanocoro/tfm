@@ -1,10 +1,12 @@
-fastapi==0.111.0
-uvicorn[standard]==0.30.1
-pydantic==2.8.0
-python-jose==3.3.0
-openai==1.30.1
-python-dotenv==1.0.1
-pydantic_settings==2.10.1
-httpx==0.28.1
-sql_alchemy==2.0.41
+fastapi
+uvicorn[standard]
+pydantic
+python-jose
+openai
+python-dotenv
+pydantic_settings
+httpx
+sql_alchemy
+psycopg2
+passlib
 

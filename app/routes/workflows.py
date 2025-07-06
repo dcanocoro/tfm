@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, status, HTTPException
-from utils.auth import get_current_user
-from schemas.financial_qa import QARequest, QAResponse
-from schemas.workflow import WorkflowRequest
-from schemas.token import TokenData
-from services.workflows.openai_workflow import OpenAIWorkflow
-from services.workflows.financial_qa import run as run_workflow
+from app.utils.auth import get_current_user
+from app.schemas.financial_qa import QARequest, QAResponse
+from app.schemas.workflow import WorkflowRequest
+from app.schemas.token import TokenData
+from app.services.workflows.openai_workflow import OpenAIWorkflow
+from app.services.workflows.financial_qa import run
 
 
 router = APIRouter()

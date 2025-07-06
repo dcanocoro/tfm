@@ -1,6 +1,5 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from app.workflows.financial_qa import run as run_workflow
 
 router = APIRouter()
 

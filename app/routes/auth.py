@@ -4,8 +4,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 
-from utils.auth import create_access_token
-from utils.config import settings
+from app.utils.auth import create_access_token
+from app.utils.config import settings
 
 router = APIRouter()
 

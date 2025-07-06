@@ -4,13 +4,13 @@ from pydantic import BaseModel, Field, validator
 from sqlalchemy.orm import Session
 from sqlalchemy import and_
 from app.db.session import SessionLocal
-from app.db.models import IncomeStatement, BalanceSheets
+from app.tools.models import IncomeStatement, BalanceSheet
 
 ALLOWED_METRICS = {
     "net_income": (IncomeStatement, IncomeStatement.net_income),
     "ebitda": (IncomeStatement, IncomeStatement.ebitda),
-    "total_assets": (BalanceSheets, BalanceSheets.total_assets),
-    "total_liabilities": (BalanceSheets, BalanceSheets.total_liabilities),
+    "total_assets": (BalanceSheet, BalanceSheet.total_assets),
+    "total_liabilities": (BalanceSheet, BalanceSheet.total_liabilities),
     "total_revenue": (IncomeStatement, IncomeStatement.total_revenue),
 }
 

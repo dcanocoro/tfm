@@ -1,8 +1,8 @@
 """Implements the LLM↔tool loop with up to 2 attempts."""
 import json, asyncio
 from typing import Dict, Any
-from app.services.db_query import FinancialQueryParams, query_financials
-from app.services.openai_client import chat_completion
+from app.tools.query_financials import FinancialQueryParams, query_financials
+from app.services.workflows.openai_client import chat_completion
 
 # Tool schema for OpenAI -------------------------------------------------------
 TOOL_SPEC = {

@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from schemas.workflow import WorkflowRequest
+from app.schemas.workflow import WorkflowRequest
 
 class Workflow(ABC):
     """Interfaz base para todos los workflows."""

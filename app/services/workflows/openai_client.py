@@ -1,5 +1,5 @@
 import openai, os
-from utils.config import settings
+from app.utils.config import settings
 
 openai.api_key = settings.OPENAI_API_KEY
 
