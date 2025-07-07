@@ -1,5 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field
+from pydantic import Field, computed_field
 
 
 class Settings(BaseSettings):
@@ -12,7 +12,18 @@ class Settings(BaseSettings):
 
     PORT: int = 8000
 
-    DATABASE_URL: str = "postgresql+psycopg2://postgres:postgres@localhost:5432/metrics"
+    # Database connection parameters
+    DB_USER: str = Field(..., env="DB_USER")
+    DB_PASSWORD: str = Field(..., env="DB_PASSWORD")
+    DB_HOST: str = Field(..., env="DB_HOST")
+    DB_PORT: int = Field(..., env="DB_PORT")
+    DB_NAME: str = Field(..., env="DB_NAME")
+
+    @computed_field
+    @property
+    def DATABASE_URL(self) -> str:
+        """Constructs the database URL from individual components."""
+        return f"postgresql+psycopg2://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

@@ -1,10 +1,10 @@
-import openai, os
+from openai import AsyncOpenAI
 from app.utils.config import settings
 
-openai.api_key = settings.OPENAI_API_KEY
+client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
 
 async def chat_completion(messages: list, tools: list):
-    return await openai.ChatCompletion.acreate(
+    return await client.chat.completions.create(
         model="gpt-4o-mini",  # or gpt-4o
         messages=messages,
         tools=tools,
