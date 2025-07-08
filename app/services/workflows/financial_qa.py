@@ -1,12 +1,12 @@
 
 """Implements the LLM↔tool loop with up to 2 attempts."""
-import json, asyncio, logging
+import json, asyncio
 from typing import Dict, Any
 from app.tools.query_financials import FinancialQueryParams, query_financials
 from app.services.workflows.openai_client import chat_completion
-# Configure logging
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
-logger = logging.getLogger(__name__)
+from app.utils.logging import get_logger
+
+logger = get_logger(__name__)
 # --- Tool schema for OpenAI ---
 TOOL_SPEC = {
     "type": "function",
