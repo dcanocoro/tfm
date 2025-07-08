@@ -9,5 +9,5 @@ venv\
 Lib
 Scripts
 Include
-
 *.pyc
+log.db
