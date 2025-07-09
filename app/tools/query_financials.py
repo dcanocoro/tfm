@@ -45,4 +45,5 @@ def query_financials(params: FinancialQueryParams) -> Dict[str, Any]:
             results[metric] = float(value) if value is not None else None
         logger.info("Financial query completed")
         return results
-    finally:        db.close()
+    finally:
+        db.close()

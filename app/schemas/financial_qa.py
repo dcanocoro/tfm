@@ -1,7 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-router = APIRouter()
 
 class QARequest(BaseModel):
     symbol: str = Field(..., example="TEF")

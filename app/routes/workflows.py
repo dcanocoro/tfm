@@ -30,4 +30,5 @@ async def financial_qa(req: QARequest):
         logger.info("Financial QA completed")
         return QAResponse(answer=answer)
     except Exception as exc:
-        logger.error("Financial QA failed", exc_info=True)        raise HTTPException(status_code=500, detail=str(exc))
+        logger.error("Financial QA failed", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc))

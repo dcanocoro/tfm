@@ -76,4 +76,5 @@ def my_interactions(
     current = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    logger.info("Fetching interaction history", username=current.username)    return repo.list_interactions(db, current.username, limit)
+    logger.info("Fetching interaction history", username=current.username)
+    return repo.list_interactions(db, current.username, limit)
