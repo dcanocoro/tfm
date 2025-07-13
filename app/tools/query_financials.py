@@ -15,6 +15,49 @@ ALLOWED_METRICS = {
     "total_revenue": (IncomeStatement, IncomeStatement.total_revenue),
 }
 
+TOOL_SPEC = {
+    "type": "function",
+    "function": {
+        "name": "query_financials",
+        "description": "Fetch specific financial metrics from the internal database for a given company.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "symbol": {
+                    "type": "string",
+                    "description": "Stock ticker symbol, e.g., AAPL, MSFT"
+                },
+                "metric_names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "net_income",
+                            "ebitda",
+                            "total_assets",
+                            "total_liabilities",
+                            "total_revenue"
+                        ]
+                    },
+                    "description": (
+                        "List of financial metrics to retrieve. "
+                        "Must be one or more of: net_income, ebitda, total_assets, "
+                        "total_liabilities, total_revenue"
+                    )
+                },
+                "year": {
+                    "type": "integer",
+                    "description": "Year for which data is requested (e.g., 2023)",
+                    "minimum": 2020,
+                    "maximum": 2024  # or set dynamically
+                }
+            },
+            "required": ["symbol", "metric_names"]
+        }
+    }
+}
+
+
 logger = get_logger(__name__)
 
 class FinancialQueryParams(BaseModel):

@@ -26,7 +26,10 @@ def login(form: UserLogin, db: Session = Depends(get_db)):
     if not user:
         logger.warning("Login failed", username=form.username)
         raise HTTPException(status_code=401, detail="Incorrect credentials")
-    token = create_access_token({"sub": user.username})
+    token = create_access_token({
+    "sub": user.username,
+    "id": user.id
+    })
     logger.info("Login successful", user_id=user.id)
     return {"access_token": token, "token_type": "bearer"}
 
