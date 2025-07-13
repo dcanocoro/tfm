@@ -14,6 +14,11 @@ class UserPreferences(BaseModel):
 class UserState(BaseModel):
     state: Dict[str, Any] = Field(default_factory=dict)
 
+# ---------- Login ----------
+class UserLogin(BaseModel):
+    username: str
+    password: str = Field(min_length=8)
+
 # ---------- Read ----------
 class UserOut(UserBase, UserPreferences, UserState):
     id: int

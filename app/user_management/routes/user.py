@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, status, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.user_management.schemas.user import UserCreate, UserOut, UserUpdate, UserState
+from app.user_management.schemas.user import UserCreate, UserOut, UserUpdate, UserState, UserLogin
 from app.user_management.schemas.interaction import InteractionOut
 from app.user_management.repositories import users as repo
 from app.utils.auth import get_current_user, create_access_token
@@ -20,7 +20,7 @@ def signup(payload: UserCreate, db: Session = Depends(get_db)):
     return repo.create_user(db, payload)
 
 @router.post("/login")
-def login(form: UserCreate, db: Session = Depends(get_db)):
+def login(form: UserLogin, db: Session = Depends(get_db)):
     logger.info("Login requested", username=form.username)
     user = repo.authenticate_user(db, form.username, form.password)
     if not user:
