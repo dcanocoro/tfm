@@ -6,7 +6,7 @@ from app.db.session import get_db
 from app.user_management.schemas.user import UserCreate, UserOut, UserUpdate, UserState, UserLogin
 from app.user_management.schemas.interaction import InteractionOut
 from app.user_management.repositories import users as repo
-from app.utils.auth import get_current_user, create_access_token
+from app.user_management.services.auth import get_current_user, create_access_token
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, status, HTTPException, Header
 from sqlalchemy.orm import Session
 from app.db.session import get_db
-from app.utils.auth import get_current_user
+from app.user_management.services.auth import get_current_user
 from app.schemas.financial_qa import QARequest, QAResponse
 from app.schemas.workflow import WorkflowRequest
 from app.schemas.token import TokenData
@@ -17,7 +17,7 @@ def execute_openai_workflow(
     body: WorkflowRequest,
     db: Session = Depends(get_db),
     current_user: TokenData = Depends(get_current_user),
-    use_memory: bool = Header(default=False, alias="X-Use-Memory"),
+    use_memory: bool = Header(default=True, alias="X-Use-Memory"),
 ):
     workflow = OpenAIWorkflow()
     if use_memory:
