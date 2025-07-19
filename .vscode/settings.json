@@ -1,6 +1,6 @@
 {
   // Theme and UI
-  "workbench.colorTheme": "Default Dark+",
+  "workbench.colorTheme": "Visual Studio Light",
   "workbench.startupEditor": "none",
   "editor.semanticHighlighting.enabled": true,
 

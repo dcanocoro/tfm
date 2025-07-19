@@ -1,5 +1,3 @@
-app = FastAPI(title="Orquestador Agentes Finanzas", version="0.1.0")
-
 class ChatRequest(BaseModel):
     message: str
     user_feedback: Optional[float] = None  # Permite reforzar

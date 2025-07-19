@@ -22,4 +22,3 @@ class ExecutionEngine:
             outputs.append(self.run_step(state, step))
             state['subworkflow_progress'][name] = state['subworkflow_progress'].get(name, 0) + 1
         return {"type": "subworkflow", "name": name, "outputs": outputs}
-d
