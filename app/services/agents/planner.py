@@ -1,29 +1,37 @@
+# app/services/agents/planner.py
+from __future__ import annotations
+from typing import List, Dict, Any, Tuple, Callable
+import random
+from .agent_state import AgentState
+from .nodes import SUBWORKFLOWS
+
+__all__ = [
+    "RuleBasedPlanner", "EpsilonGreedyBandit", "PolicyPlanner", "MockLLM", "LLMPlanner"
+]
+
 # ---------------- Rule Based Planner -----------------
 class RuleBasedPlanner:
     source = "rule"
 
     def propose(self, state: AgentState) -> List[Dict[str, Any]]:
-        proposals = []
+        proposals: List[Dict[str, Any]] = []
         intent = state.get("intent")
         if intent == "compare_stocks":
-            # Si no hemos corrido todavía el subworkflow completo
-            if not state["subworkflow_progress"].get("compare_stocks") and not any(s['name']=="fetch_financials" for s in state['history_steps']):
+            if not state["subworkflow_progress"].get("compare_stocks") and \
+               not any(s['name'] == "fetch_financials" for s in state['history_steps']):
                 proposals.append({
                     "action": "subworkflow:compare_stocks",
                     "score": 0.95,
                     "reason": "Flujo fijo para comparar acciones",
                     "source": self.source
                 })
-            else:
-                # Si un paso falló se podría reintentar (demo simple)
-                pass
         return proposals
 
 # --------------- Policy Planner (Bandit simple) ---------------
 class EpsilonGreedyBandit:
     def __init__(self, epsilon: float = 0.2):
         self.epsilon = epsilon
-        self.value_counts: Dict[str, Tuple[float, int]] = {}  # action -> (value, n)
+        self.value_counts: Dict[str, Tuple[float, int]] = {}
 
     def select(self, actions: List[str]) -> str:
         unexplored = [a for a in actions if a not in self.value_counts]
@@ -31,7 +39,6 @@ class EpsilonGreedyBandit:
             return random.choice(unexplored)
         if random.random() < self.epsilon:
             return random.choice(actions)
-        # greedy
         return max(actions, key=lambda a: self.value_counts[a][0])
 
     def update(self, action: str, reward: float):
@@ -39,6 +46,7 @@ class EpsilonGreedyBandit:
         n += 1
         new_value = value + (reward - value) / n
         self.value_counts[action] = (new_value, n)
+
 
 class PolicyPlanner:
     source = "policy"
@@ -49,7 +57,6 @@ class PolicyPlanner:
         intent = state.get("intent")
         if intent != "compare_stocks":
             return []
-        # Acciones base del subworkflow (puede proponer pasos individuales)
         remaining = [step for step in SUBWORKFLOWS[intent]
                      if not any(h["name"] == step for h in state["history_steps"])]
         if not remaining:
@@ -57,7 +64,7 @@ class PolicyPlanner:
         chosen = self.bandit.select(remaining)
         return [{
             "action": chosen,
-            "score": 0.6,  # puntuación base; real sería valor estimado
+            "score": 0.6,
             "reason": "Bandit policy propone siguiente paso",
             "source": self.source
         }]
@@ -65,12 +72,12 @@ class PolicyPlanner:
 # --------------- LLM Planner (Mock) ------------------
 class MockLLM:
     def __call__(self, prompt: str) -> str:
-        # Respuesta sintética: asigna puntuaciones aleatorias a pasos potenciales
         lines = []
         for step in SUBWORKFLOWS.get("compare_stocks", []):
             score = round(random.uniform(0.4, 0.8), 2)
-            lines.append(f"{step}|{score}|Razonamiento sintetico")
+            lines.append(f"{step}|{score}|Razonamiento sintético")
         return "\n".join(lines)
+
 
 class LLMPlanner:
     source = "llm"
@@ -92,9 +99,13 @@ class LLMPlanner:
             if len(parts) >= 2:
                 step, score = parts[:2]
                 reason = parts[2] if len(parts) > 2 else ""
+                try:
+                    sc = float(score)
+                except ValueError:
+                    continue
                 props.append({
                     "action": step.strip(),
-                    "score": float(score),
+                    "score": sc,
                     "reason": reason.strip(),
                     "source": self.source
                 })
@@ -106,6 +117,5 @@ class LLMPlanner:
         prompt = self.build_prompt(state)
         raw = self.llm(prompt)
         candidates = self.parse(raw)
-        # Filtrar sólo pasos aún no ejecutados
         executed = {h['name'] for h in state['history_steps']}
         return [c for c in candidates if c['action'] not in executed]

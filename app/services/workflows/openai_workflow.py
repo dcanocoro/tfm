@@ -10,7 +10,7 @@ from app.user_management.repositories.users import (
     patch_user_state,
     log_interaction,
 )
-from app.schemas.token import TokenData  # adjust to your actual location
+from app.user_management.schemas.token import TokenData  # adjust to your actual location
 
 from app.utils.config import settings
 from app.schemas.workflow import WorkflowRequest

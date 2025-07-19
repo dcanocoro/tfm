@@ -1,8 +1,14 @@
 from fastapi import FastAPI
-from app.utils.config import settings
-from app.utils.logging import init_logging, get_logger, LoggingMiddleware
+from fastapi.middleware.cors import CORSMiddleware
+
+# Import routers
 from app.routes import workflows
 from app.user_management.routes import user
+from app.services.agents.endpoint import router as agent_router
+
+# Import util
+from app.utils.config import settings
+from app.utils.logging import init_logging, get_logger, LoggingMiddleware
 
 # Import database-related components
 from app.db.base import Base  # Your declarative base
@@ -11,7 +17,7 @@ from app.db.session import engine  # Your database engine
 # Import all models here so that Base has them registered
 from app.user_management.models.user import User  # noqa
 from app.user_management.models.interaction import InteractionLog  # noqa
-from fastapi.middleware.cors import CORSMiddleware
+
 
 init_logging()
 logger = get_logger(__name__)
@@ -39,6 +45,7 @@ app.add_middleware(LoggingMiddleware)
 
 app.include_router(workflows.router, tags=["Workflows"])
 app.include_router(user.router, tags=["Users"])
+app.include_router(agent_router)
 
 @app.on_event("startup")
 def on_startup():

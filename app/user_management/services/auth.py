@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from passlib.context import CryptContext
 
 from app.utils.config import settings
-from app.schemas.token import TokenData
+from app.user_management.schemas.token import TokenData
 
 security = HTTPBearer()
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")

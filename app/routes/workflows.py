@@ -4,7 +4,7 @@ from app.db.session import get_db
 from app.user_management.services.auth import get_current_user
 from app.schemas.financial_qa import QARequest, QAResponse
 from app.schemas.workflow import WorkflowRequest
-from app.schemas.token import TokenData
+from app.user_management.schemas.token import TokenData
 from app.services.workflows.openai_workflow import OpenAIWorkflow
 from app.services.workflows.financial_qa import FinancialQAWorkflow
 from app.utils.logging import get_logger
