@@ -70,7 +70,10 @@ class AgentController:
                 "rationale": plan.get("rationale"),
                 "result": exec_result,
             }
-            state["history_steps"].append(step_info)
+            if exec_result.get("type") == "step" and state["history_steps"] and state["history_steps"][-1].get("name") == step_name:
+                state["history_steps"][-1].update(step_info)
+            else:
+                state["history_steps"].append(step_info)
 
             # 5. Hooks (reward, métricas, etc.)
             for hook in self.post_step_hooks:

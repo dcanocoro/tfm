@@ -6,6 +6,7 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
+from .schemas import ChatRequest, ChatResponse
 
 # Dependencias externas (ajustar imports reales según tu repo)
 
@@ -52,18 +53,11 @@ from .nodes import SUBWORKFLOWS  # puede usarse para validaciones
 
 ### nuevo
 
-from fastapi import APIRouter
-from pydantic import BaseModel
-from typing import Optional, Dict, Any
-
-from app.services.agents.agent_state import GLOBAL_STATE_STORE
 from app.services.agents.plan.select_plan import CompositePlanner
-from app.services.agents.execution import ExecutionEngine
 from app.services.agents.agent_controller import AgentController
 from app.services.agents.intent.intent_llm import LLMIntentDetector
 from app.services.agents.intent.detect_intent import detect_intent_or_ask
 from app.services.agents.llm_client import LLMClient
-from app.services.agents.planner import RuleBasedPlanner, PolicyPlanner, LLMPlanner, MockLLM
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
@@ -88,19 +82,6 @@ class IntentDetector:
 intent_detector = IntentDetector()
 
 # --------- Schemas ---------
-class ChatRequest(BaseModel):
-    message: str = Field(..., min_length=1, max_length=500)
-    user_feedback: Optional[float] = Field(None, ge=-1.0, le=1.0, description="Refuerzo explícito del usuario (-1 a 1)")
-    session_id: Optional[str] = Field(None, description="Identificador de sesión (para múltiples hilos)")
-
-class ChatResponse(BaseModel):
-    answer: Optional[str]
-    decided_action: Optional[str]
-    intent: Optional[str]
-    state: Dict[str, Any]
-    planning_reason: Optional[str]
-    reward: Optional[float]
-    planner_candidates: Optional[List[Dict[str, Any]]] = None
 
 # --------- Inicialización de Componentes (singleton simple) ---------
 bandit = EpsilonGreedyBandit(epsilon=0.2)
@@ -231,27 +212,15 @@ def chat(req: ChatRequest,
 
 ### nuevo
 
-
-# --- Request / Response ---
-class ChatRequest(BaseModel):
-    message: str
-    session_id: Optional[str] = None
-
-class ChatResponse(BaseModel):
-    answer: Optional[str]
-    decided_action: Optional[str]
-    state: Dict[str, Any]
-    intent: Optional[str]
-    planning_reason: Optional[str]
-
 # --- Componentes ---
 intent_detector = LLMIntentDetector(LLMClient())
+bandit_run = EpsilonGreedyBandit()
 planner = CompositePlanner([
     RuleBasedPlanner(),
-    PolicyPlanner(None),
+    PolicyPlanner(bandit_run),
     LLMPlanner(MockLLM())
 ])
-executor = ExecutionEngine()
+executor = ExecutionEngine(STEP_REGISTRY)
 controller = AgentController(planner=planner, executor=executor, max_steps=1)
 
 # --- Endpoint ---

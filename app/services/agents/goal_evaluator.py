@@ -44,11 +44,8 @@ class GoalEvaluator:
     def __init__(self, llm_client: LLMClient):
         self.llm = llm_client
 
-    def __call__(self, state: AgentState) -> bool:
-        """
-        No detiene por sí solo: devuelve True si el LLM considera que se ha llegado a un posible fin,
-        pero requiere validación humana fuera del controller.
-        """
+    def evaluate(self, state: AgentState) -> GoalEvaluation:
+        """Evalúa vía LLM si se alcanzó el objetivo y devuelve un objeto GoalEvaluation."""
         messages = [
             {
                 "role": "system",
@@ -89,19 +86,25 @@ class GoalEvaluator:
             response = self.llm.chat(messages, functions=functions, function_call={"name": "evaluate_goal_status"})
             args = json.loads(response["message"].function_call.arguments)
 
-            # Guardamos trazabilidad
             state["meta"]["goal_evaluation"] = {
                 "llm_result": args,
                 "latency": response["latency"],
             }
 
-            # Devolvemos solo si goal_reached AND no requiere confirmación explícita
-            return args["goal_reached"] and not args.get("need_user_confirmation", True)
+            return GoalEvaluation(
+                goal_reached=args.get("goal_reached", False),
+                reasoning=args.get("reasoning", ""),
+                need_user_confirmation=args.get("need_user_confirmation", True),
+                strategy="llm",
+            )
 
         except Exception as e:
-            # Fallback: nunca parar automáticamente si falla
             state["meta"]["goal_evaluation"] = {"error": str(e)}
-            return False
+            return GoalEvaluation(False, strategy="error", error=str(e))
+
+    def __call__(self, state: AgentState) -> bool:
+        evaluation = self.evaluate(state)
+        return evaluation.goal_reached and not evaluation.need_user_confirmation
 
 
 def heuristic_goal_probe(state: AgentState) -> GoalEvaluation:

@@ -1,5 +1,5 @@
 from typing import Dict, Any, Optional
-from pydantic import BaseModel
+from app.services.agents.schemas import ChatRequest, ChatResponse
 
 from app.services.agents.intent.intent_llm import LLMIntentDetector
 from app.services.agents.agent_state import AgentState
@@ -7,16 +7,7 @@ from app.services.agents.intent.intent_rules import generate_rule_candidates
 from app.services.agents.llm_client import LLMClient
 
 
-class ChatRequest(BaseModel):
-    message: str
-    session_id: Optional[str] = None
 
-class ChatResponse(BaseModel):
-    answer: Optional[str]
-    decided_action: Optional[str]
-    state: Dict[str, Any]
-    intent: Optional[str]
-    planning_reason: Optional[str]
 
 intent_detector = LLMIntentDetector(LLMClient())
 
