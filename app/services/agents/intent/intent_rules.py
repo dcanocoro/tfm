@@ -24,4 +24,5 @@ def generate_rule_candidates(message: str) -> List[CandidateIntent]:
                 rule_confidence=min(conf, 0.9),
                 evidence="keyword + tickers"
             ))
+    print(f"Generated rule candidates: {cands}")
     return cands

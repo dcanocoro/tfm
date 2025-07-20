@@ -83,6 +83,7 @@ class LLMIntentDetector:
                 {"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}
             ], functions=FUNCTIONS)
+            print(f"LLM response: {resp['message']}")
             latency_ms = int(resp["latency"] * 1000)
             msg = resp["message"]
         except Exception as e:

@@ -4,7 +4,7 @@ from pydantic import Field, computed_field
 
 class Settings(BaseSettings):
     """Configuration settings for the application."""
-    OPENAI_API_KEY: str = Field("dummy", env='OPENAI_API_KEY')
+    OPENAI_API_KEY: str = Field(..., env='OPENAI_API_KEY')
 
     SECRET_KEY: str = Field("secret", env="SECRET_KEY")
     ALGORITHM: str = "HS256"

@@ -3,13 +3,15 @@ import json
 import hashlib
 from typing import List, Dict, Any, Optional
 from openai import OpenAI
+from app.utils.config import settings  # ajusta el path si es necesario
+
 
 class LLMClient:
-    def __init__(self, model: str = "gpt-4o-mini", temperature: float = 0, timeout: int = 30):
-        self.client = OpenAI()
+    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-4o-mini", temperature: float = 0, timeout: int = 30):
+        self.client = OpenAI(api_key=settings.OPENAI_API_KEY, timeout=timeout)
+
         self.model = model
         self.temperature = temperature
-        self.timeout = timeout
 
     def chat(self, messages: List[Dict[str, str]], functions: Optional[List[Dict[str, Any]]] = None,
              function_call: str = "auto") -> Dict[str, Any]:

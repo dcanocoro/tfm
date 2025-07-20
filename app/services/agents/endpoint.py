@@ -38,7 +38,9 @@ try:
     from utils.config import Settings
     settings = Settings()
 except Exception:  # pragma: no cover
-    class DummySettings: MAX_AGENT_TOKENS = 4000
+    class DummySettings:
+        MAX_AGENT_TOKENS = 4000
+        OPENAI_API_KEY: Optional[str] = None
     settings = DummySettings()
 
 from sqlalchemy.orm import Session  # tipo para hints
@@ -213,7 +215,7 @@ def chat(req: ChatRequest,
 ### nuevo
 
 # --- Componentes ---
-intent_detector = LLMIntentDetector(LLMClient())
+intent_detector = LLMIntentDetector(LLMClient(api_key=getattr(settings, "OPENAI_API_KEY", None)))
 bandit_run = EpsilonGreedyBandit()
 planner = CompositePlanner([
     RuleBasedPlanner(),
@@ -229,9 +231,12 @@ def chat(req: ChatRequest):
     session_key = f"default:{req.session_id or 'session'}"
     state = GLOBAL_STATE_STORE.get_or_create(session_key)
     state["conversation"].append({"role": "user", "content": req.message})
+    print(f"Received message: {req.message}")
+    print(f"Current state: {state}")
 
     # Detect intent
     early_response = detect_intent_or_ask(state, req.message)
+    print(f"Intent detected: {state.get('intent')}")
     if early_response:
         return early_response
 
