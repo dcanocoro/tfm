@@ -50,8 +50,28 @@ from .learner import Learner
 from .nodes import STEP_REGISTRY  # asegura registro de pasos
 from .nodes import SUBWORKFLOWS  # puede usarse para validaciones
 
-logger = get_logger(__name__)
+### nuevo
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+from typing import Optional, Dict, Any
+
+from app.services.agents.agent_state import GLOBAL_STATE_STORE
+from app.services.agents.plan.select_plan import CompositePlanner
+from app.services.agents.execution import ExecutionEngine
+from app.services.agents.agent_controller import AgentController
+from app.services.agents.intent.intent_llm import LLMIntentDetector
+from app.services.agents.intent.detect_intent import detect_intent_or_ask
+from app.services.agents.llm_client import LLMClient
+from app.services.agents.planner import RuleBasedPlanner, PolicyPlanner, LLMPlanner, MockLLM
+
 router = APIRouter(prefix="/agent", tags=["agent"])
+
+### Viejeo
+
+
+logger = get_logger(__name__)
+
 
 # --------- Intent Detector (Mock) ---------
 TICKER_REGEX = re.compile(r"\b[A-Z]{2,6}\b")
@@ -206,4 +226,55 @@ def chat(req: ChatRequest,
         planning_reason=decision.get('reason'),
         reward=reward,
         planner_candidates=all_candidates
+    )
+
+
+### nuevo
+
+
+# --- Request / Response ---
+class ChatRequest(BaseModel):
+    message: str
+    session_id: Optional[str] = None
+
+class ChatResponse(BaseModel):
+    answer: Optional[str]
+    decided_action: Optional[str]
+    state: Dict[str, Any]
+    intent: Optional[str]
+    planning_reason: Optional[str]
+
+# --- Componentes ---
+intent_detector = LLMIntentDetector(LLMClient())
+planner = CompositePlanner([
+    RuleBasedPlanner(),
+    PolicyPlanner(None),
+    LLMPlanner(MockLLM())
+])
+executor = ExecutionEngine()
+controller = AgentController(planner=planner, executor=executor, max_steps=1)
+
+# --- Endpoint ---
+@router.post("/run", response_model=ChatResponse)
+def chat(req: ChatRequest):
+    session_key = f"default:{req.session_id or 'session'}"
+    state = GLOBAL_STATE_STORE.get_or_create(session_key)
+    state["conversation"].append({"role": "user", "content": req.message})
+
+    # Detect intent
+    early_response = detect_intent_or_ask(state, req.message)
+    if early_response:
+        return early_response
+
+    # Run controller
+    final_state = controller.run(state)
+    last_step = final_state["history_steps"][-1] if final_state["history_steps"] else {}
+    answer = final_state.get("last_answer") or f"Ejecutado paso: {last_step.get('name')}"
+
+    return ChatResponse(
+        answer=answer,
+        decided_action=last_step.get("name"),
+        intent=final_state.get("intent"),
+        state=final_state.snapshot(),
+        planning_reason=last_step.get("rationale")
     )

@@ -12,7 +12,6 @@ __all__ = [
 class AgentState(dict):
     """Estado observable y acumulado del agente.
     Deriva de dict para serialización directa (JSON) y flexibilidad.
-    Campos volátiles (p.e. working_memory) se excluyen en snapshot.
     """
     def __init__(self, **kwargs):
         super().__init__()
@@ -22,11 +21,18 @@ class AgentState(dict):
         self["slots"] = kwargs.get("slots", {})
         self["user"] = kwargs.get("user", {"risk_profile": None})
         self["history_steps"]: List[Dict[str, Any]] = kwargs.get("history_steps", [])
-        self["meta"] = kwargs.get("meta", {"cost_tokens": 0, "start_time": time.time()})
-        self["working_memory"] = kwargs.get("working_memory", {})  # Volátil
+        self["meta"] = kwargs.get("meta", {
+            "cost_tokens": 0,
+            "start_time": time.time(),
+            "intent_confidence": None,
+            "intent_strategy": None,
+            "intent_history": [],
+            "intent_trace": None
+        })
+        self["working_memory"] = kwargs.get("working_memory", {})  # volátil
         self["subworkflow_progress"] = kwargs.get("subworkflow_progress", {})
         self["last_answer"] = kwargs.get("last_answer")
-        self["session_id"] = kwargs.get("session_id")  # opcional multi‑sesión
+        self["session_id"] = kwargs.get("session_id")
 
     # Features para la política aprendida / bandit (extensible)
     def feature_vector(self) -> Dict[str, Any]:
@@ -45,7 +51,7 @@ class AgentState(dict):
 
     def to_jsonable(self) -> Dict[str, Any]:
         return json.loads(json.dumps(self.snapshot()))  # deep copy básica
-
+    
 
 class AgentStateStore:
     """Store concurrente in‑memory + interfaz de persistencia.

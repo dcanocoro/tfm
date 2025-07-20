@@ -5,6 +5,10 @@ import random
 from .agent_state import AgentState
 from .nodes import SUBWORKFLOWS
 
+
+from app.services.agents.agent_state import AgentState
+
+
 __all__ = [
     "RuleBasedPlanner", "EpsilonGreedyBandit", "PolicyPlanner", "MockLLM", "LLMPlanner"
 ]
