@@ -1,0 +1,63 @@
+from __future__ import annotations
+import time
+from typing import Any, AsyncIterator, Dict, List, Optional
+
+from app.services.agents.llm_client.base_adapter import BaseAdapter
+from app.utils.config import settings
+
+
+
+
+class OpenAIAdapter(BaseAdapter):
+    """Thin wrapper around the official *openai* SDK."""
+
+    def __init__(
+        self,
+        model: str = "gpt-4o-mini",
+        temperature: float = 0,
+        timeout: int = 30,
+        api_key: Optional[str] = None,
+    ) -> None:
+        super().__init__(model, temperature)
+        from openai import OpenAI  # local import to avoid mandatory dep if unused
+
+        self._client = OpenAI(api_key=api_key or settings.OPENAI_API_KEY, timeout=timeout)
+
+    # ---------- blocking ----------------------------------------------
+    def chat(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        functions: Optional[List[Dict[str, Any]]] = None,
+        function_call: str = "auto",
+        **kwargs,
+    ) -> Dict[str, Any]:
+        start = time.perf_counter()
+        resp = self._client.chat.completions.create(
+            model=self.model,
+            messages=messages,
+            temperature=self.temperature,
+            functions=functions,
+            function_call=function_call if functions else None,
+            **kwargs,
+        )
+        latency = time.perf_counter() - start
+        choice = resp.choices[0]
+        return {
+            "raw": resp,
+            "message": choice.message,
+            "latency": latency,
+            "usage": getattr(resp, "usage", None),
+        }
+
+    # ---------- streaming ---------------------------------------------
+    async def stream(self, messages: List[Dict[str, str]], **kwargs) -> AsyncIterator[str]:
+        stream = self._client.chat.completions.create(
+            model=self.model,
+            messages=messages,
+            temperature=self.temperature,
+            stream=True,
+            **kwargs,
+        )
+        async for chunk in stream:  # type: ignore[attr-defined]
+            yield chunk.choices[0].delta.content or ""

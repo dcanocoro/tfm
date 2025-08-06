@@ -6,7 +6,7 @@ from typing import List, Dict, Any, Optional
 from app.services.agents.intent.intent_specs import INTENT_SPECS
 from app.services.agents.intent.intent_rules import CandidateIntent
 from app.services.agents.agent_state import AgentState
-from app.services.agents.llm_client import LLMClient
+from app.services.agents.llm_client.llm_client import LLMClient
 
 FAST_ACCEPT_THRESHOLD = 0.90
 FALLBACK_THRESHOLD = 0.60

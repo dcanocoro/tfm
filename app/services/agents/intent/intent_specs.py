@@ -27,3 +27,4 @@ register(IntentSpec(
         "Diferencias entre Google y Microsoft"
     ]
 ))
+

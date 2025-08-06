@@ -1,6 +1,7 @@
 from typing import List, Dict, Any
 from app.services.agents.agent_state import AgentState
 
+
 class LLMPlanner:
     source = "llm"
 
@@ -12,11 +13,20 @@ class LLMPlanner:
         remaining = [s for s in ["fetch_financials", "normalize_metrics", "llm_explain"] if s not in executed]
         if not remaining:
             return []
+        
         prompt = f"Ya se ejecutaron: {list(executed)}. ¿Qué paso sigue entre: {remaining}?"
-        response = self.llm(prompt)
+
+        messages = [
+            {"role": "system", "content": "Eres un planificador de pasos del agente."},
+            {"role": "user", "content": prompt},
+        ]
+
+        response = self.llm.chat(messages)
+        llm_reply = response["message"].content
+
         return [{
             "action": remaining[0],
             "score": 0.9,
-            "reason": response.strip(),
+            "reason": llm_reply.strip(),
             "source": self.source
         }]

@@ -1,39 +1,168 @@
-from typing import Dict, Any, Optional
-from app.services.agents.schemas import ChatRequest, ChatResponse
+# intent/simplified_intent.py
+"""
+Simplified semantic intent detection module using OpenAI's structured output API.
 
-from app.services.agents.intent.intent_llm import LLMIntentDetector
+Responsibilities:
+-----------------
+* `IntentDetector.detect()` → core LLM-based intent detection logic.
+* `IntentResult` → structured output format.
+* `detect_intent_or_ask()` → helper to mutate `AgentState` and return clarification if needed.
+
+Drop-in usage:
+--------------
+>>> from app.services.agents.intent.simplified_intent import detect_intent_or_ask
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field, ValidationError
+
 from app.services.agents.agent_state import AgentState
-from app.services.agents.intent.intent_rules import generate_rule_candidates
-from app.services.agents.llm_client import LLMClient
+from app.services.agents.intent.intent_specs import INTENT_SPECS
+from app.services.agents.llm_client.llm_client import LLMClient
+from app.schemas.agent_schemas import ChatResponse
+
+# ---------------------------------------------------------------------------
+# Structured return type
+# ---------------------------------------------------------------------------
+class IntentResult(BaseModel):
+    primary_intent: str
+    slots: Dict[str, Any]
+    confidence: float
+    missing_slots: List[str] = Field(default_factory=list)
+    clarification_prompt: Optional[str] = None
+    strategy: str = "llm_semantic"
+
+# ---------------------------------------------------------------------------
+# IntentDetector – clean class for core LLM logic
+# ---------------------------------------------------------------------------
+class IntentDetector:
+    def __init__(self, llm: Optional[LLMClient] = None):
+        self._llm = llm or LLMClient()
+        self._cache: Dict[str, IntentResult] = {}
+        
+    def detect(self, message: str, state: AgentState, max_attempts: int = 2) -> Optional[IntentResult]:
+        message = (message or "").strip()
+        if not message:
+            return None
+
+        prior_slots: Dict[str, Any] = state.get("slots", {})
+        cache_key = self._hash(message, prior_slots)
+        if cache_key in self._cache:
+            return self._cache[cache_key]
+
+        payload = {
+            "message": message,
+            "prior_slots": prior_slots,
+            "intent_specs": [
+                {
+                    "name": spec.name,
+                    "description": spec.description,
+                    "slot_schema": spec.slot_schema,
+                }
+                for spec in INTENT_SPECS.values()
+            ],
+        }
+
+        system_prompt = (
+            "Eres un clasificador de intents. Devuelve solo intents definidos en 'intent_specs'. "
+            "Si faltan datos requeridos, indícalo en 'missing_slots' y sugiere un 'clarification_prompt'."
+        )
+
+        for attempt in range(max_attempts):
+            try:
+                response = self._llm.chat(
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                    ],
+                    response_format="json"
+                )
+                raw_data = json.loads(response["message"].content)
+                result = self._post_process(raw_data, prior_slots)
+                self._cache[cache_key] = result
+                return result
+            except (json.JSONDecodeError, ValidationError, Exception) as e:
+                continue  # Silently retry, or log error here if desired
+
+        # Si todos los intentos fallan → fallback
+        return IntentResult(
+            primary_intent="fallback_intent",
+            slots={},
+            confidence=0.0,
+            missing_slots=[],
+            clarification_prompt=None,
+            strategy="llm_fallback"
+        )
+
+    def _post_process(self, args: Dict[str, Any], prior_slots: Dict[str, Any]) -> IntentResult:
+        slots = {**prior_slots, **args.get("slots", {})}
+        intent_name = args.get("primary_intent")
+        spec = INTENT_SPECS.get(intent_name)
+        missing: List[str] = args.get("missing_slots") or []
+
+        if spec:
+            for slot_name, meta in spec.slot_schema.items():
+                if slot_name == "tickers" and slot_name in slots:
+                    patt = re.compile(meta.get("pattern", ".*"))
+                    clean = [t.upper() for t in slots[slot_name] if patt.match(t.upper())]
+                    slots[slot_name] = clean
+                    if len(clean) < meta.get("min_items", 0):
+                        missing.append(slot_name)
+                if meta.get("required") and not slots.get(slot_name):
+                    if slot_name not in missing:
+                        missing.append(slot_name)
+
+        return IntentResult(
+            primary_intent=intent_name,
+            slots=slots,
+            confidence=args.get("confidence", 0.0),
+            missing_slots=list(set(missing)),
+            clarification_prompt=args.get("clarification_prompt"),
+        )
+
+    @staticmethod
+    def _hash(message: str, prior_slots: Dict[str, Any]) -> str:
+        return hashlib.md5(json.dumps({"m": message, "s": prior_slots}, sort_keys=True).encode()).hexdigest()[:16]
 
 
+# ---------------------------------------------------------------------------
+# Entry point for the agent execution loop or API
+# ---------------------------------------------------------------------------
+DEFAULT_DETECTOR = IntentDetector()
 
+def detect_intent_or_ask(state: AgentState, message: str, detector: IntentDetector | None = None) -> Optional[ChatResponse]:
+    detector = detector or DEFAULT_DETECTOR
+    result = detector.detect(message, state)
 
-intent_detector = LLMIntentDetector(LLMClient())
-
-def detect_intent_or_ask(state: AgentState, message: str) -> Optional[ChatResponse]:
-    rule_candidates = generate_rule_candidates(message)
-    result = intent_detector.detect(message, state, rule_candidates)
     if not result:
         return ChatResponse(
-            answer="No he podido identificar lo que necesitas.",
+            answer="Lo siento, no he podido identificar lo que necesitas.",
             decided_action=None,
             intent=None,
             state=state.snapshot(),
-            planning_reason="intent no detectado"
+            planning_reason="intent no detectado",
         )
-    state["intent"] = result["primary_intent"]
-    state["slots"].update(result["slots"])
-    state["meta"].update({
-        "intent_confidence": result["confidence"],
-        "intent_strategy": result["detection_strategy"]
-    })
-    if result.get("missing_slots"):
+
+    state["intent"] = result.primary_intent
+    state["slots"].update(result.slots)
+    state["meta"].update(
+        {
+            "intent_confidence": result.confidence,
+            "intent_strategy": result.strategy,
+        }
+    )
+
+    if result.missing_slots:
         return ChatResponse(
-            answer=result.get("clarification_prompt"),
+            answer=result.clarification_prompt or "¿Podrías aportar la información que falta?",
             decided_action=None,
-            intent=result["primary_intent"],
+            intent=result.primary_intent,
             state=state.snapshot(),
-            planning_reason="falta completar slots"
+            planning_reason="falta completar slots",
         )
-    return None  # seguimos con ejecución
+
+    return None

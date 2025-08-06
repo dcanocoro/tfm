@@ -1,6 +1,6 @@
 from __future__ import annotations
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends
+
 
 from app.schemas.agent_schemas import ChatRequest, ChatResponse
 from app.db.session import get_db
@@ -9,9 +9,14 @@ from app.utils.config import Settings
 from app.user_management.services.auth import get_current_user
 from app.user_management.schemas.token import TokenData
 
+from app.services.agents.nodes import STEP_REGISTRY
 from app.services.agents.agent_state import GLOBAL_STATE_STORE
 from app.services.agents.agent_controller import AgentController
 from app.services.agents.intent.detect_intent import detect_intent_or_ask
+from app.services.agents.plan.select_plan import CompositePlanner
+from app.services.agents.plan.llm_planner import LLMPlanner
+from app.services.agents.llm_client.llm_client import LLMClient
+from app.services.agents.execution import ExecutionEngine
 
 settings = Settings()
 
@@ -19,6 +24,11 @@ router = APIRouter(prefix="/agent", tags=["agent"])
 
 logger = get_logger(__name__)
 
+llm = LLMClient()
+llm_planner = LLMPlanner(llm=llm)
+
+planner = CompositePlanner(planners=[llm_planner])
+executor = ExecutionEngine(registry=STEP_REGISTRY)
 controller = AgentController(planner=planner, executor=executor, max_steps=1)
 
 # --- Endpoint ---
