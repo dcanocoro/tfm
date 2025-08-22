@@ -83,7 +83,7 @@ class OpenAIWorkflow(Workflow):
                 model=request.model,
                 messages=combined_messages,
                 temperature=request.temperature,
-                max_tokens=request.max_tokens,
+                max_completion_tokens=request.max_tokens,
             )
             self.logger.info("OpenAI API call completed (user_id=%s)", current_user.id)
 

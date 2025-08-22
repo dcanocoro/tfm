@@ -37,7 +37,7 @@ class IntentResult(BaseModel):
     strategy: str = "llm_semantic"
 
 # ---------------------------------------------------------------------------
-# IntentDetector – clean class for core LLM logic
+# IntentDetector – 
 # ---------------------------------------------------------------------------
 class IntentDetector:
     def __init__(self, llm: Optional[LLMClient] = None):
@@ -69,7 +69,9 @@ class IntentDetector:
 
         system_prompt = (
             "Eres un clasificador de intents. Devuelve solo intents definidos en 'intent_specs'. "
-            "Si faltan datos requeridos, indícalo en 'missing_slots' y sugiere un 'clarification_prompt'."
+            "Tu salida debe ser en formato JSON válido (JSON object), sin texto adicional. "
+            "El objeto JSON debe contener las claves: 'primary_intent', 'slots', 'confidence', 'missing_slots'. "
+            "Si faltan datos requeridos, inclúyelos en 'missing_slots' y sugiere un 'clarification_prompt'."
         )
 
         for attempt in range(max_attempts):
@@ -79,8 +81,9 @@ class IntentDetector:
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
                     ],
-                    response_format="json"
+                    response_format={"type": "json_object"}
                 )
+                print(f"LLM response: {response['message'].content}")
                 raw_data = json.loads(response["message"].content)
                 result = self._post_process(raw_data, prior_slots)
                 self._cache[cache_key] = result

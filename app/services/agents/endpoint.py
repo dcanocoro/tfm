@@ -9,26 +9,39 @@ from app.utils.config import Settings
 from app.user_management.services.auth import get_current_user
 from app.user_management.schemas.token import TokenData
 
-from app.services.agents.nodes import STEP_REGISTRY
 from app.services.agents.agent_state import GLOBAL_STATE_STORE
 from app.services.agents.agent_controller import AgentController
 from app.services.agents.intent.detect_intent import detect_intent_or_ask
-from app.services.agents.plan.select_plan import CompositePlanner
-from app.services.agents.plan.llm_planner import LLMPlanner
 from app.services.agents.llm_client.llm_client import LLMClient
-from app.services.agents.execution import ExecutionEngine
+from app.services.agents.actions.execution_engine import ExecutionEngine
+import app.services.agents.actions.action_generate_answer
 
-settings = Settings()
+from app.services.agents.plan.policy import PolicyGate
+from app.services.agents.plan.planner import Planner
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
 logger = get_logger(__name__)
 
 llm = LLMClient()
-llm_planner = LLMPlanner(llm=llm)
 
-planner = CompositePlanner(planners=[llm_planner])
-executor = ExecutionEngine(registry=STEP_REGISTRY)
+INTENT_SCOPES = {
+    "compare_stocks": ["fetch.*", "normalize.*", "llm_explain", "generate.answer"],
+    # fallback handled by quick_decision
+}
+
+gate = PolicyGate(
+    intent_scopes=INTENT_SCOPES,
+    allow_actions=None,
+    deny_actions=None,
+    force_terminal_on_last_step=True,
+    max_steps_total=1,
+)
+
+planner = Planner(gate=gate, llm=llm)
+
+executor = ExecutionEngine()
+
 controller = AgentController(planner=planner, executor=executor, max_steps=1)
 
 # --- Endpoint ---

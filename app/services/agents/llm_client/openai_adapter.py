@@ -6,8 +6,6 @@ from app.services.agents.llm_client.base_adapter import BaseAdapter
 from app.utils.config import settings
 
 
-
-
 class OpenAIAdapter(BaseAdapter):
     """Thin wrapper around the official *openai* SDK."""
 
@@ -32,15 +30,21 @@ class OpenAIAdapter(BaseAdapter):
         function_call: str = "auto",
         **kwargs,
     ) -> Dict[str, Any]:
+        import logging
         start = time.perf_counter()
-        resp = self._client.chat.completions.create(
-            model=self.model,
-            messages=messages,
-            temperature=self.temperature,
-            functions=functions,
-            function_call=function_call if functions else None,
-            **kwargs,
-        )
+        try:
+            resp = self._client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                temperature=self.temperature,
+                functions=functions,
+                function_call=function_call if functions else None,
+                **kwargs,
+            )
+        except Exception as e:
+            logging.error("OpenAI exception: %s", str(e))
+            raise
+
         latency = time.perf_counter() - start
         choice = resp.choices[0]
         return {
@@ -49,7 +53,6 @@ class OpenAIAdapter(BaseAdapter):
             "latency": latency,
             "usage": getattr(resp, "usage", None),
         }
-
     # ---------- streaming ---------------------------------------------
     async def stream(self, messages: List[Dict[str, str]], **kwargs) -> AsyncIterator[str]:
         stream = self._client.chat.completions.create(

@@ -1,0 +1,17 @@
+  codex                                                                 [m 1113fdf improved finance qa_workflow
+  codex_logging                                                         [m 90e3ac1 front-end working
+  develop                                                               [m 90e3ac1 [behind 9] front-end working
+* [32mfeature                                                               [m 5e13392 [behind 2] agente retorna 200
+  main                                                                  [m 90e3ac1 front-end working
+  refactor-agent                                                        [m d014ce4  agent prototype working
+  [31mremotes/origin/3rckgj-codex/add-logging-module-with-structured-logging[m af05d50 Add structured logging module
+  [31mremotes/origin/codex                                                  [m 2c3b362 Add structured logging with DB storage
+  [31mremotes/origin/codex_logging                                          [m 90e3ac1 front-end working
+  [31mremotes/origin/develop                                                [m 5e13392 agente retorna 200
+  [31mremotes/origin/feature                                                [m 16c0fcb added llm-client and corrections on planner. Returns 200 but not expected answer.
+  [31mremotes/origin/feature-LLMClient                                      [m 16c0fcb added llm-client and corrections on planner. Returns 200 but not expected answer.
+  [31mremotes/origin/lxk0w0-codex/crear-módulo-de-gestión-de-usuarios       [m 282d305 Add user management and DB models
+  [31mremotes/origin/main                                                   [m 90e3ac1 front-end working
+  [31mremotes/origin/refactor-agent                                         [m d014ce4  agent prototype working
+  [31mremotes/origin/tfj3q8-codex/add-logging-across-microservice           [m 247f72e Add structured logging across microservice
+  [31mremotes/origin/ztmtnz-codex/add-structured-logging-module             [m 2c3b362 Add structured logging with DB storage
