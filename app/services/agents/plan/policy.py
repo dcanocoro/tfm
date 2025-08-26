@@ -1,94 +1,92 @@
 # app/services/agents/plan/policy_gate.py
 from __future__ import annotations
-from typing import Dict, Any, List, Optional
-from app.services.agents.agent_state import AgentState
-from app.services.agents.actions.base_action import ACTION_REGISTRY, PreconditionError
+from typing import Dict, Any, List, Optional, Tuple
 
-TERMINAL_ACTION = "generate.answer"
+from app.services.agents.agent_state import AgentState
+from app.services.agents.actions.base_verb import VERB_REGISTRY
+from app.services.agents.actions.base_object import OBJECT_REGISTRY
+
+TERMINAL_PAIR: Tuple[str, str] = ("generate", "answer")
 FALLBACK_INTENTS = {"fallback_intent", None, ""}
 
 class PolicyGate:
-    """Pure policy: builds the candidate action list from state + config."""
+    """Pure policy: builds candidate (verb, object) pairs from state + config."""
     def __init__(
         self,
         *,
-        intent_scopes: Optional[Dict[str, List[str]]] = None,
-        allow_actions: Optional[List[str]] = None,
-        deny_actions: Optional[List[str]] = None,
+        intent_scopes: Optional[Dict[str, List[str]]] = None,  # patterns over "verb.object"
+        allow_pairs: Optional[List[str]] = None,                # same patterning
+        deny_pairs: Optional[List[str]] = None,
         force_terminal_on_last_step: bool = True,
         max_steps_total: int = 1,
     ):
         self.intent_scopes = intent_scopes or {}
-        self.allow_actions = allow_actions or []
-        self.deny_actions = deny_actions or []
+        self.allow_pairs = allow_pairs or []
+        self.deny_pairs = deny_pairs or []
         self.force_terminal_on_last_step = force_terminal_on_last_step
         self.max_steps_total = max_steps_total
 
-    def quick_decision(self, state: AgentState) -> Optional[str]:
-        """Return an immediate action (e.g., terminal) or None to continue."""
-        intent = state.get("intent")
-        steps_taken = len(state.get("history_steps", []))
+    def quick_decision(self, state: AgentState) -> Optional[Tuple[str, str]]:
+
+        # 1. Read intent from state
+        intent = state.get("derived", {}).get("intent", {}).get("name")
+
+        # 2. Read number of runs from ledger and compute steps left
+        runs = state.get("ledger", {}).get("runs", [])
+        steps_taken = len(runs[-1].get("steps", [])) if runs else 0
         steps_left = max(self.max_steps_total - steps_taken, 0)
 
+        # 3. Decide if we must terminate right now
         if intent in FALLBACK_INTENTS:
-            return TERMINAL_ACTION
+            return TERMINAL_PAIR
         if self.force_terminal_on_last_step and steps_left <= 1:
-            return TERMINAL_ACTION
+            return TERMINAL_PAIR
         return None
 
-    def candidates(self, state: AgentState) -> List[str]:
-        """Return filtered list of feasible actions plus terminal as safety."""
-        intent = state.get("intent")
-        names = ACTION_REGISTRY.list_names()
+    def candidates(self, state: AgentState) -> List[Tuple[str, str]]:
+        
+        # 1) cross all supported verb-object pairs
+        pairs: List[Tuple[str, str]] = []
+        for vname, verb in VERB_REGISTRY.items():
+            for oname, obj in OBJECT_REGISTRY.items():
+                try:
+                    if verb.supports(obj):
+                        pairs.append((vname, oname))
+                except Exception:
+                    continue
 
-        # 1) intent scopes (optional)
+        def _match_any(names: List[str], patterns: List[str]) -> List[str]:
+            import fnmatch
+            return [n for n in names if any(fnmatch.fnmatch(n, p) for p in patterns)]
+
+        pretty = [f"{v}.{o}" for v, o in pairs]
+
+        # 2) intent scoping — read intent correctly
+        intent = state.get("derived", {}).get("intent", {}).get("name")
         if intent and intent in self.intent_scopes:
-            names = _match_any(names, self.intent_scopes[intent])
+            pretty = _match_any(pretty, self.intent_scopes[intent])
 
-        # 2) global allow (optional)
-        if self.allow_actions:
-            names = _match_any(names, self.allow_actions)
+        # 3) allow / deny
+        if self.allow_pairs:
+            pretty = _match_any(pretty, self.allow_pairs)
+        if self.deny_pairs:
+            denied = set(_match_any([f"{v}.{o}" for v, o in pairs], self.deny_pairs))
+            pretty = [p for p in pretty if p not in denied]
 
-        # 3) global deny (optional)
-        if self.deny_actions:
-            deny = set(_match_any(ACTION_REGISTRY.list_names(), self.deny_actions))
-            names = [n for n in names if n not in deny]
+        # 4) append terminal guarantee
+        if "generate.answer" not in pretty:
+            pretty.append("generate.answer")
 
-        # 4) cheap feasibility (state-only preconditions)
-        feas = []
-        for n in names:
-            if self._feasible_now(state, n):
-                feas.append(n)
+        # 5) de-dup while preserving order
+        seen, filtered = set(), []
+        for p in pretty:
+            if p not in seen:
+                seen.add(p)
+                filtered.append(p)
 
-        # 5) always include terminal
-        out = list(dict.fromkeys(feas + [TERMINAL_ACTION]))
+        # 6) back to tuples
+        out: List[Tuple[str, str]] = []
+        for p in filtered:
+            v, o = p.split(".", 1)
+            out.append((v, o))
         return out
-
-    def _feasible_now(self, state: AgentState, action_name: str) -> bool:
-        try:
-            spec = ACTION_REGISTRY.get(action_name)
-        except Exception:
-            return True
-        try:
-            spec.check_preconditions(state, {})  # args-less feasibility
-            return True
-        except PreconditionError:
-            return False
-        except Exception:
-            return True  # permissive fallback
-
-
-def _match_any(names: List[str], patterns: List[str]) -> List[str]:
-    import fnmatch
-    out = []
-    for n in names:
-        if any(fnmatch.fnmatch(n, p) for p in patterns):
-            out.append(n)
-    # preserve order, dedupe
-    seen = set()
-    res = []
-    for n in out:
-        if n not in seen:
-            seen.add(n)
-            res.append(n)
-    return res

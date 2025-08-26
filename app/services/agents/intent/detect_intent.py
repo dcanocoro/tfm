@@ -49,7 +49,7 @@ class IntentDetector:
         if not message:
             return None
 
-        prior_slots: Dict[str, Any] = state.get("slots", {})
+        prior_slots: Dict[str, Any] = state["inputs"].get("slots", {})
         cache_key = self._hash(message, prior_slots)
         if cache_key in self._cache:
             return self._cache[cache_key]
@@ -138,6 +138,8 @@ class IntentDetector:
 DEFAULT_DETECTOR = IntentDetector()
 
 def detect_intent_or_ask(state: AgentState, message: str, detector: IntentDetector | None = None) -> Optional[ChatResponse]:
+    
+    # 1. Call intent detector
     detector = detector or DEFAULT_DETECTOR
     result = detector.detect(message, state)
 
@@ -150,15 +152,19 @@ def detect_intent_or_ask(state: AgentState, message: str, detector: IntentDetect
             planning_reason="intent no detectado",
         )
 
-    state["intent"] = result.primary_intent
-    state["slots"].update(result.slots)
-    state["meta"].update(
-        {
-            "intent_confidence": result.confidence,
-            "intent_strategy": result.strategy,
-        }
-    )
+    # 2. Store system-derived intent in state
+    state.set_intent(name=result.primary_intent, 
+                     confidence=result.confidence, 
+                     strategy=result.strategy)
 
+    # 3. Merge detected/filled slots into inputs.slots and bump rev, events, provenance
+    if result.slots:
+        state.update_inputs(
+            changes={"slots": result.slots}, 
+            actor="system", 
+            note="intent.fill_slots")
+
+    # 4. Check for missing slots
     if result.missing_slots:
         return ChatResponse(
             answer=result.clarification_prompt or "¿Podrías aportar la información que falta?",
