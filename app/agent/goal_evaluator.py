@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from typing import Optional, Dict, Any
 import json
 
-from app.services.agents.agent_state import AgentState
-from app.services.agents.llm_client.llm_client import LLMClient
+from app.agent.agent_state import AgentState
+from app.agent.llm_client.llm_client import LLMClient
 
 
 @dataclass

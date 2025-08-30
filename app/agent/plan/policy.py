@@ -2,9 +2,9 @@
 from __future__ import annotations
 from typing import Dict, Any, List, Optional, Tuple
 
-from app.services.agents.agent_state import AgentState
-from app.services.agents.actions.base_verb import VERB_REGISTRY
-from app.services.agents.actions.base_object import OBJECT_REGISTRY
+from app.agent.agent_state import AgentState
+from app.agent.actions.base_verb import VERB_REGISTRY
+from app.agent.actions.base_object import OBJECT_REGISTRY
 
 TERMINAL_PAIR: Tuple[str, str] = ("generate", "answer")
 FALLBACK_INTENTS = {"fallback_intent", None, ""}

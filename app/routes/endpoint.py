@@ -10,16 +10,16 @@ from app.utils.config import Settings
 from app.user_management.services.auth import get_current_user
 from app.user_management.schemas.token import TokenData
 
-from app.services.agents.agent_state import GLOBAL_STATE_STORE
-from app.services.agents.agent_controller import AgentController
-from app.services.agents.intent.detect_intent import detect_intent_or_ask
-from app.services.agents.llm_client.llm_client import LLMClient
-from app.services.agents.actions.execution_engine import ExecutionEngine
+from app.agent.agent_state import GLOBAL_STATE_STORE
+from app.agent.agent_controller import AgentController
+from app.agent.intent.detect_intent import detect_intent_or_ask
+from app.agent.llm_client.llm_client import LLMClient
+from app.agent.actions.execution_engine import ExecutionEngine
 
-from app.services.agents.plan.policy import PolicyGate
-from app.services.agents.plan.planner import Planner
+from app.agent.plan.policy import PolicyGate
+from app.agent.plan.planner import Planner
 
-from app.services.agents.actions import load_all_actions
+from app.agent.actions import load_all_actions
 
 load_all_actions()  # make sure verbs/objects are registered
 

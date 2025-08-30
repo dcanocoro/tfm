@@ -7,8 +7,8 @@ from abc import abstractmethod
 from typing import Any, AsyncIterator, Dict, List, Optional
 
 from app.utils.config import Settings
-from app.services.agents.llm_client.base_adapter import BaseAdapter
-from app.services.agents.llm_client.provider_registry import ProviderRegistry
+from app.agent.llm_client.base_adapter import BaseAdapter
+from app.agent.llm_client.provider_registry import ProviderRegistry
 
 settings = Settings()
 

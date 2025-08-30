@@ -2,11 +2,11 @@ from __future__ import annotations
 from typing import Callable, Optional, Dict, Any, List
 import time
 
-from app.services.agents.agent_state import AgentState
+from app.agent.agent_state import AgentState
 from app.utils.logging.logger import get_logger
-from app.services.agents.goal_evaluator import GoalEvaluator
-from app.services.agents.errors import PlanningError, ExecutionError
-from app.services.agents.plan.planner import Planner
+from app.agent.goal_evaluator import GoalEvaluator
+from app.agent.errors import PlanningError, ExecutionError
+from app.agent.plan.planner import Planner
 
 logger = get_logger(__name__)
 

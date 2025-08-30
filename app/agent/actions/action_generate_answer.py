@@ -3,12 +3,12 @@ from __future__ import annotations
 from typing import Any, Dict, List, Type
 from pydantic import BaseModel
 
-from app.services.agents.agent_state import AgentState
-from app.services.agents.llm_client.llm_client import LLMClient
+from app.agent.agent_state import AgentState
+from app.agent.llm_client.llm_client import LLMClient
 from app.utils.logging.logger import get_logger
 
-from app.services.agents.actions.base_object import OBJECT_REGISTRY, ObjectSpec, register_object
-from app.services.agents.actions.base_verb import VERB_REGISTRY, VerbSpec, register_verb
+from app.agent.actions.base_object import OBJECT_REGISTRY, ObjectSpec, register_object
+from app.agent.actions.base_verb import VERB_REGISTRY, VerbSpec, register_verb
 
 logger = get_logger(__name__)
 
@@ -48,18 +48,12 @@ class GenerateVerb(VerbSpec):
 
         
         working_memory = state.get("volatile", {}).get("working_memory", {})
-
-        messages = [
-            {"role": "system", "content": "You are a helpful assistant. Answer succinctly."},
-            {"role": "system", "content": f"Below you can find the context produced by previous tool execution: {working_memory}"},
-            {"role": "user",   "content": last_user_msg},
-        ]
-
         conversation = state.get("inputs", {}).get("conversation", []) or []
         last_user_msg = conversation[-1]["content"] if conversation else ""
 
         messages = [
             {"role": "system", "content": "You are a helpful assistant. Answer succinctly."},
+            {"role": "system", "content": f"Below you can find the context produced by previous tool execution: {working_memory}"},
             {"role": "user",   "content": last_user_msg},
         ]
 

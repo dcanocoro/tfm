@@ -3,10 +3,10 @@ from __future__ import annotations
 import json
 from typing import Dict, Any, List, Optional, Tuple
 
-from app.services.agents.agent_state import AgentState
-from app.services.agents.errors import PlanningError
-from app.services.agents.llm_client.llm_client import LLMClient
-from app.services.agents.plan.policy import PolicyGate, TERMINAL_PAIR
+from app.agent.agent_state import AgentState
+from app.agent.errors import PlanningError
+from app.agent.llm_client.llm_client import LLMClient
+from app.agent.plan.policy import PolicyGate, TERMINAL_PAIR
 
 class Planner:
     """Orchestrates: PolicyGate → (LLM picks one verb+object)."""

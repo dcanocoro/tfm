@@ -10,7 +10,7 @@ Responsibilities:
 
 Drop-in usage:
 --------------
->>> from app.services.agents.intent.simplified_intent import detect_intent_or_ask
+>>> from app.agent.intent.simplified_intent import detect_intent_or_ask
 """
 from __future__ import annotations
 
@@ -20,9 +20,9 @@ import re
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, ValidationError
 
-from app.services.agents.agent_state import AgentState
-from app.services.agents.intent.intent_specs import INTENT_SPECS
-from app.services.agents.llm_client.llm_client import LLMClient
+from app.agent.agent_state import AgentState
+from app.agent.intent.intent_specs import INTENT_SPECS
+from app.agent.llm_client.llm_client import LLMClient
 from app.schemas.agent_schemas import ChatResponse
 
 # ---------------------------------------------------------------------------

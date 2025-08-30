@@ -5,9 +5,9 @@ from datetime import date
 import hashlib
 
 from pydantic import BaseModel, Field, field_validator
-from app.services.agents.actions.base_object import ObjectSpec, register_object
+from app.agent.actions.base_object import ObjectSpec, register_object
 
-# --- Ajusta esto al nombre del cliente en app.services.agents.actions.data_sources ---
+# --- Ajusta esto al nombre del cliente en app.agent.actions.data_sources ---
 SOURCE_NAME = "financial_db"  # e.g., "postgres", "warehouse", etc.
 
 # ---------- Utilidades comunes ----------

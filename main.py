@@ -2,9 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 # Import routers
-from app.routes import workflows
 from app.user_management.routes import user
-from app.services.agents.endpoint import router as agent_router
+from app.routes.endpoint import router as agent_router
 
 # Import util
 from app.utils.config import settings
@@ -43,7 +42,6 @@ app.add_middleware(
 
 app.add_middleware(LoggingMiddleware)
 
-app.include_router(workflows.router, tags=["Workflows"])
 app.include_router(user.router, tags=["Users"])
 app.include_router(agent_router)
 

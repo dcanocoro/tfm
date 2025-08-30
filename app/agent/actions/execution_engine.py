@@ -2,9 +2,9 @@
 from __future__ import annotations
 from typing import Dict, Any
 
-from app.services.agents.actions.base_object import OBJECT_REGISTRY
-from app.services.agents.actions.base_verb import VERB_REGISTRY
-from app.services.agents.actions.base_action import eval_precond  # reuse simple DSL
+from app.agent.actions.base_object import OBJECT_REGISTRY
+from app.agent.actions.base_verb import VERB_REGISTRY
+from app.agent.actions.base_action import eval_precond  # reuse simple DSL
 from app.utils.logging.logger import get_logger
 
 logger = get_logger(__name__)

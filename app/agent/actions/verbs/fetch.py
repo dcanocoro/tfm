@@ -2,9 +2,9 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Iterable
 import time
 
-from app.services.agents.agent_state import AgentState
-from app.services.agents.actions.base_object import ObjectSpec
-from app.services.agents.actions.base_verb import VerbSpec, register_verb
+from app.agent.agent_state import AgentState
+from app.agent.actions.base_object import ObjectSpec
+from app.agent.actions.base_verb import VerbSpec, register_verb
 from app.utils.logging.logger import get_logger
 
 logger = get_logger(__name__)
@@ -93,9 +93,9 @@ class FetchVerb(VerbSpec):
             raise RuntimeError(f"[fetch] invalid fetch_spec for object '{obj.name()}': {e}")
 
         # 2) Resolve a data source client from a lightweight registry
-        #    Expect a module: app.services.agents.actions.data_sources with get_client(name) -> client
+        #    Expect a module: app.agent.actions.data_sources with get_client(name) -> client
         try:
-            from app.services.agents.actions import data_sources  # tiny registry you control
+            from app.agent.actions import data_sources  # tiny registry you control
             client = data_sources.get_client(source_name)
         except Exception as e:
             raise RuntimeError(f"[fetch] no data source client for '{source_name}': {e}")
