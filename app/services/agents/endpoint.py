@@ -31,13 +31,12 @@ llm = LLMClient()
 
 INTENT_SCOPES = {
     "compare_stocks": ["fetch.*", "normalize.*", "llm_explain", "generate.answer"],
-    # fallback handled by quick_decision
 }
 
 gate = PolicyGate(
   intent_scopes={"qa_intent": ["generate.answer", "compute.summary"]},
-  allow_pairs=["generate.*"],
-  deny_pairs=["compute.*"]
+  allow_pairs=[],
+  deny_pairs=[]
 )
 
 planner = Planner(gate=gate, llm=llm)

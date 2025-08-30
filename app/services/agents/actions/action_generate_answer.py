@@ -46,7 +46,14 @@ class GenerateVerb(VerbSpec):
     def execute(self, obj: ObjectSpec, state: AgentState, args: Dict[str, Any], tools: Dict[str, Any]) -> Dict[str, Any]:
         logger.info("verb.generate(object=answer):start")
 
-        # args are already validated/dumped by ExecutionEngine; use them directly
+        
+        working_memory = state.get("volatile", {}).get("working_memory", {})
+
+        messages = [
+            {"role": "system", "content": "You are a helpful assistant. Answer succinctly."},
+            {"role": "system", "content": f"Below you can find the context produced by previous tool execution: {working_memory}"},
+            {"role": "user",   "content": last_user_msg},
+        ]
 
         conversation = state.get("inputs", {}).get("conversation", []) or []
         last_user_msg = conversation[-1]["content"] if conversation else ""
@@ -69,6 +76,7 @@ class GenerateVerb(VerbSpec):
 
         logger.info("verb.generate(object=answer):end")
         return {"type": "step", "text": text}
+    
 
 register_verb(GenerateVerb())
 

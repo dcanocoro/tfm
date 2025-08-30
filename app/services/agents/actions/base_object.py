@@ -17,3 +17,5 @@ def register_object(o: ObjectSpec) -> None:
     if key in OBJECT_REGISTRY:
         raise ValueError(f"Object '{key}' already registered")
     OBJECT_REGISTRY[key] = o
+
+
