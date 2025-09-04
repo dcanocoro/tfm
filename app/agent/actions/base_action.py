@@ -1,57 +1,69 @@
-# app/services/agents/actions/base_action.py
-# DEPRECATED: kept only for eval_precond & get_by_path helpers and legacy shim.
-
 from __future__ import annotations
-from typing import Any, Callable, Dict, Tuple, Union, Protocol, List
+from typing import Any, Dict, List, Optional, Protocol, Type, Callable
+from pydantic import BaseModel
 
-# ---------- Errors ----------
-class CapabilityError(RuntimeError): ...
-class PreconditionError(RuntimeError): ...
-class ActionNotFound(RuntimeError): ...
+from app.agent.actions.base_object import ObjectSpec, OBJECT_REGISTRY, register_object
+from app.agent.actions.base_verb import VerbSpec, VERB_REGISTRY, register_verb
 
-# ---------- Minimal AgentState Protocol ----------
-class HasState(Protocol):
-    def get(self, key: str, default: Any = None) -> Any: ...
-    def __getitem__(self, key: str) -> Any: ...
-    def __setitem__(self, key: str, value: Any) -> None: ...
+# -------- Single-unit Action protocol --------
 
-# ---------- Small helpers ----------
-def get_by_path(state: HasState, path: str) -> Any:
-    node: Any = state
-    for part in path.split("."):
-        if isinstance(node, dict) and part in node:
-            node = node[part]
-        else:
-            return None
-    return node
 
-Precond = Union[str, Callable[[HasState, Dict[str, Any]], Tuple[bool, str]]]
+class ActionSpec(Protocol):
+    def full_name(self) -> str: ...         # "verb.object"
+    def verb(self) -> str: ...              # "verb"
+    def obj(self) -> str: ...               # "object"
+    def args_model(self) -> Type[BaseModel]: ...
+    def reads(self) -> List[str]: ...
+    def writes(self) -> List[str]: ...
+    # Optional preconditions, same mini-DSL as today (exists:, len>=:, or callable)
+    def preconditions(self) -> List[str]: ...
+    def summarize(self, state: Dict[str, Any], args: Dict[str, Any]) -> Dict[str, Any]: ...
+    def execute(self, state: Dict[str, Any], args: Dict[str, Any], tools: Dict[str, Any]) -> Dict[str, Any]: ...
 
-def eval_precond(state: HasState, args: Dict[str, Any], pre: Precond) -> Tuple[bool, str]:
-    if callable(pre):
-        return pre(state, args)
-    if pre.startswith("exists:"):
-        path = pre.split(":", 1)[1]
-        ok = get_by_path(state, path) not in (None, [], {}, "")
-        return ok, f"exists({path})"
-    if pre.startswith("len>=:"):
-        _, rest = pre.split("len>=:", 1)
-        path, threshold = rest.rsplit(":", 1)
-        val = get_by_path(state, path)
-        try:
-            ok = isinstance(val, (list, dict, str)) and len(val) >= int(threshold)
-        except Exception:
-            ok = False
-        return ok, f"len({path})>={threshold}"
-    return False, f"unknown_precondition:{pre}"
 
-# ---- Legacy stubs (do not use in new code)
-class Action: ...
-class ActionSpec: ...
-class ActionRegistry:
-    def __init__(self): self._specs = {}
-    def register(self, spec): self._specs[spec.name] = spec
-    def get(self, name): return self._specs[name]
-    def list_names(self) -> List[str]: return list(self._specs.keys())
+# Central map: "verb.object" -> ActionSpec
+ACTION_REGISTRY: Dict[str, ActionSpec] = {}
 
-ACTION_REGISTRY = ActionRegistry()  # only for old code calling into shims
+
+def get_action_key(verb: str, obj: str) -> str:
+    return f"{verb}.{obj}"
+
+
+def register_action(action: ActionSpec, *, expose_as_verb_object: bool = True) -> None:
+    key = action.full_name()  # e.g., "generate.answer"
+    if key in ACTION_REGISTRY:
+        raise ValueError(f"Action '{key}' already registered")
+    ACTION_REGISTRY[key] = action
+
+    if not expose_as_verb_object:
+        return
+
+    # ---- Compatibility layer: expose as ObjectSpec + VerbSpec so the rest of the system "sees" it ----
+    vname, oname = action.verb(), action.obj()
+
+    # If object doesn't exist, register a thin object that defers to the action
+    if oname not in OBJECT_REGISTRY:
+        class _ActionBackedObject:
+            def name(self) -> str: return oname
+            def args_model(self):   return action.args_model()
+            def reads(self):        return action.reads()
+            def writes(self):       return action.writes()
+            def summarize(self, state, args): return action.summarize(state, args)
+        register_object(_ActionBackedObject())
+
+    # If verb doesn't exist, register a thin verb that only “supports” this object and delegates execute
+    if vname not in VERB_REGISTRY:
+        class _ActionBackedVerb:
+            name = vname
+            capability_tags = ["action-unit"]
+            risk_tier = "low"
+
+            def supports(self, obj: ObjectSpec) -> bool:
+                return obj.name() == oname
+
+            def preconditions(self, obj: ObjectSpec, args: Dict[str, Any]) -> List[str]:
+                return action.preconditions()
+
+            def execute(self, obj: ObjectSpec, state: Dict[str, Any], args: Dict[str, Any], tools: Dict[str, Any]) -> Dict[str, Any]:
+                return action.execute(state, args, tools)
+        register_verb(_ActionBackedVerb())  # idempotent if somebody registers a richer verb later
