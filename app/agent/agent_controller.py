@@ -64,7 +64,12 @@ class AgentController:
 
                 # 2. Plan
                 plan = self._plan_next_step(state)
-                step_name = plan.get("next_step") or f"{plan.get('verb')}.{plan.get('object')}"
+                if "sequence" in plan:
+                    step_name = f"sequence[{len(plan.get('sequence') or [])}]"
+                else:
+                    step_name = plan.get("action") or plan.get("next_step") or (
+                        f"{plan.get('verb')}.{plan.get('object')}" if plan.get('verb') and plan.get('object') else "unknown"
+                    )
                 logger.info("planned_step", step=step_name,
                             source=plan.get("planner_source"),
                             confidence=plan.get("plan_confidence"))
@@ -117,11 +122,31 @@ class AgentController:
     # ---------------- Internals -----------------
     def _plan_next_step(self, state: AgentState) -> Dict[str, Any]:
         plan = self.planner.plan_next_step(state)
-        if not plan or ("verb" not in plan or "object" not in plan):
-            raise PlanningError("Planner did not return verb/object")
-        if "next_step" not in plan:
-            plan["next_step"] = f"{plan['verb']}.{plan['object']}"
-        return plan
+        if not plan:
+            raise PlanningError("Planner returned empty plan")
+
+        # Accept unified "action" or "sequence"
+        if "sequence" in plan:
+            return plan
+
+        if "action" in plan and isinstance(plan.get("action"), str):
+            # Also maintain backwards-compatible fields for observability/UI
+            try:
+                v, o = plan["action"].split(".", 1)
+                plan.setdefault("verb", v)
+                plan.setdefault("object", o)
+                plan.setdefault("next_step", plan["action"])
+            except ValueError:
+                raise PlanningError("Invalid action format; expected 'verb.object'")
+            return plan
+
+        # Legacy fallback: require verb/object, synthesize action/next_step
+        if "verb" in plan and "object" in plan:
+            plan.setdefault("next_step", f"{plan['verb']}.{plan['object']}")
+            plan.setdefault("action", plan["next_step"])
+            return plan
+
+        raise PlanningError("Planner did not return an action or verb/object")
 
     def _record_controller_time(self, state: AgentState, start: float) -> None:
         elapsed = round(time.time() - start, 3)

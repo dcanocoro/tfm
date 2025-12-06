@@ -79,6 +79,7 @@ def _pack(verb: str, obj: str, args: Dict[str, Any], rationale: str, source: str
     if not verb or not obj:
         raise PlanningError("Planner did not choose a verb/object.")
     return {
+        "action": f"{verb}.{obj}",
         "next_step": f"{verb}.{obj}",
         "verb": verb,
         "object": obj,

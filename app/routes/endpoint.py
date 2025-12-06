@@ -1,14 +1,9 @@
 from __future__ import annotations
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 import time
 
-
 from app.schemas.agent_schemas import ChatRequest, ChatResponse
-from app.db.session import get_db
 from app.utils.logging.logger import get_logger
-from app.utils.config import Settings
-from app.user_management.services.auth import get_current_user
-from app.user_management.schemas.token import TokenData
 
 from app.agent.agent_state import GLOBAL_STATE_STORE
 from app.agent.agent_controller import AgentController
@@ -48,7 +43,7 @@ controller = AgentController(planner=planner, executor=executor, max_steps=1)
 
 # --- Endpoint ---
 @router.post("/run", response_model=ChatResponse)
-def chat(req: ChatRequest, current_user: TokenData = Depends(get_current_user)) -> ChatResponse:
+def chat(req: ChatRequest) -> ChatResponse:
     """Endpoint to run the agent"""
 
     # 1) Retrieve state
