@@ -1,106 +1,88 @@
 from __future__ import annotations
 from fastapi import APIRouter
-import time
+from typing import Dict
 
 from app.schemas.agent_schemas import ChatRequest, ChatResponse
 from app.utils.logging.logger import get_logger
 
-from app.agent.agent_state import GLOBAL_STATE_STORE
-from app.agent.agent_controller import AgentController
-from app.agent.intent.detect_intent import detect_intent_or_ask
+# New Core Imports
+from app.agent.core.state import AgentState, StepResult
+from app.agent.core.planner import LLMPlanner
+from app.agent.core.executor import ToolExecutor
+from app.agent.core.engine import ExecutionEngine
 from app.agent.llm_client.llm_client import LLMClient
-from app.agent.actions.execution_engine import ExecutionEngine
-
-from app.agent.plan.policy import PolicyGate
-from app.agent.plan.planner import Planner
-
-from app.agent.actions import load_all_actions
-
-load_all_actions()  # make sure verbs/objects are registered
 
 router = APIRouter(prefix="/agent", tags=["agent"])
-
 logger = get_logger(__name__)
 
-llm = LLMClient()
+# Singletons for services
+llm_client = LLMClient()
+planner = LLMPlanner(llm=llm_client)
+executor = ToolExecutor()
+engine = ExecutionEngine(planner=planner, executor=executor, max_steps=5)
 
-INTENT_SCOPES = {
-    "compare_stocks": ["fetch.*", "normalize.*", "llm_explain", "generate.answer"],
-}
+# Simple in-memory store for the new AgentState (Pydantic models)
+# key: session_id -> AgentState
+NEW_STATE_STORE: Dict[str, AgentState] = {}
 
-gate = PolicyGate(
-  intent_scopes={"qa_intent": ["generate.answer", "compute.summary"]},
-  allow_pairs=[],
-  deny_pairs=[]
-)
-
-planner = Planner(gate=gate, llm=llm)
-
-executor = ExecutionEngine()
-
-controller = AgentController(planner=planner, executor=executor, max_steps=1)
-
-
-# --- Endpoint ---
 @router.post("/run", response_model=ChatResponse)
 def chat(req: ChatRequest) -> ChatResponse:
-    """Endpoint to run the agent"""
-
-    # 1) Retrieve state
-    session_key = f"default:{req.session_id or 'session'}"
-    state = GLOBAL_STATE_STORE.get_or_create(session_key)
-
-    # Append user message to inputs.conversation
-    state["inputs"].setdefault("conversation", []).append(
-        {"role": "user", 
-         "content": req.message, 
-         "at": time.time()}
-    )
-    # Bump rev, record event, and mark derived artifacts stale
-    state.update_inputs({}, actor="user", note="endpoint.new_message")
-
-    # Debug logs (optional)
-    print(f"Received message: {req.message}")
-    print(f"Current state rev: {state['rev']}")
-
-    # 2) Detect intent (may return a clarification ChatResponse)
-    early_response = detect_intent_or_ask(state, req.message)
-    intent_name = state.get("derived", {}).get("intent", {}).get("name")
-    print(f"Intent detected: {intent_name}")
-    if early_response:
-        return early_response
-
-    # 3) Run controller (it should begin/end a run internally)
-    final_state = controller.run(state)
-
-    # 4) Safely get last run/step
-    runs = final_state.get("ledger", {}).get("runs", [])
-    last_step = runs[-1].get("steps", [])[-1] if (runs and runs[-1].get("steps")) else {}
-
-    # Answer from derived.answer.text (fresh if state.is_stale('answer') is False)
-    answer_info = final_state.get("derived", {}).get("answer", {}) or {}
-    answer_text = answer_info.get("text")
-
-    # Fallback if no answer artifact exists
-    if not (answer_text and str(answer_text).strip()):
-        # fall back to a minimal acknowledgement with the executed step
-        answer_text = f"Ejecutado paso: {last_step.get('name', 'desconocido')}"
-
-    # Intent for response payload
-    intent_name = final_state.get("derived", {}).get("intent", {}).get("name")
-
-    # Try to surface a rationale if your engine stored it inside the step result
-    planning_reason = None
-    if isinstance(last_step, dict):
-        planning_reason = (
-            last_step.get("result", {}).get("rationale")
-            or last_step.get("plan", {}).get("rationale")  # if you later store the plan too
+    """Endpoint to run the agent (Refactored Core)"""
+    
+    session_id = req.session_id or "default_session"
+    
+    # 1. Load or Create State
+    if session_id in NEW_STATE_STORE:
+        state = NEW_STATE_STORE[session_id]
+        # "Conversation History" support:
+        # We must decide what to do with the *previous* input/processing.
+        # For this MVP, we will assume 'ledger' holds the history of actions.
+        # We simply update the input to the NEW user query.
+        # Ideally, we should archive the old input into a history list in scratchpad.
+        if state.input:
+            if "conversation_history" not in state.scratchpad:
+                state.scratchpad["conversation_history"] = []
+            
+            # Simple archive of previous turn
+            state.scratchpad["conversation_history"].append({
+                "input": state.input,
+                # capturing the *last* known result from the ledger might be complex without explicit turn tracking
+                # but the planner will see the full ledger anyway.
+            })
+            
+        state.input = req.message
+    else:
+        state = AgentState(
+            input=req.message,
+            session_id=session_id
         )
 
+    # 2. Run Engine
+    # The engine runs the loop and returns the final answer string.
+    # It mutates state.ledger variables in place.
+    final_answer = engine.loop(state)
+
+    # 3. Save State
+    NEW_STATE_STORE[session_id] = state
+
+    # 4. Construct Response for Frontend
+    # Mapping new mechanics to the old ChatResponse schema
+    
+    # Find last action if any
+    last_action_name = None
+    last_rationale = None
+    if state.ledger:
+        last_step = state.ledger[-1]
+        last_action_name = last_step.action.tool_name
+        last_rationale = last_step.rationale
+    
+    # Snapshot for debug
+    state_snapshot = state.to_dict()
+
     return ChatResponse(
-        answer=answer_text,
-        decided_action=last_step.get("name"),
-        intent=intent_name,
-        state=final_state.snapshot(),
-        planning_reason=planning_reason,
+        answer=final_answer,
+        decided_action=last_action_name,
+        intent="general", # Generic intent since we removed explicit detector
+        state=state_snapshot,
+        planning_reason=last_rationale,
     )

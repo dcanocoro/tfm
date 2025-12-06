@@ -1,0 +1,27 @@
+from __future__ import annotations
+from typing import List, Dict, Any, Optional, Union
+from pydantic import BaseModel, Field
+
+class Action(BaseModel):
+    tool_name: str
+    tool_args: Dict[str, Any]
+
+class StepResult(BaseModel):
+    action: Action
+    result: str  # The output from the executor is a string
+    rationale: Optional[str] = None # Optional thinking process
+
+class AgentState(BaseModel):
+    input: str
+    ledger: List[StepResult] = Field(default_factory=list)
+    scratchpad: Dict[str, Any] = Field(default_factory=dict)
+    
+    # Metadata for database persistence / session management
+    session_id: Optional[str] = None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return self.model_dump()
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> AgentState:
+        return cls.model_validate(data)
