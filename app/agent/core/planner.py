@@ -49,6 +49,10 @@ class LLMPlanner:
             "History is provided. Do not repeat actions that have already been done successfully."
         )
 
+        if state.belief_context:
+            system_prompt += f"\n\nContext Information (Reliable Facts):\n{state.belief_context}\n"
+
+
         user_content = f"User Input: {state.input}\n\nHistory:\n"
         for i, item in enumerate(state.ledger):
             user_content += f"{i+1}. Action: {item.action.tool_name} -> Result: {item.result}\n"

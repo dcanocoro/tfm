@@ -19,6 +19,9 @@ class AgentState(BaseModel):
     # Metadata for database persistence / session management
     session_id: Optional[str] = None
     
+    # BDI: Context snapshot from BeliefBase
+    belief_context: Optional[str] = None
+    
     def to_dict(self) -> Dict[str, Any]:
         return self.model_dump()
     

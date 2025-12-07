@@ -12,4 +12,4 @@ passlib
 structlog
 email-validator
 python-multipart
-
+rdflib
