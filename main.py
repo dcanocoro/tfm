@@ -2,7 +2,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 # Import routers
-from app.user_management.routes import user
 from app.routes.endpoint import router as agent_router
 
 # Import util
@@ -14,8 +13,6 @@ from app.db.base import Base  # Your declarative base
 from app.db.session import engine  # Your database engine
 
 # Import all models here so that Base has them registered
-from app.user_management.models.user import User  # noqa
-from app.user_management.models.interaction import InteractionLog  # noqa
 
 
 init_logging()
@@ -42,7 +39,6 @@ app.add_middleware(
 
 app.add_middleware(LoggingMiddleware)
 
-app.include_router(user.router, tags=["Users"])
 app.include_router(agent_router)
 
 @app.on_event("startup")

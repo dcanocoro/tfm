@@ -1,12 +1,15 @@
 from __future__ import annotations
 import logging
 from typing import Tuple
+from app.utils.logging.logger import get_logger
 
 from app.agent.core.state import AgentState, StepResult, Action
 from app.agent.core.planner import Planner, PlanStep
 from app.agent.core.executor import Executor
 
-logger = logging.getLogger("agent.core.engine")
+from app.agent.core.executor import Executor
+
+logger = get_logger(__name__)
 
 class ExecutionEngine:
     def __init__(self, planner: Planner, executor: Executor, max_steps: int = 10):
@@ -25,11 +28,12 @@ class ExecutionEngine:
             steps += 1
             
             # 1. Plan
-            logger.info(f"Step {steps}: Planning...")
+            logger.info("engine_step_planning", step=steps)
             plan: PlanStep = self.planner.plan(state)
+            logger.info("engine_step_planned", plan=plan)
             
             if plan.kind == "finish":
-                logger.info("Plan decided to finish.")
+                logger.info("engine_step_finish", answer=plan.answer)
                 # We could optionally record this "Finish" decision in the ledger too context
                 # But requirement says "If Action -> Append ... Repeat. If Finish -> Return."
                 # So we stop.
@@ -37,7 +41,7 @@ class ExecutionEngine:
 
             # 2. Action
             if plan.action:
-                logger.info(f"Executing action: {plan.action.tool_name}")
+                logger.info("engine_executing_action", tool_name=plan.action.tool_name)
                 result_text = self.executor.execute(plan.action)
                 
                 # 3. Update State
@@ -49,6 +53,8 @@ class ExecutionEngine:
                 state.ledger.append(step_result)
             else:
                 # Should not happen if type system works and planner follows protocol
+                logger.error("engine_planner_error", message="Planner returned neither action nor finish")
                 return "Error: Planner returned neither action nor finish."
 
+        logger.warning("engine_max_steps_reached", max_steps=self.max_steps)
         return "Max steps reached without a final answer."

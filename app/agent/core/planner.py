@@ -18,6 +18,9 @@ class Planner(Protocol):
 
 from app.agent.core.executor import TOOL_REGISTRY
 import inspect
+from app.utils.logging.logger import get_logger
+
+logger = get_logger(__name__)
 
 class LLMPlanner:
     def __init__(self, llm: LLMClient):
@@ -32,7 +35,6 @@ class LLMPlanner:
         return "\n".join(sigs)
 
     def plan(self, state: AgentState) -> PlanStep:
-        # Build prompt
         tool_defs = self._get_tool_signatures()
         
         system_prompt = (
@@ -59,12 +61,13 @@ class LLMPlanner:
             {"role": "user", "content": user_content}
         ]
 
-        logger_debug = f"Plan Prompt: {msgs}" # simplified logging
+        logger.info("planning_started", input_messages=msgs)
 
         try:
             resp = self.llm.chat(msgs, response_format={"type": "json_object"})
             # Assuming resp['message'] is a Pydantic object or similar with .content
             content = resp["message"].content 
+            logger.info("llm_response_received", content=content)
             data = json.loads(content)
             
             # Post-process to fit PlanStep model
@@ -80,6 +83,7 @@ class LLMPlanner:
             
         except Exception as e:
             # Fallback for parsing errors or LLM hiccups
+            logger.error("planning_failed", error=str(e))
             return PlanStep(
                 kind="finish", 
                 answer=f"Error in planning: {str(e)}", 
