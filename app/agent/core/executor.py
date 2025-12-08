@@ -8,6 +8,7 @@ from app.agent.core.state import Action
 # We import our new tools package
 import app.agent.tools.answer as tool_answer
 import app.agent.tools.financial as tool_finance
+import app.agent.tools.nl_query as tool_nl_query
 
 # Manual registry of "New Python Tools"
 # Key = tool name available to LLM
@@ -15,6 +16,7 @@ import app.agent.tools.financial as tool_finance
 TOOL_REGISTRY: Dict[str, Callable] = {
     "generate_answer": tool_answer.generate_answer,
     "get_financial_data": tool_finance.get_financial_data,
+    "ask_database": tool_nl_query.ask_database,
 }
 
 class Executor(Protocol):
