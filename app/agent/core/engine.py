@@ -6,17 +6,25 @@ from app.utils.logging.logger import get_logger
 from app.agent.core.state import AgentState, StepResult, Action
 from app.agent.core.planner import Planner, PlanStep
 from app.agent.core.executor import Executor
-from app.agent.core.belief import BeliefBase
+from app.agent.core.retriever import SemanticRetriever
 
 from app.agent.core.executor import Executor
 
 logger = get_logger(__name__)
 
 class ExecutionEngine:
-    def __init__(self, planner: Planner, executor: Executor, belief_base: BeliefBase | None = None, max_steps: int = 10):
+    def __init__(self, 
+                 planner: Planner, 
+                 executor: Executor, 
+                 retriever: SemanticRetriever | None = None, 
+                 max_steps: int = 10):
+        """
+        Initializes the ExecutionEngine with a planner, 
+        executor, optional retriever, and max steps.
+        """
         self.planner = planner
         self.executor = executor
-        self.belief_base = belief_base
+        self.retriever = retriever
         self.max_steps = max_steps
 
     def loop(self, state: AgentState) -> str:
@@ -29,15 +37,15 @@ class ExecutionEngine:
         while steps < self.max_steps:
             steps += 1
             
-            # 0. Contextualization (Perception)
-            if self.belief_base and steps == 1:
-                # Basic retrieval based on input
+            # 1. Perceive
+            if self.retriever and steps == 1:
+                # Semantic retrieval based on input
                 logger.info("engine_step_perception", step=steps)
-                context_snapshot = self.belief_base.get_context_snapshot(state.input)
+                context_snapshot = self.retriever.retrieve(state.input)
                 state.belief_context = context_snapshot
                 logger.info("engine_context_injected", context_preview=context_snapshot[:100])
 
-            # 1. Plan
+            # 2. Plan
             logger.info("engine_step_planning", step=steps)
             plan: PlanStep = self.planner.plan(state)
             logger.info("engine_step_planned", plan=plan)

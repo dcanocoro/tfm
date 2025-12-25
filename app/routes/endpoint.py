@@ -12,6 +12,8 @@ from app.agent.core.state import AgentState, StepResult
 from app.agent.core.planner import LLMPlanner
 from app.agent.core.executor import ToolExecutor
 from app.agent.core.engine import ExecutionEngine
+from app.agent.core.belief import BeliefBase
+from app.agent.core.retriever import SemanticRetriever
 from app.agent.llm_client.llm_client import LLMClient
 from app.agent.repositories.sessions import load_state, save_state
 
@@ -22,7 +24,9 @@ logger = get_logger(__name__)
 llm_client = LLMClient()
 planner = LLMPlanner(llm=llm_client)
 executor = ToolExecutor()
-engine = ExecutionEngine(planner=planner, executor=executor, max_steps=5)
+belief_base = BeliefBase(rdf_source="ontology.ttl")
+retriever = SemanticRetriever(belief_base=belief_base, llm_client=llm_client)
+engine = ExecutionEngine(planner=planner, executor=executor, retriever=retriever, max_steps=5)
 
 @router.post("/run", response_model=ChatResponse)
 def chat(req: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
