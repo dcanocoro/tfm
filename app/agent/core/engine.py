@@ -52,9 +52,12 @@ class ExecutionEngine:
             
             if plan.kind == "finish":
                 logger.info("engine_step_finish", answer=plan.answer)
-                # We could optionally record this "Finish" decision in the ledger too context
-                # But requirement says "If Action -> Append ... Repeat. If Finish -> Return."
-                # So we stop.
+                # Record this "Finish" decision in the ledger
+                state.ledger.append(StepResult(
+                    action=Action(tool_name="finish", tool_args={}),
+                    result=plan.answer or "Done.",
+                    rationale=plan.rationale
+                ))
                 return plan.answer or "Done."
 
             # 2. Action
