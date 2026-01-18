@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = Field(..., env='OPENAI_API_KEY')
 
     SECRET_KEY: str = Field("secret", env="SECRET_KEY")
+    NEWSAPI_KEY: str = Field(..., env='NEWSAPI_KEY')
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 3600
 

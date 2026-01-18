@@ -6,8 +6,6 @@ from sqlalchemy.orm import Session
 from app.schemas.agent_schemas import ChatRequest, ChatResponse
 from app.utils.logging.logger import get_logger
 from app.db.session import get_db
-
-# New Core Imports
 from app.agent.core.state import AgentState, StepResult
 from app.agent.core.planner import LLMPlanner
 from app.agent.core.executor import ToolExecutor
@@ -16,6 +14,7 @@ from app.agent.core.belief import BeliefBase
 from app.agent.core.retriever import SemanticRetriever
 from app.agent.llm_client.llm_client import LLMClient
 from app.agent.repositories.sessions import load_state, save_state
+from app.agent.tools.context import ToolContext
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = get_logger(__name__)
@@ -23,14 +22,20 @@ logger = get_logger(__name__)
 # Singletons for services
 llm_client = LLMClient()
 planner = LLMPlanner(llm=llm_client)
-executor = ToolExecutor()
 belief_base = BeliefBase(rdf_source="ontology.ttl")
+executor = ToolExecutor(ctx=ToolContext(belief_base=belief_base, llm_client=llm_client))
 retriever = SemanticRetriever(belief_base=belief_base, llm_client=llm_client)
 engine = ExecutionEngine(planner=planner, executor=executor, retriever=retriever, max_steps=5)
 
 @router.post("/run", response_model=ChatResponse)
 def chat(req: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
-    """Endpoint to run the agent (Refactored Core)"""
+    """
+    Endpoint to run the agent
+    - 1. Load or Create State from DB
+    - 2. Run Engine
+    - 3. Save State to DB
+    - 4. Construct Response for Frontend
+    """
     
     session_id = req.session_id or "default_session"
     
@@ -54,8 +59,6 @@ def chat(req: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
     save_state(db, state, final_answer)
 
     # 4. Construct Response for Frontend
-    # Mapping new mechanics to the old ChatResponse schema
-    
     # Find last action if any
     last_action_name = None
     last_rationale = None

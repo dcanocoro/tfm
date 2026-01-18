@@ -5,6 +5,12 @@ from pydantic import BaseModel, Field
 
 from app.agent.core.state import AgentState, Action, StepResult
 from app.agent.llm_client.llm_client import LLMClient
+from app.agent.core.executor import TOOL_REGISTRY
+import inspect
+from app.utils.logging.logger import get_logger
+
+logger = get_logger(__name__)
+
 
 class PlanStep(BaseModel):
     kind: Literal["action", "finish"]
@@ -12,15 +18,11 @@ class PlanStep(BaseModel):
     rationale: Optional[str] = None
     answer: Optional[str] = None
 
+
 class Planner(Protocol):
     def plan(self, state: AgentState) -> PlanStep:
         ...
 
-from app.agent.core.executor import TOOL_REGISTRY
-import inspect
-from app.utils.logging.logger import get_logger
-
-logger = get_logger(__name__)
 
 class LLMPlanner:
     def __init__(self, llm: LLMClient):
@@ -52,7 +54,6 @@ class LLMPlanner:
         if state.belief_context:
             system_prompt += f"\n\nContext Information (Reliable Facts):\n{state.belief_context}\n"
 
-
         user_content = f"User Input: {state.input}\n\nHistory:\n"
         for i, item in enumerate(state.ledger):
             user_content += f"{i+1}. Action: {item.action.tool_name} -> Result: {item.result}\n"
@@ -69,7 +70,6 @@ class LLMPlanner:
 
         try:
             resp = self.llm.chat(msgs, response_format={"type": "json_object"})
-            # Assuming resp['message'] is a Pydantic object or similar with .content
             content = resp["message"].content 
             logger.info("llm_response_received", content=content)
             data = json.loads(content)
@@ -82,7 +82,6 @@ class LLMPlanner:
                         "tool_name": data.pop("tool_name"),
                         "tool_args": data.pop("tool_args")
                     }
-
             return PlanStep(**data)
             
         except Exception as e:

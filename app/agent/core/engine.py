@@ -13,6 +13,10 @@ from app.agent.core.executor import Executor
 logger = get_logger(__name__)
 
 class ExecutionEngine:
+    """
+    The ExecutionEngine orchestrates the agent's reasoning loop.
+    It follows the Perceive -> Plan -> Execute cycle.
+    """
     def __init__(self, 
                  planner: Planner, 
                  executor: Executor, 

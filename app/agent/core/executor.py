@@ -1,23 +1,37 @@
 from __future__ import annotations
 import json
 import inspect
-from typing import Dict, Any, Protocol, Callable
-from app.utils.logging.logger import get_logger
+from typing import Dict, Any, Protocol, Callable, Optional
 
+from app.utils.logging.logger import get_logger
 from app.agent.core.state import Action
-# We import our new tools package
+
 import app.agent.tools.answer as tool_answer
 import app.agent.tools.financial as tool_finance
 import app.agent.tools.nl_query as tool_nl_query
+import app.agent.tools.profile as tool_profile
+import app.agent.tools.thesis as tool_thesis
+import app.agent.tools.screening as tool_screening
+import app.agent.tools.analytics as tool_analytics
+import app.agent.tools.web_research as tool_web
+import app.agent.tools.education as tool_education
+import app.agent.tools.kg_ops as tool_kg
+from app.agent.tools.context import ToolContext
 
-# Manual registry of "New Python Tools"
-# Key = tool name available to LLM
-# Value = Python callable
+
 TOOL_REGISTRY: Dict[str, Callable] = {
     "generate_answer": tool_answer.generate_answer,
     "get_financial_data": tool_finance.get_financial_data,
     "ask_database": tool_nl_query.ask_database,
+    "parse_investor_profile": tool_profile.parse_investor_profile,
+    "persist_investor_profile": tool_kg.persist_investor_profile,
+    "generate_investment_thesis": tool_thesis.generate_investment_thesis,
+    "screen_companies": tool_screening.screen_companies,
+    "compute_price_metrics": tool_analytics.compute_price_metrics,
+    "search_market_news": tool_web.search_market_news,
+    "explain_financial_concept": tool_education.explain_financial_concept,
 }
+
 
 class Executor(Protocol):
     def execute(self, action: Action) -> str:
@@ -26,26 +40,34 @@ class Executor(Protocol):
 class ToolExecutor:
     """
     Executes actions by calling Python functions directly.
+    Supports light dependency injection:
+    - If a tool declares parameter 'ctx', it is injected automatically.
     """
-    def __init__(self):
+    def __init__(self, ctx: Optional[ToolContext] = None):
         self.logger = get_logger(__name__)
+        self.ctx = ctx or ToolContext()
 
     def execute(self, action: Action) -> str:
         self.logger.info("executing_tool", tool_name=action.tool_name, tool_args=action.tool_args)
         tool_name = action.tool_name
-        
+
         if tool_name not in TOOL_REGISTRY:
             msg = f"Error: Tool '{tool_name}' not found. Available: {list(TOOL_REGISTRY.keys())}"
             self.logger.error("tool_not_found", tool_name=tool_name)
             return msg
 
         func = TOOL_REGISTRY[tool_name]
-        
+
         # 1. Inspect function signature to validate args (basic check)
         sig = inspect.signature(func)
-        bound_args = None
+
+        # Inject ctx if tool expects it and user didn't provide it
+        tool_args = dict(action.tool_args or {})
+        if "ctx" in sig.parameters and "ctx" not in tool_args:
+            tool_args["ctx"] = self.ctx
+
         try:
-            bound_args = sig.bind(**action.tool_args)
+            bound_args = sig.bind(**tool_args)
             bound_args.apply_defaults()
         except TypeError as e:
             self.logger.error("tool_argument_error", error=str(e))
@@ -59,11 +81,11 @@ class ToolExecutor:
             if isinstance(result, str):
                 self.logger.info("tool_execution_success", tool_name=tool_name, result_preview=result[:100])
                 return result
-            
+
             json_result = json.dumps(result, default=str, ensure_ascii=False)
             self.logger.info("tool_execution_success", tool_name=tool_name, result_preview=json_result[:100])
             return json_result
-            
+
         except Exception as e:
             self.logger.error("tool_execution_failed", tool_name=tool_name, error=str(e))
             return f"Error executing {tool_name}: {str(e)}"

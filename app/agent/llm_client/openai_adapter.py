@@ -11,7 +11,7 @@ class OpenAIAdapter(BaseAdapter):
 
     def __init__(
         self,
-        model: str = "gpt-4o-mini",
+        model: str = "gpt-5.2",
         temperature: float = 0,
         timeout: int = 30,
         api_key: Optional[str] = None,
