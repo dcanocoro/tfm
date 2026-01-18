@@ -13,7 +13,8 @@ from app.db.base import Base  # Your declarative base
 from app.db.session import engine  # Your database engine
 
 # Import all models here so that Base has them registered
-from app.agent.models.session import AgentSession  # noqa: F401
+from app.agent.models.session import AgentSession
+from app.agent.models.event import AgentEvent
 
 
 init_logging()
