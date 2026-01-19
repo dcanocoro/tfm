@@ -20,7 +20,7 @@ class PlanStep(BaseModel):
 
 
 class Planner(Protocol):
-    def plan(self, state: AgentState) -> PlanStep:
+    def plan(self, state: AgentState, recorder: Any = None) -> PlanStep:
         ...
 
 
@@ -36,7 +36,7 @@ class LLMPlanner:
             sigs.append(f"- {name}{sig}: {doc}")
         return "\n".join(sigs)
 
-    def plan(self, state: AgentState) -> PlanStep:
+    def plan(self, state: AgentState, recorder: Any = None) -> PlanStep:
         tool_defs = self._get_tool_signatures()
         
         system_prompt = (
@@ -69,7 +69,8 @@ class LLMPlanner:
         logger.info("planning_started", input_messages=msgs)
 
         try:
-            resp = self.llm.chat(msgs, response_format={"type": "json_object"})
+            observer = recorder.log_event if recorder else None
+            resp = self.llm.chat(msgs, observer=observer, response_format={"type": "json_object"})
             content = resp["message"].content 
             logger.info("llm_response_received", content=content)
             data = json.loads(content)
@@ -92,3 +93,5 @@ class LLMPlanner:
                 answer=f"Error in planning: {str(e)}", 
                 rationale="System error fallback"
             )
+
+

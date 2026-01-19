@@ -112,8 +112,7 @@ class BeliefBase:
         """
         try:
             results = self.graph.query(query)
-            print(f"Sparql Response: {results}")
-            # Retrieve the query type to handle formatting correctly
+            logger.info(f"Sparql Response: {results}")
             query_type = results.type if hasattr(results, 'type') else 'UNKNOWN'
 
             # 1. ASK Queries

@@ -1,6 +1,6 @@
 from __future__ import annotations
 import logging
-from typing import Tuple
+from typing import Tuple, Any
 from app.utils.logging.logger import get_logger
 
 from app.agent.core.state import AgentState, StepResult, Action
@@ -31,7 +31,7 @@ class ExecutionEngine:
         self.retriever = retriever
         self.max_steps = max_steps
 
-    def loop(self, state: AgentState) -> str:
+    def loop(self, state: AgentState, recorder: Any = None) -> str:
         """
         Runs the agent loop.
         Mutates 'state' in place by appending to the ledger.
@@ -45,14 +45,27 @@ class ExecutionEngine:
             if self.retriever and steps == 1:
                 # Semantic retrieval based on input
                 logger.info("engine_step_perception", step=steps)
-                context_snapshot = self.retriever.retrieve(state.input)
+                if recorder: recorder.log_event("retrieval_start", "Retriever", {"query": state.input})
+
+                context_snapshot = self.retriever.retrieve(state.input, recorder)
                 state.belief_context = context_snapshot
                 logger.info("engine_context_injected", context_preview=context_snapshot[:100])
 
+                if recorder: recorder.log_event("retrieval_end", "Retriever", {"context_snapshot": context_snapshot[:500]})
+
             # 2. Plan
             logger.info("engine_step_planning", step=steps)
-            plan: PlanStep = self.planner.plan(state)
+            if recorder: recorder.log_event("planning_start", "Planner", {"step": steps})
+
+            plan: PlanStep = self.planner.plan(state, recorder)
             logger.info("engine_step_planned", plan=plan)
+
+            if recorder: 
+                recorder.log_event("planning_decision", "Planner", {
+                    "kind": plan.kind,
+                    "tool": plan.action.tool_name if plan.action else None,
+                    "rationale": plan.rationale
+                })
             
             if plan.kind == "finish":
                 logger.info("engine_step_finish", answer=plan.answer)
@@ -62,13 +75,18 @@ class ExecutionEngine:
                     result=plan.answer or "Done.",
                     rationale=plan.rationale
                 ))
+                if recorder: recorder.log_event("finish", "Engine", {"answer": plan.answer})
                 return plan.answer or "Done."
 
             # 2. Action
             if plan.action:
                 logger.info("engine_executing_action", tool_name=plan.action.tool_name)
+                if recorder: recorder.log_event("tool_start", "Executor", {"tool": plan.action.tool_name, "args": plan.action.tool_args})
+
                 result_text = self.executor.execute(plan.action)
                 
+                if recorder: recorder.log_event("tool_end", "Executor", {"result": result_text[:1000]})
+
                 # 3. Update State
                 step_result = StepResult(
                     action=plan.action,

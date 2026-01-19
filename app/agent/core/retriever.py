@@ -1,4 +1,5 @@
 import logging
+from typing import Any, Optional
 from app.agent.core.belief import BeliefBase
 from app.agent.llm_client.llm_client import LLMClient
 
@@ -13,7 +14,7 @@ class SemanticRetriever:
         self.belief_base = belief_base
         self.llm_client = llm_client
 
-    def retrieve(self, user_query: str) -> str:
+    def retrieve(self, user_query: str, recorder: Any = None) -> str:
         """
         1. Introspects schema.
         2. Prompts LLM for SPARQL.
@@ -48,7 +49,8 @@ class SemanticRetriever:
         ]
 
         try:
-            response = self.llm_client.chat(messages)
+            observer = recorder.log_event if recorder else None
+            response = self.llm_client.chat(messages, observer=observer)
             raw_content = response['message'].content
             
             logger.info(f"Response: {response}")

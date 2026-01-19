@@ -61,9 +61,19 @@ class LLMClient:
         self._cost_monitor = cost_monitor
 
     # ---------- single call ------------------------------------------
-    def chat(self, messages: List[Dict[str, str]], **kwargs) -> Dict[str, Any]:
+    def chat(self, messages: List[Dict[str, str]], observer: Optional[callable] = None, **kwargs) -> Dict[str, Any]:
         response = self._adapter.chat(messages, **kwargs)
         self._post_process(response)
+        
+        if observer:
+            observer("llm_call", "LLMClient", {
+                "provider": self._provider_name,
+                "messages": messages,
+                "response": response["message"].content,
+                "latency": response.get("latency"),
+                "tokens": response.get("usage")
+            })
+
         return response
 
     # ---------- batch -------------------------------------------------

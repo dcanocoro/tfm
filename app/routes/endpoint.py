@@ -15,6 +15,7 @@ from app.agent.core.retriever import SemanticRetriever
 from app.agent.llm_client.llm_client import LLMClient
 from app.agent.repositories.sessions import load_state, save_state
 from app.agent.tools.context import ToolContext
+from app.agent.core.trace_recorder import TraceRecorder
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = get_logger(__name__)
@@ -39,7 +40,11 @@ def chat(req: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
     
     session_id = req.session_id or "default_session"
     
-    # 1. Load or Create State from DB
+    # 1. Instanciar Recorder
+    recorder = TraceRecorder(db, session_id)
+    trace_id = recorder.start_trace()
+
+    # 2. Load or Create State from DB
     state = load_state(db, session_id)
 
     # "Conversation History" support:
@@ -49,16 +54,25 @@ def chat(req: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
         })
 
     state.input = req.message
+    
+    # Loguear input inicial
+    recorder.log_event("user_input", "API", {"message": req.message})
 
-    # 2. Run Engine
-    # The engine runs the loop and returns the final answer string.
-    # It mutates state.ledger variables in place.
-    final_answer = engine.loop(state)
+    try:
+        # 3. Run Engine
+        # The engine runs the loop and returns the final answer string.
+        # It mutates state.ledger variables in place.
+        final_answer = engine.loop(state, recorder)
+        recorder.end_trace(status="success")
+    except Exception as e:
+        recorder.log_event("error", "Engine", {"error": str(e)})
+        recorder.end_trace(status="error")
+        raise e
 
-    # 3. Save State to DB
+    # 4. Save State to DB
     save_state(db, state, final_answer)
 
-    # 4. Construct Response for Frontend
+    # 5. Construct Response for Frontend
     # Find last action if any
     last_action_name = None
     last_rationale = None

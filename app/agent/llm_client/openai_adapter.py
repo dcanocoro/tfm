@@ -45,13 +45,26 @@ class OpenAIAdapter(BaseAdapter):
             logging.error("OpenAI exception: %s", str(e))
             raise
 
+
+
+
         latency = time.perf_counter() - start
         choice = resp.choices[0]
+        usage_obj = getattr(resp, "usage", None)
+        usage_dict = None
+        if usage_obj:
+            if hasattr(usage_obj, "model_dump"):
+                usage_dict = usage_obj.model_dump()
+            elif hasattr(usage_obj, "dict"):
+                usage_dict = usage_obj.dict()
+            else:
+                usage_dict = dict(usage_obj) if hasattr(usage_obj, "__iter__") else usage_obj
+
         return {
             "raw": resp,
             "message": choice.message,
             "latency": latency,
-            "usage": getattr(resp, "usage", None),
+            "usage": usage_dict,
         }
     # ---------- streaming ---------------------------------------------
     async def stream(self, messages: List[Dict[str, str]], **kwargs) -> AsyncIterator[str]:
