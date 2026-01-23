@@ -4,6 +4,8 @@ from typing import Dict
 from sqlalchemy.orm import Session
 
 from app.schemas.agent_schemas import ChatRequest, ChatResponse
+from pydantic import BaseModel
+from typing import Any
 from app.utils.logging.logger import get_logger
 from app.db.session import get_db
 from app.agent.core.state import AgentState, StepResult
@@ -91,3 +93,46 @@ def chat(req: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
         state=state_snapshot,
         planning_reason=last_rationale,
     )
+
+class WorkflowRequest(BaseModel):
+    workflow_id: str
+    params: Dict[str, Any] = {}
+    session_id: str | None = None
+
+@router.post("/workflows/run")
+def run_workflow_endpoint(req: WorkflowRequest, db: Session = Depends(get_db)):
+    """
+    Executes a deterministic workflow sequence.
+    """
+    session_id = req.session_id or "default_workflow_session"
+    
+    # 1. Start Trace
+    recorder = TraceRecorder(db, session_id)
+    recorder.start_trace()
+    
+    # 2. Init State
+    state = load_state(db, session_id)
+    
+    try:
+        # 3. Run Workflow
+        final_result = engine.run_workflow(req.workflow_id, req.params, state, recorder)
+        recorder.end_trace(status="success")
+        
+        # 4. Save State
+        save_state(db, state, final_result)
+        
+        return {
+            "workflow_id": req.workflow_id,
+            "status": "success",
+            "result": final_result,
+            "trace_id": recorder.trace.id if recorder.trace else None
+        }
+        
+    except Exception as e:
+        recorder.log_event("error", "API", {"error": str(e)})
+        recorder.end_trace(status="error")
+        return {
+            "workflow_id": req.workflow_id,
+            "status": "error",
+            "error": str(e)
+        }
