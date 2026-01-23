@@ -51,13 +51,13 @@ class LLMPlanner:
 
                 "Output Format (JSON):\n"
                 "{\n"
-                "  \"thought_chain\": \"Step-by-step check: 1. What did user ask? 2. What have I done? 3. What is missing?\",\n"
+                "  \"thought_chain\": \"Step-by-step reasoning...\",\n"
                 "  \"kind\": \"action\" OR \"finish\",\n"
                 "  \"tool_name\": \"...\" (only if kind is action),\n"
                 "  \"tool_args\": { ... },\n"
-                "  \"rationale\": \"Why this specific tool now?\"\n"
+                "  \"rationale\": \"Why this specific tool now?\",\n"
+                "  \"answer\": \"Your final response to the user based on the tools output\" (ONLY if kind is finish)\n"  # <--- AGREGA ESTO
                 "}\n"
-                "History is provided. Do not repeat actions that have already been done successfully."
             )
 
             if state.belief_context:
