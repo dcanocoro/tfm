@@ -13,6 +13,7 @@ class ActionTemplate(BaseModel):
     def resolve(self, params: Dict[str, Any]) -> Action:
         """
         Sustituye placeholders como "{symbol}" por valores reales.
+        Supports fetching data from previous steps if they are in params.
         """
         resolved_args = {}
         for k, v in self.tool_args.items():
@@ -21,7 +22,12 @@ class ActionTemplate(BaseModel):
                     # Inyección segura de variables
                     resolved_args[k] = v.format(**params)
                 except KeyError:
-                    resolved_args[k] = v
+                    # If specific key is missing, keep original template or raise error?
+                    # For now keep original to avoid breaking partials, but ideally valid.
+                     resolved_args[k] = v
+            elif v == "PREV_STEP_OUTPUT":
+                # Special keyword for piping
+                resolved_args[k] = params.get("last_result")
             else:
                 resolved_args[k] = v
         
@@ -58,6 +64,29 @@ class WorkflowRegistry:
     @classmethod
     def list_workflows(cls) -> Dict[str, Workflow]:
         return cls._workflows
+
+    @classmethod
+    def validate_params(cls, workflow_id: str, params: Dict[str, Any]) -> List[str]:
+        """
+        Validates that all required placeholders in the workflow steps are present in params.
+        Returns a list of missing parameter names.
+        """
+        workflow = cls.get_workflow(workflow_id)
+        if not workflow:
+            return ["Workflow not found"]
+            
+        missing = set()
+        for step in workflow.steps:
+            for v in step.tool_args.values():
+                if isinstance(v, str):
+                    # Find all {var_name} patterns
+                    import re
+                    matches = re.findall(r'\{([^}]+)\}', v)
+                    for match in matches:
+                        if match not in params:
+                            missing.add(match)
+        
+        return list(missing)
 
 # Decorador para usar en los archivos individuales
 def register_workflow(workflow: Workflow):

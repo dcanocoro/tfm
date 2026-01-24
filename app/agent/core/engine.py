@@ -21,14 +21,16 @@ class ExecutionEngine:
     def __init__(self, 
                  planner: Planner, 
                  executor: Executor, 
+                 workflow_registry: WorkflowRegistry,
                  retriever: SemanticRetriever | None = None, 
                  max_steps: int = 10):
         """
         Initializes the ExecutionEngine with a planner, 
-        executor, optional retriever, and max steps.
+        executor, registry, optional retriever, and max steps.
         """
         self.planner = planner
         self.executor = executor
+        self.registry = workflow_registry
         self.retriever = retriever
         self.max_steps = max_steps
 
@@ -104,58 +106,52 @@ class ExecutionEngine:
         return "Max steps reached without a final answer."
 
     def run_workflow(self, workflow_id: str, params: dict, state: AgentState, recorder: Any = None) -> str:
-        """
-        Executes a deterministic workflow by ID.
-        """
-        registry = WorkflowRegistry() # In a real app, this should be injected
-        workflow = registry.get_workflow(workflow_id)
-        
-        if not workflow:
-            error_msg = f"Workflow '{workflow_id}' not found."
-            logger.error(error_msg)
-            if recorder: recorder.log_event("error", "Engine", {"error": error_msg})
-            return error_msg
+            """
+            Executes a deterministic workflow sequence.
+            Data Piping relies on index-based access to the state ledger (e.g., {step_0}).
+            """
+            workflow = self.registry.get_workflow(workflow_id)
+            if not workflow:
+                raise ValueError(f"Workflow '{workflow_id}' not found.")
 
-        logger.info("engine_workflow_start", workflow_id=workflow_id)
-        if recorder: recorder.log_event("workflow_start", "Engine", {"workflow_id": workflow_id})
-
-        last_result = ""
-        
-        try:
-            for i, step_template in enumerate(workflow.steps):
-                # 1. Resolve Action
-                action = step_template.resolve(params)
-                
-                logger.info("engine_workflow_step_start", step_index=i, tool=action.tool_name)
-                if recorder: 
-                    recorder.log_event("step_start", "Engine", {
-                        "step_index": i, 
-                        "tool": action.tool_name,
-                        "args": action.tool_args
-                    })
-
-                # 2. Execute
-                result_text = self.executor.execute(action)
-                last_result = result_text
-
-                # 3. Record to Ledger
-                step_result = StepResult(
-                    action=action,
-                    result=result_text,
-                    rationale=f"Workflow Step {i+1}: {step_template.tool_name}"
-                )
-                state.ledger.append(step_result)
-
-                if recorder:
-                    recorder.log_event("step_end", "Engine", {
-                        "step_index": i,
-                        "result": result_text[:500]
-                    })
+            # Watermark: Where does THIS workflow run start in the global history?
+            start_idx = len(state.ledger)
             
-            if recorder: recorder.log_event("workflow_end", "Engine", {"status": "success"})
-            return last_result
+            logger.info("workflow_start", id=workflow_id)
+            if recorder: recorder.log_event("workflow_start", "Engine", {"id": workflow_id})
 
-        except Exception as e:
-            logger.error("engine_workflow_error", error=str(e))
-            if recorder: recorder.log_event("workflow_error", "Engine", {"error": str(e)})
-            raise e
+            try:
+                for i, step_template in enumerate(workflow.steps):
+                    
+                    # --- PHASE 1: CONTEXT BUILDING ---
+                    # Combine User Params + History of CURRENT run (sliced by start_idx)
+                    context = params.copy()
+                    for idx, step in enumerate(state.ledger[start_idx:]):
+                        context[f"step_{idx}"] = step.result
+
+                    # --- PHASE 2: RESOLUTION ---
+                    # Inject values into placeholders (e.g., "{symbol}", "{step_0}")
+                    action = step_template.resolve(context)
+                    
+                    # --- PHASE 3: EXECUTION & PERSISTENCE ---
+                    result = self.executor.execute(action)
+                    
+                    state.ledger.append(StepResult(
+                        action=action,
+                        result=result,
+                        rationale=f"Workflow '{workflow_id}' Step {i}"
+                    ))
+
+                    if recorder: 
+                        recorder.log_event("step_complete", "Engine", {"step": i, "tool": action.tool_name})
+
+                # Return the result of the last executed step
+                final_res = state.ledger[-1].result if len(state.ledger) > start_idx else ""
+                
+                if recorder: recorder.log_event("workflow_end", "Engine", {"status": "success"})
+                return final_res
+
+            except Exception as e:
+                logger.error("workflow_failed", error=str(e))
+                if recorder: recorder.log_event("workflow_error", "Engine", {"error": str(e)})
+                raise e

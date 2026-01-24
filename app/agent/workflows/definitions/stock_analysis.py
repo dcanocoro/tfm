@@ -1,12 +1,6 @@
 from app.agent.core.workflow_registry import Workflow, ActionTemplate, register_workflow
 
-@register_workflow
-class Stock360Workflow(Workflow):
-    # Definimos el workflow instanciando la clase padre o devolviendo el objeto
-    # Aquí usamos una instanciación directa que se registra al importar el archivo.
-    pass
 
-# O más simple, instanciamos directamente:
 stock_360 = Workflow(
     id="stock_360_analysis",
     description="Comprehensive analysis: Price Metrics + Financials + News.",
@@ -26,12 +20,15 @@ stock_360 = Workflow(
         ActionTemplate(
             tool_name="generate_answer",
             tool_args={
-                "user_query": "Write a short investment memo for {symbol} analyzing the technicals, fundamentals, and recent news provided in the context.",
-                "context": "Analyze the data collected in the previous steps." 
+                # Nota: asegúrate que tu prompt use los placeholders correctos como {step_0}, etc.
+                # Si 'compute_price_metrics' es el paso 0, 'get_financial_data' es el paso 1, etc.
+                # Puedes usar "PREV_STEP_OUTPUT" o referenciar explícitamente si tu sistema lo soporta.
+                "user_query": "Write a short investment memo for {symbol} analyzing the provided context.",
+                "context": "Financials: {step_1}. News: {step_2}. Metrics: {step_0}" 
             }
         )
     ]
 )
 
-# Al llamar a esta función, se registra
+# 3. Registra la instancia
 register_workflow(stock_360)

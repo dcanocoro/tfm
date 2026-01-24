@@ -30,7 +30,7 @@ planner = LLMPlanner(llm=llm_client)
 belief_base = BeliefBase(rdf_source="ontology.ttl")
 executor = ToolExecutor(ctx=ToolContext(belief_base=belief_base, llm_client=llm_client))
 retriever = SemanticRetriever(belief_base=belief_base, llm_client=llm_client)
-engine = ExecutionEngine(planner=planner, executor=executor, retriever=retriever, max_steps=5)
+engine = ExecutionEngine(planner=planner, executor=executor, retriever=retriever, workflow_registry=WorkflowRegistry(), max_steps=5)
 
 @router.post("/run", response_model=ChatResponse)
 def chat(req: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
@@ -120,7 +120,7 @@ def run_workflow_endpoint(req: WorkflowRequest, db: Session = Depends(get_db)):
         final_result = engine.run_workflow(req.workflow_id, req.params, state, recorder)
         recorder.end_trace(status="success")
         
-        # 4. Save State
+        # 4. Save State (Success)
         save_state(db, state, final_result)
         
         return {
@@ -133,6 +133,10 @@ def run_workflow_endpoint(req: WorkflowRequest, db: Session = Depends(get_db)):
     except Exception as e:
         recorder.log_event("error", "API", {"error": str(e)})
         recorder.end_trace(status="error")
+        
+        # 4. Save State (Partial/Failure) - Important for atomic steps persistence
+        save_state(db, state, f"Workflow failed: {str(e)}")
+        
         return {
             "workflow_id": req.workflow_id,
             "status": "error",
