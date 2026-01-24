@@ -18,6 +18,8 @@ from app.agent.llm_client.llm_client import LLMClient
 from app.agent.repositories.sessions import load_state, save_state
 from app.agent.tools.context import ToolContext
 from app.agent.core.trace_recorder import TraceRecorder
+import app.agent.workflows 
+from app.agent.core.workflow_registry import WorkflowRegistry
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = get_logger(__name__)
