@@ -36,8 +36,12 @@ def compute_price_metrics(
         limit=limit,
     )
 
-    if not rows or isinstance(rows, dict) or (rows and isinstance(rows[0], dict) and rows[0].get("error")):
-        return {"error": "No price data available", "raw": rows}
+    # Robust error checking
+    if not rows:
+        return {"error": "No price data available (empty result)", "symbol": symbol}
+    
+    if isinstance(rows, list) and len(rows) > 0 and "error" in rows[0]:
+        return {"error": rows[0]["error"], "raw": rows}
 
     # Expecting records sorted desc by date (your get_financial_data does desc).
     # Convert to ascending for return computations.
