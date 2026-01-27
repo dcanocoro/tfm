@@ -76,6 +76,22 @@ class LLMClient:
 
         return response
 
+    # ---------- single call (async) -----------------------------------
+    async def achat(self, messages: List[Dict[str, str]], observer: Optional[callable] = None, **kwargs) -> Dict[str, Any]:
+        response = await self._adapter.achat(messages, **kwargs)
+        self._post_process(response)
+        
+        if observer:
+            observer("llm_call", "LLMClient", {
+                "provider": self._provider_name,
+                "messages": messages,
+                "response": response["message"].content,
+                "latency": response.get("latency"),
+                "tokens": response.get("usage")
+            })
+
+        return response
+
     # ---------- batch -------------------------------------------------
     def batch(self, list_of_messages: List[List[Dict[str, str]]], **kwargs) -> List[Dict[str, Any]]:
         responses = self._adapter.batch(list_of_messages, **kwargs)
@@ -84,8 +100,13 @@ class LLMClient:
         return responses
 
     # ---------- streaming --------------------------------------------
+    async def astream(self, messages: List[Dict[str, str]], **kwargs) -> AsyncIterator[str]:
+        async for token in self._adapter.astream(messages, **kwargs):
+            yield token
+
+    # Legacy alias
     async def stream(self, messages: List[Dict[str, str]], **kwargs) -> AsyncIterator[str]:
-        async for token in self._adapter.stream(messages, **kwargs):
+        async for token in self.astream(messages, **kwargs):
             yield token
 
     # ---------- internal ---------------------------------------------

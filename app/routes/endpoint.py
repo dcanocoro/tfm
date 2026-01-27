@@ -32,16 +32,14 @@ executor = ToolExecutor(ctx=ToolContext(belief_base=belief_base, llm_client=llm_
 retriever = SemanticRetriever(belief_base=belief_base, llm_client=llm_client)
 engine = ExecutionEngine(planner=planner, executor=executor, retriever=retriever, workflow_registry=WorkflowRegistry(), max_steps=5)
 
-@router.post("/run", response_model=ChatResponse)
-def chat(req: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
+from fastapi.responses import StreamingResponse
+from app.schemas.events import ErrorEvent
+
+@router.post("/run")
+async def chat(req: ChatRequest, db: Session = Depends(get_db)):
     """
-    Endpoint to run the agent
-    - 1. Load or Create State from DB
-    - 2. Run Engine
-    - 3. Save State to DB
-    - 4. Construct Response for Frontend
+    Endpoint to run the agent with SSE streaming.
     """
-    
     session_id = req.session_id or "default_session"
     
     # 1. Instanciar Recorder
@@ -62,38 +60,42 @@ def chat(req: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
     # Loguear input inicial
     recorder.log_event("user_input", "API", {"message": req.message})
 
-    try:
-        # 3. Run Engine
-        # The engine runs the loop and returns the final answer string.
-        # It mutates state.ledger variables in place.
-        final_answer = engine.loop(state, recorder)
-        recorder.end_trace(status="success")
-    except Exception as e:
-        recorder.log_event("error", "Engine", {"error": str(e)})
-        recorder.end_trace(status="error")
-        raise e
+    async def event_generator():
+        final_answer = ""
+        try:
+            # 3. Run Engine (Async Stream)
+            async for event_sse in engine.astream_loop(state, recorder):
+                yield event_sse
+            
+            # Success
+            recorder.end_trace(status="success")
+            
+            # Extract final answer from ledger
+            if state.ledger and state.ledger[-1].action.tool_name == "finish":
+                final_answer = state.ledger[-1].result
+            else:
+                final_answer = "Stream ended without finish."
 
-    # 4. Save State to DB
-    save_state(db, state, final_answer)
+        except Exception as e:
+            recorder.log_event("error", "Engine", {"error": str(e)})
+            recorder.end_trace(status="error")
+            yield ErrorEvent(error=str(e)).to_event().to_sse()
+            final_answer = f"Error: {str(e)}"
+        finally:
+            # 4. Save State to DB (Persistence)
+            try:
+                save_state(db, state, final_answer)
+            except Exception as e:
+                logger.error(f"Failed to save state: {e}")
 
-    # 5. Construct Response for Frontend
-    # Find last action if any
-    last_action_name = None
-    last_rationale = None
-    if state.ledger:
-        last_step = state.ledger[-1]
-        last_action_name = last_step.action.tool_name
-        last_rationale = last_step.rationale
-    
-    # Snapshot for debug
-    state_snapshot = state.to_dict()
-
-    return ChatResponse(
-        answer=final_answer,
-        decided_action=last_action_name,
-        intent="general", # Generic intent since we removed explicit detector
-        state=state_snapshot,
-        planning_reason=last_rationale,
+    return StreamingResponse(
+        event_generator(), 
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive"
+        }
     )
 
 class WorkflowRequest(BaseModel):

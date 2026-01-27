@@ -44,11 +44,12 @@ class TraceRecorder:
         )
         try:
             self.db.add(event)
-            # Commit inmediato para trazabilidad en tiempo real (puede optimizarse después)
-            self.db.commit()
+            # Commit removed for performance/async compatibility. 
+            # Events are buffered in the session and committed at end_trace or explicit flush.
+            # self.db.commit() 
         except Exception as e:
-            logger.error(f"Failed to commit trace event: {e}")
-            self.db.rollback() 
+            logger.error(f"Failed to add trace event to session: {e}")
+            # self.db.rollback() # Don't rollback whole transaction on single log fail?
 
     def end_trace(self, status="success"):
         """Cierra la traza."""

@@ -1,6 +1,8 @@
 from __future__ import annotations
 import json
 import inspect
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Any, Protocol, Callable, Optional
 
 from app.utils.logging.logger import get_logger
@@ -12,7 +14,7 @@ import app.agent.tools.nl_query as tool_nl_query
 import app.agent.tools.profile as tool_profile
 import app.agent.tools.thesis as tool_thesis
 import app.agent.tools.screening as tool_screening
-import app.agent.tools.analytics as tool_analytics
+import app.agent.tools.compute_metrics as compute_metrics
 import app.agent.tools.web_research as tool_web
 import app.agent.tools.education as tool_education
 import app.agent.tools.kg_ops as tool_kg
@@ -27,7 +29,7 @@ TOOL_REGISTRY: Dict[str, Callable] = {
     "persist_investor_profile": tool_kg.persist_investor_profile,
     "generate_investment_thesis": tool_thesis.generate_investment_thesis,
     "screen_companies": tool_screening.screen_companies,
-    "compute_price_metrics": tool_analytics.compute_price_metrics,
+    "compute_price_metrics": compute_metrics.compute_price_metrics,
     "search_market_news": tool_web.search_market_news,
     "explain_financial_concept": tool_education.explain_financial_concept,
 }
@@ -36,6 +38,9 @@ TOOL_REGISTRY: Dict[str, Callable] = {
 class Executor(Protocol):
     def execute(self, action: Action) -> str:
         ...
+    
+    async def aexecute(self, action: Action) -> str:
+        ...
 
 class ToolExecutor:
     """
@@ -43,11 +48,33 @@ class ToolExecutor:
     Supports light dependency injection:
     - If a tool declares parameter 'ctx', it is injected automatically.
     """
-    def __init__(self, ctx: Optional[ToolContext] = None):
+    def __init__(self, ctx: Optional[ToolContext] = None, max_workers: int = 5):
         self.logger = get_logger(__name__)
         self.ctx = ctx or ToolContext()
+        self._pool = ThreadPoolExecutor(max_workers=max_workers)
 
     def execute(self, action: Action) -> str:
+        # Legacy sync method
+        return self._execute_sync(action)
+
+    async def aexecute(self, action: Action) -> str:
+        """Asynchronous execution wrapper."""
+        loop = asyncio.get_running_loop()
+        try:
+            # Run blocking tool in thread pool with timeout safety
+            result = await asyncio.wait_for(
+                loop.run_in_executor(self._pool, self._execute_sync, action),
+                timeout=60.0 # Global timeout for tools
+            )
+            return result
+        except asyncio.TimeoutError:
+            self.logger.error("tool_timeout", tool_name=action.tool_name)
+            return f"Error: Tool '{action.tool_name}' timed out after 60 seconds."
+        except Exception as e:
+            self.logger.error("tool_async_error", error=str(e))
+            return f"Error executing {action.tool_name}: {str(e)}"
+
+    def _execute_sync(self, action: Action) -> str:
         self.logger.info("executing_tool", tool_name=action.tool_name, tool_args=action.tool_args)
         tool_name = action.tool_name
 
