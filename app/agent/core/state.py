@@ -28,3 +28,13 @@ class AgentState(BaseModel):
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> AgentState:
         return cls.model_validate(data)
+
+class AgentViewState(BaseModel):
+    """
+    Represents the agent's internal "mental model" or interpretation of the situation.
+    This is exposed to the frontend for XAI purposes.
+    """
+    summary: str = Field(..., description="Narrative summary of the current situation")
+    attention_focus: List[str] = Field(..., description="List of specific entities or concepts the agent is prioritizing")
+    confidence_level: float = Field(..., description="Certainty metric (0.0 - 1.0)", ge=0.0, le=1.0)
+    hypothesis: str = Field(..., description="Current assumption the agent is trying to validate")

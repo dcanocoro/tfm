@@ -58,6 +58,13 @@ class AnswerDelta(BaseModel):
     def to_event(self) -> SSEEvent:
         return SSEEvent(event="answer_delta", data=self.model_dump())
 
+class StateViewUpdate(BaseModel):
+    """Emits the agent's internal mental model (XAI)."""
+    view: Dict[str, Any] # AgentViewState dict
+
+    def to_event(self) -> SSEEvent:
+        return SSEEvent(event="state_view_update", data=self.model_dump())
+
 class AnswerFinal(BaseModel):
     """Consolidated final answer with metadata."""
     answer: str

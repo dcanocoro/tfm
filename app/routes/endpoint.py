@@ -20,6 +20,7 @@ from app.agent.tools.context import ToolContext
 from app.agent.core.trace_recorder import TraceRecorder
 import app.agent.workflows 
 from app.agent.core.workflow_registry import WorkflowRegistry
+from app.agent.core.interpreter import StateInterpreter
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = get_logger(__name__)
@@ -30,7 +31,15 @@ planner = LLMPlanner(llm=llm_client)
 belief_base = BeliefBase(rdf_source="ontology.ttl")
 executor = ToolExecutor(ctx=ToolContext(belief_base=belief_base, llm_client=llm_client))
 retriever = SemanticRetriever(belief_base=belief_base, llm_client=llm_client)
-engine = ExecutionEngine(planner=planner, executor=executor, retriever=retriever, workflow_registry=WorkflowRegistry(), max_steps=5)
+interpreter = StateInterpreter(llm_client=llm_client)
+engine = ExecutionEngine(
+    planner=planner, 
+    executor=executor, 
+    retriever=retriever, 
+    interpreter=interpreter,
+    workflow_registry=WorkflowRegistry(), 
+    max_steps=5
+)
 
 from fastapi.responses import StreamingResponse
 from app.schemas.events import ErrorEvent

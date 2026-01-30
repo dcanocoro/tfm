@@ -10,8 +10,9 @@ from app.agent.core.executor import Executor
 from app.agent.core.retriever import SemanticRetriever
 from app.agent.core.workflow_registry import WorkflowRegistry
 from app.schemas.events import (
-    StatusUpdate, ToolStart, ToolEnd, AnswerDelta, AnswerFinal, ErrorEvent, SessionControl
+    StatusUpdate, ToolStart, ToolEnd, AnswerDelta, AnswerFinal, ErrorEvent, SessionControl, StateViewUpdate
 )
+from app.agent.core.interpreter import StateInterpreter
 
 logger = get_logger(__name__)
 
@@ -24,7 +25,8 @@ class ExecutionEngine:
                  planner: Planner, 
                  executor: Executor, 
                  workflow_registry: WorkflowRegistry,
-                 retriever: SemanticRetriever | None = None, 
+                 retriever: SemanticRetriever | None = None,
+                 interpreter: StateInterpreter | None = None,
                  max_steps: int = 10):
         """
         Initializes the ExecutionEngine with a planner, 
@@ -33,7 +35,9 @@ class ExecutionEngine:
         self.planner = planner
         self.executor = executor
         self.registry = workflow_registry
+        self.registry = workflow_registry
         self.retriever = retriever
+        self.interpreter = interpreter
         self.max_steps = max_steps
 
     def loop(self, state: AgentState, recorder: Any = None) -> str:
@@ -55,31 +59,64 @@ class ExecutionEngine:
             steps += 1
             
             # 1. Perceive
-            if self.retriever and steps == 1:
-                yield StatusUpdate(status="Consultando memoria a largo plazo...", step=steps).to_event().to_sse()
-                logger.info("engine_step_perception", step=steps)
-                if recorder: recorder.log_event("retrieval_start", "Retriever", {"query": state.input})
+            # if self.retriever and steps == 1:
+            #     yield StatusUpdate(status="Consultando memoria a largo plazo...", step=steps).to_event().to_sse()
+            #     logger.info("engine_step_perception", step=steps)
+            #     if recorder: recorder.log_event("retrieval_start", "Retriever", {"query": state.input})
 
-                # Retriever is still sync? The request didn't explicitly say to make retriever async, 
-                # but "Núcleo Asíncrono... todo el flujo...". 
-                # Assuming retriever is fast or we should wrap it. 
-                # For now, I'll run it in thread if it's blocking, or just call it if it's fast.
-                # RDFLib is blocking. I should probably wrap it.
-                # But let's just call it for now to avoid over-engineering unless strictly needed.
-                # Actually, I'll use asyncio.to_thread for safety if it's heavy.
-                context_snapshot = await asyncio.to_thread(self.retriever.retrieve, state.input, recorder)
+            #     context_snapshot = await asyncio.to_thread(self.retriever.retrieve, state.input, recorder)
                 
-                state.belief_context = context_snapshot
-                logger.info("engine_context_injected", context_preview=context_snapshot[:100])
+            #     state.belief_context = context_snapshot
+            #     logger.info("engine_context_injected", context_preview=context_snapshot[:100])
 
-                if recorder: recorder.log_event("retrieval_end", "Retriever", {"context_snapshot": context_snapshot[:500]})
+            #     if recorder: recorder.log_event("retrieval_end", "Retriever", {"context_snapshot": context_snapshot[:500]})
 
             # 2. Plan
             yield StatusUpdate(status="Razonando próximo paso...", step=steps).to_event().to_sse()
             logger.info("engine_step_planning", step=steps)
             if recorder: recorder.log_event("planning_start", "Planner", {"step": steps})
 
-            plan: PlanStep = await self.planner.aplan(state, recorder)
+            # Concurrent Execution: Plan + Interpret
+            task_planning = asyncio.create_task(self.planner.aplan(state, recorder))
+            task_interpreting = None
+            pending_tasks = {task_planning}
+
+            if self.interpreter:
+                task_interpreting = asyncio.create_task(self.interpreter.ainterpret(state))
+                pending_tasks.add(task_interpreting)
+
+            # Wait for planning, but process interpreter if it finishes first
+            while not task_planning.done():
+                done, pending_tasks = await asyncio.wait(pending_tasks, return_when=asyncio.FIRST_COMPLETED)
+                
+                if task_interpreting in done:
+                    try:
+                        view_state = task_interpreting.result()
+                        # Emit View Event
+                        yield StateViewUpdate(view=view_state.model_dump()).to_event().to_sse()
+                        logger.info("xai_view_emitted", confidence=view_state.confidence_level)
+                    except Exception as e:
+                        logger.error("xai_interpretation_failed", error=str(e))
+                    
+                    # Remove from set to avoid re-waiting
+                    pending_tasks = {t for t in pending_tasks if t != task_interpreting}
+                    task_interpreting = None # Handled
+
+            # Retrieve Plan
+            plan: PlanStep = await task_planning
+            
+            # Cleanup Interpreter if still running (Zero Latency rule)
+            if task_interpreting and not task_interpreting.done():
+                task_interpreting.cancel()
+                logger.debug("xai_interpretation_cancelled_due_to_race")
+            elif task_interpreting and task_interpreting.done() and task_interpreting not in done:
+                # Edge case: finished exactly when planning finished
+                try:
+                    view_state = task_interpreting.result()
+                    yield StateViewUpdate(view=view_state.model_dump()).to_event().to_sse()
+                except Exception:
+                    pass
+
             logger.info("engine_step_planned", plan=plan)
 
             if recorder: 
@@ -93,14 +130,6 @@ class ExecutionEngine:
                 yield StatusUpdate(status="Generando respuesta final...", step=steps).to_event().to_sse()
                 logger.info("engine_step_finish", answer=plan.answer)
                 
-                # Streaming final answer
-                # We need to construct messages for the final generation
-                # We can reuse the planner's message builder or just send the history + instruction
-                # Since we don't have easy access to planner's private _build_messages, we'll do a simple one.
-                
-                # Or better, we can ask the planner to "generate_final_answer_stream" if we refactored it.
-                # But let's do it here as requested.
-                
                 msgs = [
                     {"role": "system", "content": "You are a helpful AI assistant. Generate a comprehensive final answer to the user based on the history of tools executed. Use the context provided."},
                     {"role": "user", "content": f"User Input: {state.input}\n\nContext: {state.belief_context}\n\nHistory:\n"}
@@ -111,13 +140,11 @@ class ExecutionEngine:
                 msgs.append({"role": "user", "content": "Please provide the final answer now."})
 
                 full_answer = ""
-                # Accessing llm from planner (assuming LLMPlanner)
                 if hasattr(self.planner, 'llm'):
                     async for delta in self.planner.llm.astream(msgs):
                         full_answer += delta
                         yield AnswerDelta(delta=delta).to_event().to_sse()
                 else:
-                    # Fallback if planner doesn't have llm attribute (unlikely given design)
                     full_answer = plan.answer or "Done."
                     yield AnswerDelta(delta=full_answer).to_event().to_sse()
 
@@ -132,7 +159,7 @@ class ExecutionEngine:
                 yield AnswerFinal(answer=full_answer).to_event().to_sse()
                 return
 
-            # 2. Action
+            # 3. Action
             if plan.action:
                 tool_id = f"tool_{steps}"
                 yield StatusUpdate(status=f"Ejecutando herramienta: {plan.action.tool_name}", step=steps).to_event().to_sse()
@@ -144,7 +171,6 @@ class ExecutionEngine:
                 try:
                     result_text = await self.executor.aexecute(plan.action)
                 except Exception as e:
-                    # Error handling as requested
                     error_msg = f"Error executing tool: {str(e)}"
                     yield ErrorEvent(error=error_msg).to_event().to_sse()
                     result_text = error_msg
@@ -153,7 +179,7 @@ class ExecutionEngine:
                 
                 if recorder: recorder.log_event("tool_end", "Executor", {"result": result_text[:1000]})
 
-                # 3. Update State
+            # 4. Update State
                 step_result = StepResult(
                     action=plan.action,
                     result=result_text,
