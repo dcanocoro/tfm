@@ -1,7 +1,8 @@
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Union
 import logging
 import uuid
 import json
+from rdflib import Graph, Literal, URIRef, Namespace, RDF
 
 from app.agent.core.belief import BeliefBase
 from app.agent.core.executor import ToolExecutor
@@ -10,11 +11,16 @@ from app.agent.core.state import Action
 
 logger = logging.getLogger(__name__)
 
+# Namespaces
+EX = Namespace("http://fin-agent.org/memory/")
+
 class SemanticExecutor:
     """
     Component 2.2: The Semantic Executor.
-    Bridges the gap between Ontology (RDF) and Tools (Python/API).
-    Enforces safe binding and output normalization.
+    Refactored for Pillars 1, 2, 3:
+    - Pillar 1: No SPARQL Insert Strings (uses merge_graph).
+    - Pillar 2: Pipeline (Normalize -> Lift).
+    - Pillar 3: Deterministic Binding Strategies.
     """
     def __init__(self, tool_executor: ToolExecutor, belief_base: BeliefBase):
         self.tool_executor = tool_executor
@@ -22,244 +28,212 @@ class SemanticExecutor:
 
     async def execute_operator(self, operator: OperatorSpec) -> str:
         """
-        Orchestrates the execution of a symbolic operator:
-        Query Args -> Call Tool -> Normalize Result -> Update Belief
+        Orchestrates the execution:
+        1. Bind (Strategy) -> 2. Execute -> 3. Normalize -> 4. Lift -> 5. Merge
         """
-        run_id = str(uuid.uuid4())[:8] # Unique ID for this execution instance
+        run_id = str(uuid.uuid4())[:8]
         
-        # 1. Binding: Get Arguments from Graph
-        logger.info(f"Binding arguments for {operator.tool_name}...")
-        tool_args = self._bind_arguments(operator.argument_query, operator.tool_args_map)
-        logger.info(f"Bound args: {tool_args}")
-
-        # 2. Execution: Call the Tool
-        action = Action(tool_name=operator.tool_name, tool_args=tool_args)
-        # We reuse the existing ToolExecutor which handles the actual function call
+        # 1. Binding (Pillar 3)
+        logger.info(f"Binding arguments for {operator.tool_name} with strategies...")
         try:
-            result_str = await self.tool_executor.aexecute(action)
+            tool_args = self._bind_arguments(operator.argument_query, operator.input_spec)
+            logger.info(f"Bound args: {tool_args}")
+        except Exception as e:
+            logger.error(f"Binding failed: {e}")
+            return f"Binding Error: {e}"
+
+        # 2. Execution
+        action = Action(tool_name=operator.tool_name, tool_args=tool_args)
+        try:
+            raw_result_str = await self.tool_executor.aexecute(action)
         except Exception as e:
             logger.error(f"Tool execution failed: {e}")
-            return f"Error: {e}"
+            return f"Tool Error: {e}"
 
-        # 3. Normalization: JSON -> RDF Triples
-        # We expect the tool to return a JSON string.
-        triples_block = self._json_to_rdf_triples(result_str, run_id)
+        # 3. Output Pipeline (Pillar 2) & 4. Graph Merging (Pillar 1)
+        try:
+            # Phase A: Normalize
+            canonical_data = self._normalize_output(raw_result_str, operator.output_spec)
+            
+            # Phase B: Lift
+            output_graph = self._lift_to_rdf(canonical_data, operator.output_spec, run_id)
+            
+            # Phase C: Merge
+            self.belief_base.merge_graph(output_graph)
+            
+        except Exception as e:
+            logger.error(f"Output processing failed: {e}")
+            return f"Output Error: {e}"
         
-        # 4. Effect: Update BeliefBase
-        # Inject the triples and the run_id into the effect template
-        update_data = {
-            "triples": triples_block,
-            "run_id": run_id
-        }
-        
-        self.belief_base.update(operator.effect_template, update_data)
-        
-        return result_str
+        return raw_result_str
 
-    def _bind_arguments(self, query: str, args_map: Dict[str, Any]) -> Dict[str, Any]:
+    def _bind_arguments(self, query: str, input_spec: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Executes the argument query and maps the result to tool arguments.
+        Pillar 3: Deterministic Binding Strategies.
+        Executes query and applies UNIQUE, FIRST, COLLECT, etc.
         """
         results = self.belief_base.select(query)
-        if not results:
-            logger.warning("Argument query returned no results. Tools might fail.")
-            return {}
-
-        # Default strategy: Take the first row. 
-        # If 'list' type is needed, we aggregate.
-        first_row = results[0]
         bound_args = {}
 
-        for tool_arg, query_var in args_map.items():
-            # If mapped value is a list (e.g. ["company_ticker"]), we want all values for that var
-            if isinstance(query_var, list):
-                var_name = query_var[0] # e.g. "company_ticker"
-                # Collect all values for this var from all rows
-                values = [row.get(var_name) for row in results if row.get(var_name)]
-                bound_args[tool_arg] = values
+        if not results:
+             # If results are empty, and any strategy implies requirement, we might error or pass None.
+             # For now, pass empty, but strategies below act on 'results'.
+             logger.warning("Argument query returned no results.")
+
+        for arg_name, spec in input_spec.items():
+            query_var = spec.get("var")
+            strategy = spec.get("strategy", "FIRST") # Default
+            
+            # Extract values for this variable from the rows
+            values = [row.get(query_var) for row in results if row.get(query_var) is not None]
+            
+            if strategy == "UNIQUE":
+                if len(values) == 0:
+                    raise ValueError(f"Strategy UNIQUE failed for '{arg_name}': No values found.")
+                if len(set(values)) > 1:
+                    raise ValueError(f"Strategy UNIQUE failed for '{arg_name}': Multiple values found {set(values)}.")
+                bound_args[arg_name] = values[0]
+            
+            elif strategy == "FIRST":
+                if len(values) > 0:
+                    bound_args[arg_name] = values[0]
+                else:
+                    # Optional? Or error? Letting it be None or skipping implies optional.
+                    # User said "Voraz", implies just taking one if available.
+                    pass
+            
+            elif strategy == "COLLECT" or strategy == "ALL":
+                # User wants a list
+                bound_args[arg_name] = values
+            
+            elif strategy == "COALESCE":
+                # Not fully specified in spec how COALESCE list is passed in v0 input_spec 
+                # (which maps 1 var). 
+                # Assuming COALESCE implies "FindFirstNonNull" from the query rows? 
+                # Or multiple variables?
+                # User example: "intentar usar ISIN, si no, Ticker".
+                # This implies input_spec might have list of vars for COALESCE.
+                # But our Spec def only had "var": "string".
+                # Handling basic FIRST not null behavior on the single var column.
+                if len(values) > 0:
+                    bound_args[arg_name] = values[0]
+            
             else:
-                # specific single value, take from first row
-                bound_args[tool_arg] = first_row.get(query_var)
+                logger.warning(f"Unknown strategy '{strategy}', defaulting to FIRST.")
+                if values:
+                     bound_args[arg_name] = values[0]
 
         return bound_args
 
-    def _json_to_rdf_triples(self, json_str: str, run_id: str) -> str:
+    def _normalize_output(self, raw_str: str, output_spec: Dict[str, Any]) -> Any:
         """
-        Converts a JSON output (list or dict) into a block of RDF triples.
-        Constructs deterministic URIs using the run_id.
+        Pillar 2 Phase A: Normalizer.
+        Raw JSON string -> Canonical Dictionary/List.
+        Applies renaming rules.
         """
         try:
-            data = json.loads(json_str)
+            data = json.loads(raw_str)
         except json.JSONDecodeError:
-            # Fallback for text output? 
-            # If it's just text, we might just attach it as a value.
-            safe_text = json_str.replace('"', '\\"')
-            return f'ex:Execution_{run_id} ex:hasRawOutput "{safe_text}" .'
+            # If not JSON, return as is (maybe raw text content)
+            # Wrap in dict for uniform handling?
+            return {"content": raw_str}
 
-        triples = []
+        norm_rules = output_spec.get("normalization", {})
         
-        # Helper to process an item (dict)
-        def process_item(item, parent_id=None):
+        def normalize_item(item):
             if not isinstance(item, dict):
-                return
-            
-            # Identify or Generate ID
-            # If item has 'ticker' or 'id', use it for semantic ID
-            item_id = f"ex:Item_{run_id}_{uuid.uuid4().hex[:4]}"
-            if "ticker" in item:
-                item_id = f"ex:Company_{item['ticker']}"
-            elif "id" in item:
-                item_id = f"ex:Entity_{item['id']}"
-
-            # Link to parent if exists (e.g. Universe includes Company)
-            if parent_id:
-                # We need to know the predicate... 
-                # For v0 generic binding, we might just use ex:hasItem
-                # But our O2 template says: ex:Universe_{run_id} ex:includesCompany ...
-                # So we assume the PARENT is the container.
-                pass 
-            
-            # Properties
+                return item
+            new_item = {}
             for k, v in item.items():
-                if isinstance(v, (str, int, float, bool)):
-                    # sanitized literal
-                    val_str = str(v).replace('"', '\\"') 
-                    triples.append(f'{item_id} ex:{k} "{val_str}" .')
-                # Recurse? (Skip for v0 simplicity)
-            
-            # Special logic for O2 (Universe includes Company)
-            # The template handles the connection to the Universe logic?
-            # No, the template has {triples}.
-            # Operator O2 Template:
-            # INSERT DATA {{
-            #    ex:CurrentSession ex:hasUniverse ex:Universe_{run_id} .
-            #    {triples}
-            # }}
-            # So {triples} must link ex:Universe_{run_id} to the items if appropriate.
-            # But here we don't know we are in O2 explicitly.
-            # We just return the item triples + maybe a linkage if we knew the parent.
-            
-            # Generic approach: Just return the entity descriptions.
-            # AND if it looks like a "Company", maybe link it?
-            # We rely on the Operator Definition to handle the ROOT linkage?
-            # Operator O2 Template: 
-            # ex:CurrentSession ex:hasUniverse ex:Universe_{run_id} .
-            # {triples} 
-            # We need {triples} to contain: ex:Universe_{run_id} ex:includesCompany ex:Company_AAPL .
-            
-            # Implication: This function needs to know the "context subject" or just return loose facts?
-            # User requirement: "SemanticExecutor usa un helper dict_to_triples... ex:Universe_run1 ex:includesCompany ex:Company_AAPL ..."
-            # So it seems this helper DOES know about the parent context or generates it?
-            
-            # Let's assume for v0:
-            # If input is a LIST: We treat it as items of the main result.
-            # We link them to a generic root or the one defined in template.
-            # Actually, the user example shows:
-            # ex:Universe_run1 ex:includesCompany ex:Company_AAPL .
-            # ex:Company_AAPL ex:ticker "AAPL" .
-            
-            # So we need to generate that "ex:includesCompany" triple.
-            # We can use a property convention or pass a "container_predicate" arg.
-            pass
+                # Apply mapping if exists, else keep key
+                new_key = norm_rules.get(k, k)
+                new_item[new_key] = v
+            return new_item
 
-        # Simplified Logic for v0:
-        # 1. If list --> Iterate.
-        # 2. Main subject ID is implied to be usable in the template.
-        # BUT the template uses {run_id}.
-        # So: ex:Universe_{run_id} is the subject.
-        
-        # We will assume a default predicate "ex:includes" or "ex:hasItem".
-        # Better: check if it's O2 (Screening) -> ex:includesCompany?
-        # This function shouldn't carry specific business logic if possible.
-        # But for the requested "safe binding", I'll put some heuristics here or keep it generic (ex:hasItem).
-        # Section 5 example: "ex:Universe_run1 ex:includesCompany ex:Company_AAPL"
-        
-        # I will assume "includes" as a generic predicate for lists.
-        # The Ontology can define "ex:includes owl:equivalentProperty ex:includesCompany" if needed, 
-        # or we just use ex:hasItem.
-        
-        root_id = f"ex:Result_{run_id}"
-        # However, for O2, the template defines the root as ex:Universe_{run_id}.
-        
         if isinstance(data, list):
-            for item in data:
-                if isinstance(item, dict):
-                    # Guess ID
-                    item_id = f"ex:Item_{run_id}_{uuid.uuid4().hex[:4]}"
-                    if "ticker" in item:
-                        item_id = f"ex:Company_{item['ticker']}"
-                    
-                    # Link to Root (We assume the Template knows the Root URI, 
-                    # but we need to generate the LINK. 
-                    # "ex:Universe_{run_id} ex:includesCompany {item_id}"
-                    # We can't generate the link to Universe_{run_id} inside {triples} easily 
-                    # unless we pass it int.
-                    
-                    # Alternative: We return triples about the ITEMS only.
-                    # And the TEMPLATE iterates? SPARQL INSERT doesn't iterate JSON.
-                    
-                    # Conclusion: This helper must return the FULL set of triples including connections.
-                    # Implementation: We'll construct triples relative to a placeholder ROOT, 
-                    # OR we accept that the code below generates linkage to a Root 
-                    # that matches the Template conventions.
-                    
-                    # Let's match the O2 Example exactly.
-                    # We need "ex:Universe_{run_id}" to be the subject.
-                    # So we use that convention.
-                    
-                    # Heuristic:
-                    # If data looks like companies (has ticker), use ex:Universe_{run_id} -> ex:includesCompany -> ex:Company_{ticker}
-                    # If data looks like Metrics, use ex:Metrics_{run_id} -> ...
-                    
-                    subj_uri = f"ex:Result_{run_id}" # Fallback
-                    pred_uri = "ex:hasItem"
-                    
-                    if "ticker" in item:
-                        subj_uri = f"ex:Universe_{run_id}"
-                        pred_uri = "ex:includesCompany"
-                        item_id = f"ex:Company_{item['ticker']}"
-                        
-                        # Add item properties
-                        for k,v in item.items():
-                             val_str = str(v).replace('"', '\\"')
-                             triples.append(f'{item_id} ex:{k} "{val_str}" .')
-
-                        # Add Link
-                        triples.append(f'{subj_uri} {pred_uri} {item_id} .')
-
-                    elif "pe_ratio" in item or "revenue" in item: # Metrics
-                         subj_uri = f"ex:Metrics_{run_id}"
-                         # If metrics are for a company?
-                         # usually metrics are: {ticker: AAPL, pe: 20}
-                         if "ticker" in item:
-                             comp_id = f"ex:Company_{item['ticker']}"
-                             # Metrics_{run} ex:hasMethodFor ex:Company_AAPL ?
-                             # Or ex:Company_AAPL ex:hasMetric ...
-                             # Let's just attach metrics to the Company entity directly?
-                             for k,v in item.items():
-                                 if k != "ticker":
-                                     val_str = str(v).replace('"', '\\"')
-                                     triples.append(f'{comp_id} ex:{k} "{val_str}" .')
-                         else:
-                             # independent metrics object
-                             triples.append(f'{subj_uri} ex:hasMetricData "..." .')
-                    
-                    else:
-                        # Generic
-                        for k,v in item.items():
-                             val_str = str(v).replace('"', '\\"')
-                             triples.append(f'{item_id} ex:{k} "{val_str}" .')
-                        triples.append(f'ex:Result_{run_id} ex:hasItem {item_id} .')
-        
+            return [normalize_item(i) for i in data]
         elif isinstance(data, dict):
-            # Single object
-            # E.g. Thesis
-            subj_uri = f"ex:Result_{run_id}"
-            if "thesis" in data or "content" in data:
-                 subj_uri = f"ex:Thesis_{run_id}"
-            
-            for k, v in data.items():
-                val_str = str(v).replace('"', '\\"')
-                triples.append(f'{subj_uri} ex:{k} "{val_str}" .')
+            return normalize_item(data)
+        return data
 
-        return "\n".join(triples)
+    def _lift_to_rdf(self, canonical_data: Any, output_spec: Dict[str, Any], run_id: str) -> Graph:
+        """
+        Pillar 2 Phase B: Lifter.
+        Canonical Data -> RDF Graph.
+        Agnostic of source tool.
+        """
+        g = Graph()
+        g.bind("ex", EX)
+        
+        lifting_map = output_spec.get("lifting", {})
+        root_concept = output_spec.get("root_concept", "ex:Result")
+        item_concept = output_spec.get("item_concept", "ex:Item")
+        root_predicate = output_spec.get("root_predicate", "ex:hasItem")
+        
+        # Helper to CREATE URI
+        def make_uri(concept_name, unique_suffix):
+             # clean concept name (remove ex:)
+             safe_base = concept_name.split(":")[-1] if ":" in concept_name else concept_name
+             return EX[f"{safe_base}_{unique_suffix}"]
+
+        # 1. Create Root Node
+        # E.g. ex:Universe_{run_id}
+        root_uri = make_uri(root_concept, run_id)
+        
+        # Link CurrentSession -> Root (We assume CurrentSession exists or we define it)
+        # In v0 we just add it to the graph. The Orchestrator or Ontology might imply ex:CurrentSession.
+        # User template used: ex:CurrentSession ex:hasUniverse ...
+        # We need to preserve this "Effect".
+        # The output_spec has "relationship" in my updated ontology?
+        # Let's check "root_predicate" usage from the SPEC or infer?
+        # In SelectUniverse: root_concept="ex:Universe".
+        # But how do we link to ex:CurrentSession?
+        # It seems implicit for v0 or we need a specific "session_predicate" in spec.
+        # I'll add a manual link to CurrentSession for now as it was in the templates.
+        
+        # Use the concept name to guess predicate? 
+        # SelectUniverse template: ex:CurrentSession ex:hasUniverse ...
+        # AnalyzeMetrics template: ex:CurrentSession ex:hasMetrics ...
+        # I will infer: ex:has{Concept} or just use a generic link if not in spec.
+        # But wait, input_spec had "root_predicate" for ITEMS.
+        
+        # I will assume ex:CurrentSession exists and link Root to it.
+        # Link name based on root_concept? ex:hasUniverse?
+        # Let's try to deduce from root_concept name: "ex:Universe" -> "ex:hasUniverse"
+        root_type_name = root_concept.split(":")[-1]
+        session_pred = EX[f"has{root_type_name}"] 
+        g.add((EX["CurrentSession"], session_pred, root_uri))
+        g.add((root_uri, RDF.type, URIRef(root_concept.replace("ex:", "http://fin-agent.org/memory/"))))
+
+        # 2. Process Items
+        items = canonical_data if isinstance(canonical_data, list) else [canonical_data]
+        
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+                
+            # Create Item URI
+            # Use 'ticker' or 'id' if available for stability, else random
+            # lifting map check?
+            uid = uuid.uuid4().hex[:4]
+            # Try to find semantic ID
+            if "ticker" in item:
+                uid = item["ticker"]
+            elif "id" in item:
+                uid = item["id"]
+                
+            item_uri = make_uri(item_concept, f"{run_id}_{uid}")
+            
+            # Link Root -> Item
+            g.add((root_uri, URIRef(root_predicate.replace("ex:", "http://fin-agent.org/memory/")), item_uri))
+            g.add((item_uri, RDF.type, URIRef(item_concept.replace("ex:", "http://fin-agent.org/memory/"))))
+            
+            # Add Properties (Lifting)
+            for k, v in item.items():
+                if k in lifting_map:
+                    pred_name = lifting_map[k]
+                    # Create literal
+                    # Simple literal for now. XSD types could be inferred if needed.
+                    g.add((item_uri, URIRef(pred_name.replace("ex:", "http://fin-agent.org/memory/")), Literal(v)))
+        
+        return g

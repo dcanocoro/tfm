@@ -28,17 +28,7 @@ GOALS = [
 
 OPERATORS = [
     # -------------------------------------------------------------------------
-    # O1: PROFILE EXTRACTION (Implicitly done by Grounding, but maybe we need a check?)
-    # For v0, let's assume Grounding puts the 'RiskProfile' in.
-    # If not, we might fail or request info? 
-    # Let's start with identifying the Universe.
-    # -------------------------------------------------------------------------
-
-    # -------------------------------------------------------------------------
     # O2: SELECT UNIVERSE
-    # Precond: User has a risk profile, but NO Universe selected yet.
-    # Action: Call tool 'screen_companies'
-    # Effect: Bind companies to the graph.
     # -------------------------------------------------------------------------
     {
         "id": "SelectUniverse",
@@ -56,27 +46,36 @@ OPERATORS = [
                 ?user ex:hasRiskProfile ?profile .
             }
         """,
-        # Tool to call
         "tool_name": "screen_companies",
-        # How to map argument_query vars to tool kwargs
-        "tool_args_map": {
-            "risk_profile": "profile" 
+        # New Input Specification with Binding Strategies
+        "input_spec": {
+            "risk_profile": { "var": "profile", "strategy": "UNIQUE" }
         },
-        # Template to inject the TOOL OUTPUT (converted to RDF)
-        # {triples} will be replaced by the SemanticExecutor
-        "effect_template": """
-            PREFIX ex: <http://fin-agent.org/memory/>
-            INSERT DATA {{
-                ex:CurrentSession ex:hasUniverse ex:Universe_{run_id} .
-                {triples}
-            }}
-        """
+        # New Output Pipeline Configuration
+        "output_spec": {
+            # Phase A: Normalizer (Raw -> Canonical)
+            "normalization": {
+                # Map external keys to internal canonical keys
+                "Symbol": "ticker",
+                "sym": "ticker",
+                # "price" is already "price", no mapping needed
+            },
+            # Phase B: Lifter (Canonical -> RDF)
+            "lifting": {
+                # Map canonical keys to Ontology Predicates
+                "ticker": "ex:ticker",
+                "price": "ex:hasPrice"
+            },
+            # Graph Linking Strategy (Concepts)
+            "root_concept": "ex:Universe",
+            "item_concept": "ex:Company",
+            "root_predicate": "ex:includesCompany",
+            "relationship": "1:N" # One Universe includes Many Companies
+        }
     },
 
     # -------------------------------------------------------------------------
     # O3: ANALYZE METRICS
-    # Precond: Universe exists, but Metrics are missing.
-    # Action: Call tool 'get_financial_metrics'
     # -------------------------------------------------------------------------
     {
         "id": "AnalyzeMetrics",
@@ -97,25 +96,26 @@ OPERATORS = [
             }
         """,
         "tool_name": "get_financial_metrics",
-        # If the query returns multiple rows (tickers), 
-        # the executor must know how to aggregate them.
-        # "list" indicates we want a list of values for this arg.
-        "tool_args_map": {
-            "tickers": ["company_ticker"] 
+        "input_spec": {
+            # We need all tickers. Strategy 'COLLECT' gathers all values into a list.
+            "tickers": { "var": "company_ticker", "strategy": "COLLECT" }
         },
-        "effect_template": """
-            PREFIX ex: <http://fin-agent.org/memory/>
-            INSERT DATA {{
-                ex:CurrentSession ex:hasMetrics ex:Metrics_{run_id} .
-                {triples}
-            }}
-        """
+        "output_spec": {
+            "normalization": {}, # Assume output is clean or we iterate
+            "lifting": {
+                 "pe_ratio": "ex:peRatio",
+                 "revenue": "ex:revenue",
+                 "ticker": "ex:ticker"
+            },
+            "root_concept": "ex:MetricsReport",
+            "item_concept": "ex:CompanyMetric",
+            "root_predicate": "ex:hasMetric",
+            "relationship": "1:N"
+        }
     },
 
     # -------------------------------------------------------------------------
     # O4: GENERATE THESIS
-    # Precond: Metrics exist, Thesis missing.
-    # Action: Call tool 'write_investment_thesis'
     # -------------------------------------------------------------------------
     {
         "id": "GenerateThesis",
@@ -131,23 +131,23 @@ OPERATORS = [
             PREFIX ex: <http://fin-agent.org/memory/>
             SELECT ?profile ?metrics_summary WHERE {
                  ?user ex:hasRiskProfile ?profile .
-                 # We might want to pass the whole metrics text or a summary
-                 # For now assuming metrics are attached to the graph and we extract a summary or ID
                  ?s ex:hasMetrics ?m .
                  BIND(str(?m) AS ?metrics_summary)
             }
         """,
         "tool_name": "generate_thesis",
-        "tool_args_map": {
-            "risk_profile": "profile",
-            "metrics_data": "metrics_summary"
+        "input_spec": {
+            "risk_profile": { "var": "profile", "strategy": "UNIQUE" },
+            "metrics_data": { "var": "metrics_summary", "strategy": "FIRST" } # Just take one if multiple?
         },
-        "effect_template": """
-            PREFIX ex: <http://fin-agent.org/memory/>
-            INSERT DATA {{
-                ex:CurrentSession ex:hasThesis "ThesisGenerated" .
-                {triples}
-            }}
-        """
+        "output_spec": {
+            "normalization": {},
+            "lifting": {
+                "content": "ex:hasContent",
+                "author": "ex:hasAuthor"
+            },
+            "root_concept": "ex:InvestmentThesis",
+            "relationship": "1:1"
+        }
     }
 ]

@@ -15,8 +15,8 @@ class OperatorSpec:
     precondition: str # SPARQL ASK
     argument_query: str # SPARQL SELECT
     tool_name: str
-    tool_args_map: Dict[str, Union[str, List[str]]]
-    effect_template: str
+    input_spec: Dict[str, Any] # Binding strategies
+    output_spec: Dict[str, Any] # Normalization & Lifting rules
 
 class SymbolicPlanResult:
     """Distinct from the LLM-based PlanStep."""

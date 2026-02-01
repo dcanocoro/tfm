@@ -75,33 +75,50 @@ class BeliefBase:
             logger.error(f"SPARQL SELECT failed: {e}")
             return []
 
+    def merge_graph(self, incoming_graph: Graph) -> None:
+        """
+        Pillar 1: Safe Graph Fusion.
+        Merges an external in-memory graph accordingly.
+        Replaces text-based SPARQL insertions to prevent injection.
+        """
+        try:
+            # We can use the += operator or strict iteration
+            # self.graph += incoming_graph 
+            # or loop to log
+            count = 0
+            for s, p, o in incoming_graph:
+                self.graph.add((s, p, o))
+                count += 1
+            
+            logger.info(f"BeliefBase merged {count} new triples safely.")
+            self.save()
+            
+        except Exception as e:
+            logger.error(f"BeliefBase MERGE failed: {e}")
+            raise e
+
     def update(self, sparql_template: str, data: Dict[str, str]) -> None:
         """
+        DEPRECATED: Use merge_graph instead.
         Executes a SPARQL UPDATE (INSERT/DELETE) securely.
-        'data' dictionary contains values to be injected into 'sparql_template'.
-        Crucial: Performs basic sanitization to prevent injection attacks if needed,
-        though here we mostly rely on string formatting.
         """
+        logger.warning("Method 'update' is deprecated. Refactor to 'merge_graph' for safety.")
         try:
             # 1. Sanitize/Prepare data
             # For RDF literals, we might want to escape quotes.
             clean_data = {}
             for k, v in data.items():
                 if isinstance(v, str):
-                    # Basic escape for current template usage
-                    # In a robust system, use rdflib.Literal to serialize, then inject
                     clean_data[k] = v 
                 else:
                     clean_data[k] = str(v)
 
             # 2. Bind/Format
-            # Using python's format_map or f-string logic (passed as template)
             query = sparql_template.format(**clean_data)
             
             # 3. Execute
             self.graph.update(query)
             self.save()
-            logger.info(f"BeliefBase updated with template.")
             
         except Exception as e:
             logger.error(f"BeliefBase UPDATE failed: {e}")
