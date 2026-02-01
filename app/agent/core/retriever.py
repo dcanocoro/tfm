@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Optional
+from typing import Any, Optional, Dict
 from app.agent.core.belief import BeliefBase
 from app.agent.llm_client.llm_client import LLMClient
 
@@ -69,6 +69,41 @@ class SemanticRetriever:
         except Exception as e:
             logger.error(f"Retrieval failed: {e}")
             return f"Retrieval error: {e}"
+
+    def extract_initial_intent(self, user_text: str, recorder: Any = None) -> Dict[str, Any]:
+        """
+        Grounding Phase: 
+        Uses LLM strictly to extract structured JSON data from natural language.
+        No reasoning, just extraction.
+        """
+        prompt = (
+            "You are a precise data extractor. Extract the user's risk profile and preferences from the text.\n"
+            "Return valid JSON only.\n"
+            "Format:\n"
+            "{\n"
+            "  \"risk_level\": \"High\" | \"Medium\" | \"Low\",\n"
+            "  \"sectors\": [\"Tech\", \"Healthcare\", ...],\n"
+            "  \"investment_amount\": number | null\n"
+            "}\n"
+            f"User Text: {user_text}"
+        )
+        
+        try:
+            messages = [{"role": "user", "content": prompt}]
+            observer = recorder.log_event if recorder else None
+            response = self.llm_client.chat(messages, observer=observer)
+            content = response['message'].content
+            
+            # Basic cleanup
+            content = self._clean_sparql(content) # Reusing clean method for JSON too
+            import json
+            data = json.loads(content)
+            logger.info(f"Grounding Extraction: {data}")
+            return data
+            
+        except Exception as e:
+            logger.error(f"Grounding failed: {e}")
+            return {}
 
     def _clean_sparql(self, raw_text: str) -> str:
         """Removes markdown code blocks and whitespace."""

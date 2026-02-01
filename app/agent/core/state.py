@@ -16,6 +16,9 @@ class AgentState(BaseModel):
     ledger: List[StepResult] = Field(default_factory=list)
     scratchpad: Dict[str, Any] = Field(default_factory=dict)
     
+    # Operation Mode
+    mode: str = "standard"
+    
     # Metadata for database persistence / session management
     session_id: Optional[str] = None
     

@@ -7,6 +7,7 @@ class ChatRequest(BaseModel):
     user_feedback: Optional[float] = Field(
         None, ge=-1.0, le=1.0, description="Refuerzo explícito del usuario (-1 a 1)"
     )
+    mode: Optional[str] = Field("standard", description="Modo de ejecución: 'standard' (ReAct) o 'research' (Symbolic)")
     session_id: Optional[str] = Field(None, description="Identificador de sesión (para múltiples hilos)")
 
 

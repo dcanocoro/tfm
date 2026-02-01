@@ -28,7 +28,7 @@ logger = get_logger(__name__)
 # Singletons for services
 llm_client = LLMClient()
 planner = LLMPlanner(llm=llm_client)
-belief_base = BeliefBase(rdf_source="ontology.ttl")
+belief_base = BeliefBase()
 executor = ToolExecutor(ctx=ToolContext(belief_base=belief_base, llm_client=llm_client))
 retriever = SemanticRetriever(belief_base=belief_base, llm_client=llm_client)
 interpreter = StateInterpreter(llm_client=llm_client)
@@ -48,6 +48,7 @@ from app.schemas.events import ErrorEvent
 async def chat(req: ChatRequest, db: Session = Depends(get_db)):
     """
     Endpoint to run the agent with SSE streaming.
+    Supports mode="research" for Neurosymbolic Engine.
     """
     session_id = req.session_id or "default_session"
     
@@ -63,17 +64,30 @@ async def chat(req: ChatRequest, db: Session = Depends(get_db)):
         state.scratchpad.setdefault("conversation_history", []).append({
             "input": state.input,
         })
-
     state.input = req.message
     
+    # Update Context Mode
+    state.mode = req.mode or "standard"
+    
     # Loguear input inicial
-    recorder.log_event("user_input", "API", {"message": req.message})
+    recorder.log_event("user_input", "API", {"message": req.message, "mode": state.mode})
+
+    # Select Engine
+    active_engine = engine # Default
+    if state.mode == "research":
+        logger.info("Switching to SymbolicEngine (Research Mode)")
+        from app.agent.core.symbolic_engine import SymbolicEngine
+        # specific instance for this request? 
+        # SymbolicEngine is lightweight (mostly Logic), but needs services.
+        # We can instantiate here.
+        active_engine = SymbolicEngine(retriever, executor)
 
     async def event_generator():
         final_answer = ""
         try:
             # 3. Run Engine (Async Stream)
-            async for event_sse in engine.astream_loop(state, recorder):
+            # Both engines must support astream_loop with compatible signature
+            async for event_sse in active_engine.astream_loop(state, recorder):
                 yield event_sse
             
             # Success
