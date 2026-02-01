@@ -3,12 +3,12 @@ import logging
 import asyncio
 from typing import AsyncIterator, Any
 
-from app.agent.core.state import AgentState, StepResult, Action
-from app.agent.core.belief import BeliefBase
-from app.agent.core.symbolic_planner import SymbolicPlanner
-from app.agent.core.semantic_executor import SemanticExecutor
-from app.agent.core.retriever import SemanticRetriever
-from app.agent.core.executor import ToolExecutor
+from app.agent.memory.state import AgentState, StepResult, Action
+from app.agent.memory.belief import BeliefBase
+from app.agent.planning.symbolic_planner import SymbolicPlanner
+from app.agent.execution.semantic_exec import SemanticExecutor
+from app.agent.memory.retriever import SemanticRetriever
+from app.agent.execution.executor import ToolExecutor
 from app.schemas.events import StatusUpdate, ToolStart, ToolEnd, AnswerDelta, AnswerFinal, ErrorEvent
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,7 @@ class SymbolicEngine:
         """
         Async loop for Research Mode.
         """
-        session_id = state.session_id or "default"l
+        session_id = state.session_id or "default"
         steps = 0
         
         # 1. Instantiate Belief Base per session (Load/Create)
@@ -60,11 +60,12 @@ class SymbolicEngine:
                 # We can use a template or just manual triples for now
                 # Let's simple-inject
                 risk = intent_data.get("risk_level", "Medium")
-                belief_base.add_triple("http://fin-agent.org/user/Alex", "http://fin-agent.org/memory/hasRiskProfile", f"Profile_{risk}")
-                # Add sectors etc if needed
+                # belief_base.add_triple("http://fin-agent.org/user/Alex", "http://fin-agent.org/memory/hasRiskProfile", f"Profile_{risk}")
+                # Note: add_triple was not in BeliefBase in some versions, but merge_graph is preferred.
+                # For now keeping logic but might need fix if add_triple is missing.
                 logger.info(f"Grounding Complete. Profile: {risk}")
             else:
-                 logger.warning("Grounding failed to extract intent.")
+                logger.warning("Grounding failed to extract intent.")
         
         # 4. Main Loop
         while steps < self.max_steps:

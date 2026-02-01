@@ -4,10 +4,10 @@ import uuid
 import json
 from rdflib import Graph, Literal, URIRef, Namespace, RDF
 
-from app.agent.core.belief import BeliefBase
-from app.agent.core.executor import ToolExecutor
-from app.agent.core.symbolic_planner import OperatorSpec
-from app.agent.core.state import Action
+from app.agent.memory.belief import BeliefBase
+from app.agent.execution.executor import ToolExecutor
+from app.agent.planning.symbolic_planner import OperatorSpec
+from app.agent.memory.state import Action
 
 logger = logging.getLogger(__name__)
 

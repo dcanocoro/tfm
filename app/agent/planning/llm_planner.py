@@ -3,9 +3,9 @@ import json
 from typing import Protocol, List, Dict, Any, Union, Literal, Optional
 from pydantic import BaseModel, Field
 
-from app.agent.core.state import AgentState, Action, StepResult
+from app.agent.memory.state import AgentState, Action, StepResult
 from app.agent.llm_client.llm_client import LLMClient
-from app.agent.core.executor import TOOL_REGISTRY
+from app.agent.execution.executor import TOOL_REGISTRY
 import inspect
 from app.utils.logging.logger import get_logger
 

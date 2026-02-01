@@ -8,19 +8,19 @@ from pydantic import BaseModel
 from typing import Any
 from app.utils.logging.logger import get_logger
 from app.db.session import get_db
-from app.agent.core.state import AgentState, StepResult
-from app.agent.core.planner import LLMPlanner
-from app.agent.core.executor import ToolExecutor
-from app.agent.core.engine import ExecutionEngine
-from app.agent.core.belief import BeliefBase
-from app.agent.core.retriever import SemanticRetriever
+from app.agent.memory.state import AgentState, StepResult
+from app.agent.planning.llm_planner import LLMPlanner
+from app.agent.execution.executor import ToolExecutor
+from app.agent.engines.react_engine import ExecutionEngine
+from app.agent.memory.belief import BeliefBase
+from app.agent.memory.retriever import SemanticRetriever
 from app.agent.llm_client.llm_client import LLMClient
 from app.agent.repositories.sessions import load_state, save_state
 from app.agent.tools.context import ToolContext
-from app.agent.core.trace_recorder import TraceRecorder
+from app.agent.memory.trace_recorder import TraceRecorder
 import app.agent.workflows 
-from app.agent.core.workflow_registry import WorkflowRegistry
-from app.agent.core.interpreter import StateInterpreter
+from app.agent.execution.registry import WorkflowRegistry
+from app.agent.execution.interpreter import StateInterpreter
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = get_logger(__name__)
@@ -76,7 +76,7 @@ async def chat(req: ChatRequest, db: Session = Depends(get_db)):
     active_engine = engine # Default
     if state.mode == "research":
         logger.info("Switching to SymbolicEngine (Research Mode)")
-        from app.agent.core.symbolic_engine import SymbolicEngine
+        from app.agent.engines.symbolic_engine import SymbolicEngine
         # specific instance for this request? 
         # SymbolicEngine is lightweight (mostly Logic), but needs services.
         # We can instantiate here.

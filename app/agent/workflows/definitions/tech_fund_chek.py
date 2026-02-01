@@ -1,4 +1,4 @@
-from app.agent.core.workflow_registry import Workflow, ActionTemplate, register_workflow
+from app.agent.execution.registry import Workflow, ActionTemplate, register_workflow
 
 tech_fund_check = Workflow(
     id="technical_fundamental_check",

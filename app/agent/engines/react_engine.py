@@ -4,15 +4,15 @@ import asyncio
 from typing import Tuple, Any, AsyncIterator
 from app.utils.logging.logger import get_logger
 
-from app.agent.core.state import AgentState, StepResult, Action
-from app.agent.core.planner import Planner, PlanStep
-from app.agent.core.executor import Executor
-from app.agent.core.retriever import SemanticRetriever
-from app.agent.core.workflow_registry import WorkflowRegistry
+from app.agent.memory.state import AgentState, StepResult, Action
+from app.agent.planning.llm_planner import Planner, PlanStep
+from app.agent.execution.executor import Executor
+from app.agent.memory.retriever import SemanticRetriever
+from app.agent.execution.registry import WorkflowRegistry
 from app.schemas.events import (
     StatusUpdate, ToolStart, ToolEnd, AnswerDelta, AnswerFinal, ErrorEvent, SessionControl, StateViewUpdate
 )
-from app.agent.core.interpreter import StateInterpreter
+from app.agent.execution.interpreter import StateInterpreter
 
 logger = get_logger(__name__)
 
@@ -35,17 +35,12 @@ class ExecutionEngine:
         self.planner = planner
         self.executor = executor
         self.registry = workflow_registry
-        self.registry = workflow_registry
         self.retriever = retriever
         self.interpreter = interpreter
         self.max_steps = max_steps
 
     def loop(self, state: AgentState, recorder: Any = None) -> str:
         """Legacy sync loop."""
-        # This could be implemented by running astream_loop in a loop, but for now keeping it as is 
-        # or raising NotImplementedError if we fully switch. 
-        # Given the request is to MIGRATE, I'll leave it but it might be broken if components are async only.
-        # But Planner has 'plan' (sync) and Executor has 'execute' (sync), so it should still work.
         pass 
 
     async def astream_loop(self, state: AgentState, recorder: Any = None) -> AsyncIterator[str]:
@@ -58,19 +53,6 @@ class ExecutionEngine:
         while steps < self.max_steps:
             steps += 1
             
-            # 1. Perceive
-            # if self.retriever and steps == 1:
-            #     yield StatusUpdate(status="Consultando memoria a largo plazo...", step=steps).to_event().to_sse()
-            #     logger.info("engine_step_perception", step=steps)
-            #     if recorder: recorder.log_event("retrieval_start", "Retriever", {"query": state.input})
-
-            #     context_snapshot = await asyncio.to_thread(self.retriever.retrieve, state.input, recorder)
-                
-            #     state.belief_context = context_snapshot
-            #     logger.info("engine_context_injected", context_preview=context_snapshot[:100])
-
-            #     if recorder: recorder.log_event("retrieval_end", "Retriever", {"context_snapshot": context_snapshot[:500]})
-
             # 2. Plan
             yield StatusUpdate(status="Razonando próximo paso...", step=steps).to_event().to_sse()
             logger.info("engine_step_planning", step=steps)

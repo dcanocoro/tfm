@@ -156,4 +156,3 @@ class BeliefBase:
             return f"{qname[0]}:{qname[2]}"
         except:
             return str(uri)
-

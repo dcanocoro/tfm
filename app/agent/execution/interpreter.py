@@ -3,7 +3,7 @@ import logging
 import json
 from typing import Optional, Dict, Any, List
 
-from app.agent.core.state import AgentState, AgentViewState
+from app.agent.memory.state import AgentState, AgentViewState
 from app.agent.llm_client.llm_client import LLMClient
 from app.utils.logging.logger import get_logger
 
