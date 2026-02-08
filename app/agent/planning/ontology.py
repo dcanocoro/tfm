@@ -6,148 +6,220 @@ USER = Namespace("http://fin-agent.org/user/")
 FIN = Namespace("http://fin-agent.org/ontology/")
 
 # 2. Goals (The "Why")
-# The Symbolic Planner will try to satisfy these in order.
-# Just one main goal for v0: "Investment Thesis Generated"
 GOALS = [
     {
         "id": "ThesisReady",
-        "description": "Ensure an Investment Thesis exists for the active profile.",
-        # SPARQL to check if goal is met
+        "description": "Ensure an Investment Thesis exists for the current session.",
         "condition": """
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?s ex:hasThesis ?thesis .
+              ?s a ex:Session .
+              ?s ex:latestThesisRun ?tr .
+              ?tr ex:producedThesis ?t .
+              ?t a ex:InvestmentThesis .
+              ?t ex:thesisText ?txt .
+              FILTER(strlen(str(?txt)) > 100)
             }
         """
     }
 ]
 
 # 3. Operators (The "How" - Detailed Specs)
-# Ordered list for Greedy Planner. 
-# It checks O1, then O2... until one is executable (Precondition == True).
 
 OPERATORS = [
-    # -------------------------------------------------------------------------
-    # O2: SELECT UNIVERSE
-    # -------------------------------------------------------------------------
     {
-        "id": "SelectUniverse",
-        "name": "Select Investment Universe",
+        "id": "ExtractInvestorProfile",
+        "name": "Extract Investor Profile",
         "precondition": """
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?user ex:hasRiskProfile ?profile .
-                FILTER NOT EXISTS { ?u ex:hasUniverse ?univ } .
+              ?s a ex:Session .
+              FILTER NOT EXISTS { ?s ex:latestProfileRun ?pr } .
             }
         """,
         "argument_query": """
             PREFIX ex: <http://fin-agent.org/memory/>
-            SELECT ?profile WHERE {
-                ?user ex:hasRiskProfile ?profile .
+            SELECT ?session_id WHERE { BIND("unused" as ?session_id) }
+        """,
+        "tool_name": "parse_investor_profile",
+        "input_spec": {},
+        "output_spec": {
+            "normalization": {},
+            "lifting": {
+                "preferredRiskLevel": "ex:preferredRiskLevel",
+                "timeHorizonYears": "ex:timeHorizonYears",
+                "liquidityNeeds": "ex:liquidityNeeds",
+                "experienceLevel": "ex:experienceLevel",
+                "preferredSector": "ex:preferredSector"
+            },
+            "root_concept": "ex:ProfileRun",
+            "domain_concept": "ex:InvestorProfile",
+            "session_link_predicate": "ex:latestProfileRun",
+            "run_produces_predicate": "ex:producedProfile"
+        }
+    },
+
+    {
+        "id": "FormulateStrategy",
+        "name": "Formulate Quantitative Strategy",
+        "precondition": """
+            PREFIX ex: <http://fin-agent.org/memory/>
+            ASK {
+              ?s a ex:Session .
+              ?s ex:latestProfileRun ?pr .
+              FILTER NOT EXISTS { ?s ex:latestStrategyRun ?sr } .
+            }
+        """,
+        "argument_query": """
+            PREFIX ex: <http://fin-agent.org/memory/>
+            SELECT ?profile_json WHERE {
+                ?s a ex:Session .
+                ?s ex:latestProfileRun ?pr .
+                ?pr ex:producedProfile ?p .
+                OPTIONAL { ?p ex:preferredRiskLevel ?risk }
+                OPTIONAL { ?p ex:timeHorizonYears ?horizon }
+                OPTIONAL { ?p ex:preferredSector ?sector }
+                
+                BIND(CONCAT(
+                    '{"risk_level": "', COALESCE(?risk, "Unknown"), '", ', 
+                    '"time_horizon": "', COALESCE(STR(?horizon), "Unknown"), '", ',
+                    '"preferred_sector": "', COALESCE(?sector, "None"), '"}'
+                ) as ?profile_json)
+            }
+        """,
+        "tool_name": "create_quant_strategy",
+        "input_spec": {
+            "profile_json": {"var": "profile_json", "strategy": "FIRST"}
+        },
+        "output_spec": {
+            "normalization": {},
+            "lifting": {
+                "max_pe": "ex:targetMaxPE",
+                "min_market_cap": "ex:targetMinCap",
+                "sector": "ex:targetSector",
+                "rationale": "ex:strategyRationale"
+            },
+            "root_concept": "ex:StrategyRun",
+            "domain_concept": "ex:QuantitativeStrategy",
+            "session_link_predicate": "ex:latestStrategyRun",
+            "run_produces_predicate": "ex:producedStrategy"
+        }
+    },
+
+    {
+        "id": "BuildUniverse",
+        "name": "Build Investment Universe",
+        "precondition": """
+            PREFIX ex: <http://fin-agent.org/memory/>
+            ASK {
+              ?s a ex:Session .
+              ?s ex:latestStrategyRun ?sr .
+              FILTER NOT EXISTS { ?s ex:latestUniverseRun ?ur } .
+            }
+        """,
+        "argument_query": """
+            PREFIX ex: <http://fin-agent.org/memory/>
+            SELECT ?max_pe ?min_cap ?sector WHERE {
+              ?s a ex:Session .
+              ?s ex:latestStrategyRun ?sr .
+              ?sr ex:producedStrategy ?st .
+              OPTIONAL { ?st ex:targetMaxPE ?max_pe }
+              OPTIONAL { ?st ex:targetMinCap ?min_cap }
+              OPTIONAL { ?st ex:targetSector ?sector }
             }
         """,
         "tool_name": "screen_companies",
-        # New Input Specification with Binding Strategies
         "input_spec": {
-            "risk_profile": { "var": "profile", "strategy": "UNIQUE" }
+            "max_pe": { "var": "max_pe", "strategy": "FIRST" },
+            "min_market_cap": { "var": "min_cap", "strategy": "FIRST" },
+            "sector": { "var": "sector", "strategy": "FIRST" }
         },
-        # New Output Pipeline Configuration
         "output_spec": {
-            # Phase A: Normalizer (Raw -> Canonical)
             "normalization": {
-                # Map external keys to internal canonical keys
                 "Symbol": "ticker",
                 "sym": "ticker",
-                # "price" is already "price", no mapping needed
+                "symbol": "ticker"
             },
-            # Phase B: Lifter (Canonical -> RDF)
             "lifting": {
-                # Map canonical keys to Ontology Predicates
                 "ticker": "ex:ticker",
-                "price": "ex:hasPrice"
+                "sector": "ex:sector"
             },
-            # Graph Linking Strategy (Concepts)
-            "root_concept": "ex:Universe",
+            "root_concept": "ex:UniverseRun",
+            "domain_concept": "ex:Universe",
+            "session_link_predicate": "ex:latestUniverseRun",
+            "run_produces_predicate": "ex:producedUniverse",
             "item_concept": "ex:Company",
-            "root_predicate": "ex:includesCompany",
-            "relationship": "1:N" # One Universe includes Many Companies
+            "root_predicate": "ex:includesCompany"
         }
     },
 
-    # -------------------------------------------------------------------------
-    # O3: ANALYZE METRICS
-    # -------------------------------------------------------------------------
     {
-        "id": "AnalyzeMetrics",
-        "name": "Analyze Financial Metrics",
+        "id": "AnalyzeUniverse",
+        "name": "Compute Price Metrics",
         "precondition": """
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?s ex:hasUniverse ?univ .
-                FILTER NOT EXISTS { ?univ ex:hasMetrics ?m } .
+              ?s a ex:Session .
+              ?s ex:latestUniverseRun ?ur .
+              FILTER NOT EXISTS { ?s ex:latestMetricsRun ?mr } .
             }
         """,
         "argument_query": """
             PREFIX ex: <http://fin-agent.org/memory/>
-            SELECT ?company_ticker WHERE {
-                ?s ex:hasUniverse ?univ .
-                ?univ ex:includesCompany ?c .
-                ?c ex:ticker ?company_ticker .
+            SELECT ?ticker WHERE {
+              ?s a ex:Session .
+              ?s ex:latestUniverseRun ?ur .
+              ?ur ex:producedUniverse ?u .
+              ?u ex:includesCompany ?c .
+              ?c ex:ticker ?ticker .
             }
         """,
-        "tool_name": "get_financial_metrics",
+        "tool_name": "analyze_universe_metrics",
         "input_spec": {
-            # We need all tickers. Strategy 'COLLECT' gathers all values into a list.
-            "tickers": { "var": "company_ticker", "strategy": "COLLECT" }
+            "tickers": { "var": "ticker", "strategy": "COLLECT" }
         },
         "output_spec": {
-            "normalization": {}, # Assume output is clean or we iterate
+            "normalization": {},
             "lifting": {
-                 "pe_ratio": "ex:peRatio",
-                 "revenue": "ex:revenue",
-                 "ticker": "ex:ticker"
+                "symbol": "ex:ticker",
+                "metric_name": "ex:metricName",
+                "value": "ex:metricValue"
             },
-            "root_concept": "ex:MetricsReport",
-            "item_concept": "ex:CompanyMetric",
-            "root_predicate": "ex:hasMetric",
-            "relationship": "1:N"
+            "root_concept": "ex:MetricsRun",
+            "session_link_predicate": "ex:latestMetricsRun",
+            "item_concept": "ex:MetricObservation",
+            "root_predicate": "ex:producedMetrics"
         }
     },
 
-    # -------------------------------------------------------------------------
-    # O4: GENERATE THESIS
-    # -------------------------------------------------------------------------
     {
         "id": "GenerateThesis",
         "name": "Generate Investment Thesis",
         "precondition": """
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?s ex:hasMetrics ?m .
-                FILTER NOT EXISTS { ?s ex:hasThesis ?t } .
+              ?s a ex:Session .
+              ?s ex:latestMetricsRun ?mr .
+              FILTER NOT EXISTS { ?s ex:latestThesisRun ?tr } .
             }
         """,
         "argument_query": """
             PREFIX ex: <http://fin-agent.org/memory/>
-            SELECT ?profile ?metrics_summary WHERE {
-                 ?user ex:hasRiskProfile ?profile .
-                 ?s ex:hasMetrics ?m .
-                 BIND(str(?m) AS ?metrics_summary)
-            }
+            SELECT ?session_id WHERE { BIND("unused" as ?session_id) }
         """,
-        "tool_name": "generate_thesis",
-        "input_spec": {
-            "risk_profile": { "var": "profile", "strategy": "UNIQUE" },
-            "metrics_data": { "var": "metrics_summary", "strategy": "FIRST" } # Just take one if multiple?
-        },
+        "tool_name": "materialize_and_generate_thesis",
+        "input_spec": {},
         "output_spec": {
-            "normalization": {},
-            "lifting": {
-                "content": "ex:hasContent",
-                "author": "ex:hasAuthor"
+            "normalization": {
+                "content": "thesisText"
             },
-            "root_concept": "ex:InvestmentThesis",
-            "relationship": "1:1"
+            "lifting": {
+                "thesisText": "ex:thesisText"
+            },
+            "root_concept": "ex:ThesisRun",
+            "domain_concept": "ex:InvestmentThesis",
+            "session_link_predicate": "ex:latestThesisRun",
+            "run_produces_predicate": "ex:producedThesis"
         }
     }
 ]

@@ -2,6 +2,8 @@ from __future__ import annotations
 import logging
 import asyncio
 from typing import AsyncIterator, Any
+from rdflib import Graph, Literal, RDF
+from app.agent.planning.ontology import EX, USER 
 
 from app.agent.memory.state import AgentState, StepResult, Action
 from app.agent.memory.belief import BeliefBase
@@ -37,6 +39,17 @@ class SymbolicEngine:
         # 1. Instantiate Belief Base per session (Load/Create)
         belief_base = BeliefBase(session_id=session_id)
         
+        # CLEANUP: For V1 Research Mode, we want to ensure we start fresh or at least don't get stuck with old thesis.
+        # If the user specifically asks to "restart", we might want to clear.
+        # For now, we'll blindly clear ANY existing ThesisRun to force re-generation if loop runs.
+        # But this might be too aggressive.
+        # Better: We rely on the Graph's session isolation.
+        
+        # However, if we re-run in the same session_id, we need a way to clear 'latest' pointers?
+        # A simple hack for V1: Delete 'latestThesisRun' triple if exists.
+        
+        belief_base.update("PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:latestThesisRun ?o }")
+        
         # 2. Components
         planner = SymbolicPlanner(belief_base)
         semantic_executor = SemanticExecutor(self.tool_executor, belief_base)
@@ -52,20 +65,35 @@ class SymbolicEngine:
             yield StatusUpdate(status="Grounding: Extrayendo perfil de riesgo...", step=0).to_event().to_sse()
             logger.info("Starting Grounding Phase...")
             
+
             intent_data = await asyncio.to_thread(self.retriever.extract_initial_intent, state.input, recorder)
-            
-            # Manual Injection of Grounding Data
+
             if intent_data:
-                # Create Profile Entity
-                # We can use a template or just manual triples for now
-                # Let's simple-inject
-                risk = intent_data.get("risk_level", "Medium")
-                # belief_base.add_triple("http://fin-agent.org/user/Alex", "http://fin-agent.org/memory/hasRiskProfile", f"Profile_{risk}")
-                # Note: add_triple was not in BeliefBase in some versions, but merge_graph is preferred.
-                # For now keeping logic but might need fix if add_triple is missing.
-                logger.info(f"Grounding Complete. Profile: {risk}")
-            else:
-                logger.warning("Grounding failed to extract intent.")
+                g = Graph()
+                g.bind("ex", EX)
+                g.bind("user", USER)
+
+                session_uri = belief_base.get_session_uri()
+
+                run_id = "grounding"  # o uuid corto
+                pr = EX[f"ProfileRun_{run_id}"]
+                prof = EX[f"InvestorProfile_{run_id}"]
+
+                g.add((pr, RDF.type, EX.ProfileRun))
+                g.add((prof, RDF.type, EX.InvestorProfile))
+                g.add((session_uri, EX.latestProfileRun, pr))
+                g.add((pr, EX.producedProfile, prof))
+
+                risk = intent_data.get("risk_level")
+                if risk:
+                    g.add((prof, EX.preferredRiskLevel, Literal(risk)))
+
+                # sectors array → preferredSector multi-valued
+                for s in intent_data.get("sectors", []) or []:
+                    g.add((prof, EX.preferredSector, Literal(s)))
+
+                belief_base.merge_graph(g)
+                logger.info("Grounding Complete (merged profile graph).")
         
         # 4. Main Loop
         while steps < self.max_steps:

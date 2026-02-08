@@ -1,8 +1,10 @@
-from typing import Dict, Any, List, Union
+from typing import Dict, Any
 import logging
 import uuid
 import json
 from rdflib import Graph, Literal, URIRef, Namespace, RDF
+from rdflib.namespace import XSD
+from datetime import datetime, timezone
 
 from app.agent.memory.belief import BeliefBase
 from app.agent.execution.executor import ToolExecutor
@@ -11,8 +13,13 @@ from app.agent.memory.state import Action
 
 logger = logging.getLogger(__name__)
 
-# Namespaces
 EX = Namespace("http://fin-agent.org/memory/")
+
+def _to_uri(ex_qname: str) -> URIRef:
+    # ex:UniverseRun -> http://fin-agent.org/memory/UniverseRun
+    if ex_qname.startswith("ex:"):
+        return URIRef(ex_qname.replace("ex:", str(EX)))
+    return URIRef(ex_qname)
 
 class SemanticExecutor:
     """
@@ -135,8 +142,8 @@ class SemanticExecutor:
             data = json.loads(raw_str)
         except json.JSONDecodeError:
             # If not JSON, return as is (maybe raw text content)
-            # Wrap in dict for uniform handling?
-            return {"content": raw_str}
+            # Wrap in dict for uniform handling
+            data = {"content": raw_str}
 
         norm_rules = output_spec.get("normalization", {})
         
@@ -156,84 +163,65 @@ class SemanticExecutor:
             return normalize_item(data)
         return data
 
-    def _lift_to_rdf(self, canonical_data: Any, output_spec: Dict[str, Any], run_id: str) -> Graph:
-        """
-        Pillar 2 Phase B: Lifter.
-        Canonical Data -> RDF Graph.
-        Agnostic of source tool.
-        """
+    def _lift_to_rdf(self, canonical_data, output_spec, run_id: str) -> Graph:
         g = Graph()
         g.bind("ex", EX)
-        
+
+        session_uri = self.belief_base.get_session_uri()
+
         lifting_map = output_spec.get("lifting", {})
-        root_concept = output_spec.get("root_concept", "ex:Result")
-        item_concept = output_spec.get("item_concept", "ex:Item")
-        root_predicate = output_spec.get("root_predicate", "ex:hasItem")
-        
-        # Helper to CREATE URI
-        def make_uri(concept_name, unique_suffix):
-             # clean concept name (remove ex:)
-             safe_base = concept_name.split(":")[-1] if ":" in concept_name else concept_name
-             return EX[f"{safe_base}_{unique_suffix}"]
+        item_concept = output_spec.get("item_concept")          # e.g. ex:Company
+        root_concept = output_spec.get("root_concept")          # e.g. ex:UniverseRun
+        domain_concept = output_spec.get("domain_concept")      # e.g. ex:Universe (optional)
+        root_predicate = output_spec.get("root_predicate")      # e.g. ex:includesCompany (domain->item)
+        session_link_pred = output_spec.get("session_link_predicate")  # e.g. ex:latestUniverseRun
+        run_produces_pred = output_spec.get("run_produces_predicate")  # e.g. ex:producedUniverse
 
-        # 1. Create Root Node
-        # E.g. ex:Universe_{run_id}
-        root_uri = make_uri(root_concept, run_id)
-        
-        # Link CurrentSession -> Root (We assume CurrentSession exists or we define it)
-        # In v0 we just add it to the graph. The Orchestrator or Ontology might imply ex:CurrentSession.
-        # User template used: ex:CurrentSession ex:hasUniverse ...
-        # We need to preserve this "Effect".
-        # The output_spec has "relationship" in my updated ontology?
-        # Let's check "root_predicate" usage from the SPEC or infer?
-        # In SelectUniverse: root_concept="ex:Universe".
-        # But how do we link to ex:CurrentSession?
-        # It seems implicit for v0 or we need a specific "session_predicate" in spec.
-        # I'll add a manual link to CurrentSession for now as it was in the templates.
-        
-        # Use the concept name to guess predicate? 
-        # SelectUniverse template: ex:CurrentSession ex:hasUniverse ...
-        # AnalyzeMetrics template: ex:CurrentSession ex:hasMetrics ...
-        # I will infer: ex:has{Concept} or just use a generic link if not in spec.
-        # But wait, input_spec had "root_predicate" for ITEMS.
-        
-        # I will assume ex:CurrentSession exists and link Root to it.
-        # Link name based on root_concept? ex:hasUniverse?
-        # Let's try to deduce from root_concept name: "ex:Universe" -> "ex:hasUniverse"
-        root_type_name = root_concept.split(":")[-1]
-        session_pred = EX[f"has{root_type_name}"] 
-        g.add((EX["CurrentSession"], session_pred, root_uri))
-        g.add((root_uri, RDF.type, URIRef(root_concept.replace("ex:", "http://fin-agent.org/memory/"))))
+        if not (root_concept and session_link_pred):
+            raise ValueError("output_spec must define 'root_concept' and 'session_link_predicate'.")
 
-        # 2. Process Items
+        root_uri = EX[f"{root_concept.split(':')[-1]}_{run_id}"]
+        g.add((root_uri, RDF.type, _to_uri(root_concept)))
+        g.add((root_uri, EX.runId, Literal(run_id)))
+        g.add((root_uri, EX.generatedAt, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
+
+        # Link session -> latestRun (monotonic pointer)
+        g.add((session_uri, _to_uri(session_link_pred), root_uri))
+
+        # Optional: create “domain object” produced by the run (Universe, Thesis, etc.)
+        domain_uri = None
+        if domain_concept and run_produces_pred:
+            domain_uri = EX[f"{domain_concept.split(':')[-1]}_{run_id}"]
+            g.add((domain_uri, RDF.type, _to_uri(domain_concept)))
+            g.add((root_uri, _to_uri(run_produces_pred), domain_uri))
+
+        # Decide where items hang from:
+        # If domain_uri exists -> domain_uri root_predicate item_uri
+        # else -> root_uri root_predicate item_uri
+        container_uri = domain_uri or root_uri
+
         items = canonical_data if isinstance(canonical_data, list) else [canonical_data]
-        
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-                
-            # Create Item URI
-            # Use 'ticker' or 'id' if available for stability, else random
-            # lifting map check?
-            uid = uuid.uuid4().hex[:4]
-            # Try to find semantic ID
-            if "ticker" in item:
-                uid = item["ticker"]
-            elif "id" in item:
-                uid = item["id"]
-                
-            item_uri = make_uri(item_concept, f"{run_id}_{uid}")
-            
-            # Link Root -> Item
-            g.add((root_uri, URIRef(root_predicate.replace("ex:", "http://fin-agent.org/memory/")), item_uri))
-            g.add((item_uri, RDF.type, URIRef(item_concept.replace("ex:", "http://fin-agent.org/memory/"))))
-            
-            # Add Properties (Lifting)
-            for k, v in item.items():
-                if k in lifting_map:
-                    pred_name = lifting_map[k]
-                    # Create literal
-                    # Simple literal for now. XSD types could be inferred if needed.
-                    g.add((item_uri, URIRef(pred_name.replace("ex:", "http://fin-agent.org/memory/")), Literal(v)))
-        
+
+        if item_concept and root_predicate:
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                uid = item.get("ticker") or item.get("id") or uuid.uuid4().hex[:6]
+                item_uri = EX[f"{item_concept.split(':')[-1]}_{run_id}_{uid}"]
+                g.add((item_uri, RDF.type, _to_uri(item_concept)))
+                g.add((container_uri, _to_uri(root_predicate), item_uri))
+
+                for k, v in item.items():
+                    if k in lifting_map:
+                        pred = _to_uri(lifting_map[k])
+                        # Literal simple (v0). Tipado fino se puede añadir luego.
+                        g.add((item_uri, pred, Literal(v)))
+        else:
+            # Single-object result: lift mapped fields into container_uri itself
+            if isinstance(canonical_data, dict):
+                for k, v in canonical_data.items():
+                    if k in lifting_map:
+                        pred = _to_uri(lifting_map[k])
+                        g.add((container_uri, pred, Literal(v)))
+
         return g

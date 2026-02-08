@@ -1,0 +1,81 @@
+@prefix ex:   <http://fin-agent.org/memory/> .
+@prefix user: <http://fin-agent.org/user/> .
+@prefix fin:  <http://fin-agent.org/ontology/> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+########################
+# Classes
+########################
+ex:Session           a owl:Class .
+ex:User              a owl:Class .
+
+ex:ProfileRun        a owl:Class .
+ex:InvestorProfile   a owl:Class .
+
+ex:UniverseRun       a owl:Class .
+ex:Universe          a owl:Class .
+ex:Company           a owl:Class .
+
+ex:MetricsRun        a owl:Class .
+ex:MetricObservation a owl:Class .
+
+ex:ThesisRun         a owl:Class .
+ex:InvestmentThesis  a owl:Class .
+
+########################
+# Object Properties
+########################
+ex:StrategyRun       a owl:Class .
+ex:QuantitativeStrategy a owl:Class .
+
+########################
+# Object Properties
+########################
+ex:hasUser            a owl:ObjectProperty ; rdfs:domain ex:Session ; rdfs:range ex:User .
+
+ex:latestProfileRun   a owl:ObjectProperty ; rdfs:domain ex:Session ; rdfs:range ex:ProfileRun .
+ex:latestStrategyRun  a owl:ObjectProperty ; rdfs:domain ex:Session ; rdfs:range ex:StrategyRun .
+ex:latestUniverseRun  a owl:ObjectProperty ; rdfs:domain ex:Session ; rdfs:range ex:UniverseRun .
+ex:latestMetricsRun   a owl:ObjectProperty ; rdfs:domain ex:Session ; rdfs:range ex:MetricsRun .
+ex:latestThesisRun    a owl:ObjectProperty ; rdfs:domain ex:Session ; rdfs:range ex:ThesisRun .
+
+ex:producedProfile    a owl:ObjectProperty ; rdfs:domain ex:ProfileRun ; rdfs:range ex:InvestorProfile .
+ex:producedStrategy   a owl:ObjectProperty ; rdfs:domain ex:StrategyRun ; rdfs:range ex:QuantitativeStrategy .
+ex:producedUniverse   a owl:ObjectProperty ; rdfs:domain ex:UniverseRun ; rdfs:range ex:Universe .
+ex:producedMetrics    a owl:ObjectProperty ; rdfs:domain ex:MetricsRun ; rdfs:range owl:Thing .
+ex:producedThesis     a owl:ObjectProperty ; rdfs:domain ex:ThesisRun ; rdfs:range ex:InvestmentThesis .
+
+ex:includesCompany    a owl:ObjectProperty ; rdfs:domain ex:Universe ; rdfs:range ex:Company .
+ex:hasMetricObs       a owl:ObjectProperty ; rdfs:domain ex:Company ; rdfs:range ex:MetricObservation .
+ex:aboutUniverse      a owl:ObjectProperty ; rdfs:domain ex:InvestmentThesis ; rdfs:range ex:Universe .
+
+########################
+# Datatype Properties
+########################
+ex:preferredRiskLevel a owl:DatatypeProperty ; rdfs:domain ex:InvestorProfile ; rdfs:range xsd:string .
+ex:timeHorizonYears   a owl:DatatypeProperty ; rdfs:domain ex:InvestorProfile ; rdfs:range xsd:integer .
+ex:liquidityNeeds     a owl:DatatypeProperty ; rdfs:domain ex:InvestorProfile ; rdfs:range xsd:string .
+ex:experienceLevel    a owl:DatatypeProperty ; rdfs:domain ex:InvestorProfile ; rdfs:range xsd:string .
+ex:preferredSector    a owl:DatatypeProperty ; rdfs:domain ex:InvestorProfile ; rdfs:range xsd:string .
+
+ex:targetMaxPE        a owl:DatatypeProperty ; rdfs:domain ex:QuantitativeStrategy ; rdfs:range xsd:decimal .
+ex:targetMinCap       a owl:DatatypeProperty ; rdfs:domain ex:QuantitativeStrategy ; rdfs:range xsd:decimal .
+ex:targetSector       a owl:DatatypeProperty ; rdfs:domain ex:QuantitativeStrategy ; rdfs:range xsd:string .
+ex:strategyRationale  a owl:DatatypeProperty ; rdfs:domain ex:QuantitativeStrategy ; rdfs:range xsd:string .
+
+ex:ticker             a owl:DatatypeProperty ; rdfs:domain ex:Company ; rdfs:range xsd:string .
+ex:sector             a owl:DatatypeProperty ; rdfs:domain ex:Company ; rdfs:range xsd:string .
+
+ex:metricName         a owl:DatatypeProperty ; rdfs:domain ex:MetricObservation ; rdfs:range xsd:string .
+ex:metricValue        a owl:DatatypeProperty ; rdfs:domain ex:MetricObservation ; rdfs:range xsd:decimal .
+ex:metricAsOf         a owl:DatatypeProperty ; rdfs:domain ex:MetricObservation ; rdfs:range xsd:dateTime .
+ex:metricSource       a owl:DatatypeProperty ; rdfs:domain ex:MetricObservation ; rdfs:range xsd:string .
+
+ex:thesisText         a owl:DatatypeProperty ; rdfs:domain ex:InvestmentThesis ; rdfs:range xsd:string .
+
+ex:runId              a owl:DatatypeProperty ; rdfs:domain owl:Thing ; rdfs:range xsd:string .
+ex:generatedAt        a owl:DatatypeProperty ; rdfs:domain owl:Thing ; rdfs:range xsd:dateTime .
+ex:generatedByTool    a owl:DatatypeProperty ; rdfs:domain owl:Thing ; rdfs:range xsd:string .

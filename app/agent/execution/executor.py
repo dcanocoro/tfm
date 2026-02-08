@@ -21,6 +21,9 @@ import app.agent.tools.kg_ops as tool_kg
 from app.agent.tools.context import ToolContext
 
 
+import app.agent.tools.strategy as tool_strategy
+import app.agent.tools.analysis as tool_analysis
+
 TOOL_REGISTRY: Dict[str, Callable] = {
     "generate_answer": tool_answer.generate_answer,
     "get_financial_data": tool_finance.get_financial_data,
@@ -32,6 +35,9 @@ TOOL_REGISTRY: Dict[str, Callable] = {
     "compute_price_metrics": compute_metrics.compute_price_metrics,
     "search_market_news": tool_web.search_market_news,
     "explain_financial_concept": tool_education.explain_financial_concept,
+    "create_quant_strategy": tool_strategy.create_quant_strategy,
+    "analyze_universe_metrics": tool_analysis.analyze_universe_metrics,
+    "materialize_and_generate_thesis": tool_thesis.materialize_and_generate_thesis,
 }
 
 
