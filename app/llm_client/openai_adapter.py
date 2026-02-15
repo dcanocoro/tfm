@@ -2,7 +2,7 @@ from __future__ import annotations
 import time
 from typing import Any, AsyncIterator, Dict, List, Optional
 
-from app.agent.llm_client.base_adapter import BaseAdapter
+from app.llm_client.base_adapter import BaseAdapter
 from app.utils.config import settings
 
 

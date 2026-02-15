@@ -8,21 +8,21 @@ from typing import Dict, Any, Protocol, Callable, Optional
 from app.utils.logging.logger import get_logger
 from app.agent.memory.state import Action
 
-import app.agent.tools.answer as tool_answer
-import app.agent.tools.financial as tool_finance
-import app.agent.tools.nl_query as tool_nl_query
-import app.agent.tools.profile as tool_profile
-import app.agent.tools.thesis as tool_thesis
-import app.agent.tools.screening as tool_screening
-import app.agent.tools.compute_metrics as compute_metrics
-import app.agent.tools.web_research as tool_web
-import app.agent.tools.education as tool_education
-import app.agent.tools.kg_ops as tool_kg
-from app.agent.tools.context import ToolContext
+import app.tools.answer as tool_answer
+import app.tools.financial as tool_finance
+import app.tools.nl_query as tool_nl_query
+import app.tools.profile as tool_profile
+import app.tools.thesis as tool_thesis
+import app.tools.screening as tool_screening
+import app.tools.compute_metrics as compute_metrics
+import app.tools.web_research as tool_web
+import app.tools.education as tool_education
+import app.tools.kg_ops as tool_kg
+from app.tools.context import ToolContext
 
 
-import app.agent.tools.strategy as tool_strategy
-import app.agent.tools.analysis as tool_analysis
+import app.tools.strategy as tool_strategy
+import app.tools.analysis as tool_analysis
 
 TOOL_REGISTRY: Dict[str, Callable] = {
     "generate_answer": tool_answer.generate_answer,

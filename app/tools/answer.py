@@ -1,4 +1,4 @@
-from app.agent.llm_client.llm_client import LLMClient
+from app.llm_client.llm_client import LLMClient
 
 def generate_answer(user_query: str, context: str = "") -> str:
     """

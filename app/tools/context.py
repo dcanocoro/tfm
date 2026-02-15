@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from app.agent.memory.belief import BeliefBase
-from app.agent.llm_client.llm_client import LLMClient
+from app.llm_client.llm_client import LLMClient
 
 @dataclass(frozen=True)
 class ToolContext:

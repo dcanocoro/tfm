@@ -1,6 +1,6 @@
 from __future__ import annotations
 from typing import Literal
-from app.agent.llm_client.llm_client import LLMClient
+from app.llm_client.llm_client import LLMClient
 
 def explain_financial_concept(concept: str, level: Literal["beginner","intermediate","advanced"] = "beginner") -> str:
     """

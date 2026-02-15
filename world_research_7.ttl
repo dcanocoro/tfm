@@ -1,0 +1,828 @@
+@prefix ex: <http://fin-agent.org/memory/> .
+@prefix user: <http://fin-agent.org/user/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:Session_research_7 a ex:Session ;
+    ex:hasDeliberativeContext ex:DeliberativeContext_research_7 ;
+    ex:hasUser user:Alex ;
+    ex:latestMetricsRun ex:MetricsRun_6420141a ;
+    ex:latestProfileRun ex:ProfileRun_grounding ;
+    ex:latestStrategyRun ex:StrategyRun_d96244a5 ;
+    ex:latestThesisRun ex:ThesisRun_abc2fcb6 ;
+    ex:latestUniverseRun ex:UniverseRun_8baa832d .
+
+ex:Company_8baa832d_ACN a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "ACN" .
+
+ex:Company_8baa832d_ADBE a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "ADBE" .
+
+ex:Company_8baa832d_ADP a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "ADP" .
+
+ex:Company_8baa832d_AMAT a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "AMAT" .
+
+ex:Company_8baa832d_CPAY a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "CPAY" .
+
+ex:Company_8baa832d_CSCO a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "CSCO" .
+
+ex:Company_8baa832d_CTSH a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "CTSH" .
+
+ex:Company_8baa832d_DELL a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "DELL" .
+
+ex:Company_8baa832d_FI a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "FI" .
+
+ex:Company_8baa832d_GRMN a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "GRMN" .
+
+ex:Company_8baa832d_HPE a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "HPE" .
+
+ex:Company_8baa832d_HPQ a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "HPQ" .
+
+ex:Company_8baa832d_LDOS a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "LDOS" .
+
+ex:Company_8baa832d_LRCX a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "LRCX" .
+
+ex:Company_8baa832d_MPWR a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "MPWR" .
+
+ex:Company_8baa832d_MU a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "MU" .
+
+ex:Company_8baa832d_NTAP a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "NTAP" .
+
+ex:Company_8baa832d_NXPI a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "NXPI" .
+
+ex:Company_8baa832d_PAYX a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "PAYX" .
+
+ex:Company_8baa832d_QCOM a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "QCOM" .
+
+ex:Company_8baa832d_SMCI a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "SMCI" .
+
+ex:Company_8baa832d_STX a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "STX" .
+
+ex:Company_8baa832d_UBER a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "UBER" .
+
+ex:Company_8baa832d_WDC a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "WDC" .
+
+ex:Company_8baa832d_XYZ a ex:Company ;
+    ex:sector "TECHNOLOGY" ;
+    ex:ticker "XYZ" .
+
+ex:InvestmentThesis_abc2fcb6 a ex:InvestmentThesis ;
+    ex:thesisText """### Investment Thesis
+
+#### Summary
+This investment thesis aims to provide a structured approach to evaluating potential investment opportunities within a defined universe of companies. The focus will be on identifying companies with strong growth potential, solid financial health, and favorable market conditions. The thesis will outline key assumptions, catalysts, risks, and criteria for entry and exit, along with suggested next steps for analysis.
+
+#### Assumptions
+1. **Market Growth**: The overall market is expected to grow at a rate of X% annually, driven by trends in technology, consumer behavior, and economic recovery.
+2. **Company Performance**: Selected companies will demonstrate revenue growth of at least Y% over the next 3-5 years.
+3. **Valuation Metrics**: Companies will be valued based on a P/E ratio of Z, which is in line with industry averages.
+4. **Interest Rates**: Interest rates will remain stable or decrease, supporting borrowing and investment.
+
+#### Catalysts
+1. **Product Launches**: Upcoming product launches or innovations that could drive revenue growth.
+2. **Market Expansion**: Entry into new markets or segments that could increase market share.
+3. **Regulatory Changes**: Favorable regulatory changes that could benefit the industry or specific companies.
+4. **Mergers and Acquisitions**: Potential M&A activity that could enhance company value or market position.
+
+#### Risks
+1. **Market Volatility**: Economic downturns or market corrections that could negatively impact stock prices.
+2. **Competitive Pressure**: Increased competition that could erode market share or margins.
+3. **Execution Risk**: The risk that companies may fail to execute their growth strategies effectively.
+4. **Regulatory Risks**: Changes in regulations that could adversely affect business operations.
+
+#### What Would Change Your Mind
+1. **Deteriorating Financials**: If a company’s financial health shows signs of significant decline (e.g., increasing debt levels, declining revenues).
+2. **Negative Market Trends**: If broader market trends indicate a downturn or shift away from the sectors of interest.
+3. **Competitive Disruption**: Emergence of disruptive technologies or competitors that threaten the viability of the investment thesis.
+4. **Regulatory Headwinds**: Introduction of unfavorable regulations that could impact profitability.
+
+#### Entry Criteria
+1. **Valuation Metrics**: Target companies should be trading below their intrinsic value based on discounted cash flow (DCF) analysis or relative valuation metrics.
+2. **Growth Indicators**: Companies should show consistent revenue and earnings growth over the past 3-5 years.
+3. **Strong Balance Sheet**: Companies should have manageable debt levels and positive cash flow.
+4. **Market Position**: Companies should have a competitive advantage or strong market position within their industry.
+
+#### Exit Criteria
+1. **Target Price Achieved**: Exit when the stock reaches a predetermined target price based on valuation metrics.
+2. **Deteriorating Fundamentals**: Exit if there are significant negative changes in company fundamentals or market conditions.
+3. **Change in Investment Thesis**: Exit if the original assumptions or catalysts no longer hold true.
+4. **Time Horizon**: Exit if the investment has not performed as expected within a defined time frame (e.g., 1-2 years).
+
+#### Suggested Analysis Next Steps
+1. **Data to Fetch**:
+   - Historical financial statements (income statement, balance sheet, cash flow statement) for the last 3-5 years.
+   - Analyst reports and market research on industry trends and forecasts.
+   - News articles and press releases regarding upcoming product launches or market expansions.
+
+2. **Metrics to Compute**:
+   - Revenue growth rates (CAGR) for the last 3-5 years.
+   - Profit margins (gross, operating, and net) to assess profitability.
+   - Debt-to-equity ratio and current ratio to evaluate financial health.
+   - P/E ratio and EV/EBITDA for valuation comparisons against peers.
+
+By following this structured investment thesis, investors can make informed decisions based on a comprehensive analysis of potential opportunities and risks within their investment universe.""" .
+
+ex:InvestorProfile_grounding a ex:InvestorProfile ;
+    ex:preferredRiskLevel "Medium" ;
+    ex:preferredSector "Tech" .
+
+ex:MetricObservation_6420141a_01b6da a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 3.629083e-01 ;
+    ex:ticker "NTAP" .
+
+ex:MetricObservation_6420141a_01f2b5 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 1.8386e+02 ;
+    ex:ticker "LDOS" .
+
+ex:MetricObservation_6420141a_03a797 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -4.064706e-01 ;
+    ex:ticker "AMAT" .
+
+ex:MetricObservation_6420141a_08a3a4 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 3.179076e-01 ;
+    ex:ticker "GRMN" .
+
+ex:MetricObservation_6420141a_09ae24 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue -1.176773e-02 ;
+    ex:ticker "CPAY" .
+
+ex:MetricObservation_6420141a_0ad3f0 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -2.998203e-01 ;
+    ex:ticker "QCOM" .
+
+ex:MetricObservation_6420141a_0e1b83 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 1.008119e+00 ;
+    ex:ticker "LRCX" .
+
+ex:MetricObservation_6420141a_1135d2 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 6.917e+01 ;
+    ex:ticker "CTSH" .
+
+ex:MetricObservation_6420141a_113aef a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -5.032938e-01 ;
+    ex:ticker "DELL" .
+
+ex:MetricObservation_6420141a_122fdc a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue -1.033186e-01 ;
+    ex:ticker "CTSH" .
+
+ex:MetricObservation_6420141a_1390f2 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 3.063625e-01 ;
+    ex:ticker "LDOS" .
+
+ex:MetricObservation_6420141a_15e8fa a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -5.296199e-01 ;
+    ex:ticker "XYZ" .
+
+ex:MetricObservation_6420141a_1ba23f a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 4.572139e-01 ;
+    ex:ticker "NXPI" .
+
+ex:MetricObservation_6420141a_1d6e7c a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue -8.533086e-01 ;
+    ex:ticker "LRCX" .
+
+ex:MetricObservation_6420141a_1f141d a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -4.012326e-01 ;
+    ex:ticker "NXPI" .
+
+ex:MetricObservation_6420141a_236077 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 1.3511e+02 ;
+    ex:ticker "PAYX" .
+
+ex:MetricObservation_6420141a_24cf86 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 2.797e+01 ;
+    ex:ticker "HPQ" .
+
+ex:MetricObservation_6420141a_26f680 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 9.71093e-02 ;
+    ex:ticker "XYZ" .
+
+ex:MetricObservation_6420141a_2700e1 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 5.063103e-01 ;
+    ex:ticker "DELL" .
+
+ex:MetricObservation_6420141a_293bc7 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 6.207899e-01 ;
+    ex:ticker "MPWR" .
+
+ex:MetricObservation_6420141a_29f125 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 4.60649e-01 ;
+    ex:ticker "HPE" .
+
+ex:MetricObservation_6420141a_2b9000 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -3.702766e-01 ;
+    ex:ticker "LDOS" .
+
+ex:MetricObservation_6420141a_2fe481 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 1.3432e+02 ;
+    ex:ticker "FI" .
+
+ex:MetricObservation_6420141a_357eb7 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 8.3414e+02 ;
+    ex:ticker "MPWR" .
+
+ex:MetricObservation_6420141a_3697b2 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 6.094076e-01 ;
+    ex:ticker "MU" .
+
+ex:MetricObservation_6420141a_3981a2 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 1.291313e-01 ;
+    ex:ticker "DELL" .
+
+ex:MetricObservation_6420141a_39a9ca a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -2.823131e-01 ;
+    ex:ticker "GRMN" .
+
+ex:MetricObservation_6420141a_39f255 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -1.671674e-01 ;
+    ex:ticker "PAYX" .
+
+ex:MetricObservation_6420141a_3ba732 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 1.6781e-01 ;
+    ex:ticker "LDOS" .
+
+ex:MetricObservation_6420141a_3c40cc a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 4.026846e-02 ;
+    ex:ticker "NTAP" .
+
+ex:MetricObservation_6420141a_3d869f a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 1.1696e+02 ;
+    ex:ticker "LRCX" .
+
+ex:MetricObservation_6420141a_3f052c a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -4.43257e-01 ;
+    ex:ticker "HPQ" .
+
+ex:MetricObservation_6420141a_41eca3 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 5.410455e-01 ;
+    ex:ticker "XYZ" .
+
+ex:MetricObservation_6420141a_43845b a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 2.806738e-01 ;
+    ex:ticker "ACN" .
+
+ex:MetricObservation_6420141a_4422b6 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 8.324677e-02 ;
+    ex:ticker "ADP" .
+
+ex:MetricObservation_6420141a_4660b3 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -4.87715e-01 ;
+    ex:ticker "HPE" .
+
+ex:MetricObservation_6420141a_4aafac a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -4.311653e-01 ;
+    ex:ticker "ADBE" .
+
+ex:MetricObservation_6420141a_4c3abe a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 1.5723e+02 ;
+    ex:ticker "MU" .
+
+ex:MetricObservation_6420141a_506edd a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -5.840937e-01 ;
+    ex:ticker "WDC" .
+
+ex:MetricObservation_6420141a_515ee3 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 4.291779e-02 ;
+    ex:ticker "PAYX" .
+
+ex:MetricObservation_6420141a_54354b a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 4.090525e-01 ;
+    ex:ticker "STX" .
+
+ex:MetricObservation_6420141a_57152c a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue -1.204277e-01 ;
+    ex:ticker "NXPI" .
+
+ex:MetricObservation_6420141a_57774b a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -4.053735e-01 ;
+    ex:ticker "ACN" .
+
+ex:MetricObservation_6420141a_593f97 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 2.397e+02 ;
+    ex:ticker "ACN" .
+
+ex:MetricObservation_6420141a_5c4f72 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -3.058837e-01 ;
+    ex:ticker "UBER" .
+
+ex:MetricObservation_6420141a_5e46fc a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -4.195714e-01 ;
+    ex:ticker "NTAP" .
+
+ex:MetricObservation_6420141a_62f27e a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -9.302773e-01 ;
+    ex:ticker "LRCX" .
+
+ex:MetricObservation_6420141a_65601d a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 7.287e+01 ;
+    ex:ticker "XYZ" .
+
+ex:MetricObservation_6420141a_666592 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 5.368936e-01 ;
+    ex:ticker "WDC" .
+
+ex:MetricObservation_6420141a_6ba228 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 3.0736e+02 ;
+    ex:ticker "CPAY" .
+
+ex:MetricObservation_6420141a_6dd5ce a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -5.180063e-01 ;
+    ex:ticker "MPWR" .
+
+ex:MetricObservation_6420141a_72c73c a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 2.3808e+02 ;
+    ex:ticker "GRMN" .
+
+ex:MetricObservation_6420141a_74b742 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue -4.519441e-02 ;
+    ex:ticker "QCOM" .
+
+ex:MetricObservation_6420141a_77c0cd a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -2.73341e-01 ;
+    ex:ticker "CPAY" .
+
+ex:MetricObservation_6420141a_79e026 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 3.733748e-01 ;
+    ex:ticker "QCOM" .
+
+ex:MetricObservation_6420141a_7fc574 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -1.800524e-01 ;
+    ex:ticker "CSCO" .
+
+ex:MetricObservation_6420141a_824985 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 2.92e+02 ;
+    ex:ticker "ADP" .
+
+ex:MetricObservation_6420141a_8499aa a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 5.494209e-01 ;
+    ex:ticker "WDC" .
+
+ex:MetricObservation_6420141a_8568bf a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue -1.036632e-01 ;
+    ex:ticker "MPWR" .
+
+ex:MetricObservation_6420141a_85dc56 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 8.783977e-02 ;
+    ex:ticker "AMAT" .
+
+ex:MetricObservation_6420141a_875369 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -2.671444e-01 ;
+    ex:ticker "CTSH" .
+
+ex:MetricObservation_6420141a_8e0d02 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 1.2504e+02 ;
+    ex:ticker "DELL" .
+
+ex:MetricObservation_6420141a_933427 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 3.203016e-01 ;
+    ex:ticker "CSCO" .
+
+ex:MetricObservation_6420141a_9803f3 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 2.1882e+02 ;
+    ex:ticker "NXPI" .
+
+ex:MetricObservation_6420141a_98f164 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 6.653e+01 ;
+    ex:ticker "CSCO" .
+
+ex:MetricObservation_6420141a_99869e a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 2.239487e-01 ;
+    ex:ticker "CSCO" .
+
+ex:MetricObservation_6420141a_9d03db a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 3.404639e-01 ;
+    ex:ticker "ADBE" .
+
+ex:MetricObservation_6420141a_9d82f9 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 1.410405e+00 ;
+    ex:ticker "SMCI" .
+
+ex:MetricObservation_6420141a_9fb221 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 3.238758e-01 ;
+    ex:ticker "HPE" .
+
+ex:MetricObservation_6420141a_a293f2 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 4.511524e-01 ;
+    ex:ticker "AMAT" .
+
+ex:MetricObservation_6420141a_a45981 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 1.901e+02 ;
+    ex:ticker "AMAT" .
+
+ex:MetricObservation_6420141a_a5d743 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 3.493058e-01 ;
+    ex:ticker "CPAY" .
+
+ex:MetricObservation_6420141a_a87ce7 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 1.909015e-01 ;
+    ex:ticker "ADP" .
+
+ex:MetricObservation_6420141a_b383eb a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 1.24e+02 ;
+    ex:ticker "NTAP" .
+
+ex:MetricObservation_6420141a_b3ac94 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 1.6183e+02 ;
+    ex:ticker "QCOM" .
+
+ex:MetricObservation_6420141a_b5030d a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -4.293272e-01 ;
+    ex:ticker "MU" .
+
+ex:MetricObservation_6420141a_b64828 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 3.775339e-01 ;
+    ex:ticker "FI" .
+
+ex:MetricObservation_6420141a_bc3d4a a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue -3.505618e-01 ;
+    ex:ticker "ADBE" .
+
+ex:MetricObservation_6420141a_bc53d7 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 3.659e+02 ;
+    ex:ticker "ADBE" .
+
+ex:MetricObservation_6420141a_c0bce8 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 3.27381e-01 ;
+    ex:ticker "UBER" .
+
+ex:MetricObservation_6420141a_c154be a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 2.473e+01 ;
+    ex:ticker "HPE" .
+
+ex:MetricObservation_6420141a_c30d47 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -9.61347e-01 ;
+    ex:ticker "SMCI" .
+
+ex:MetricObservation_6420141a_c854d3 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue -2.112239e-01 ;
+    ex:ticker "HPQ" .
+
+ex:MetricObservation_6420141a_c9e257 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 1.00933e+00 ;
+    ex:ticker "STX" .
+
+ex:MetricObservation_6420141a_cb13ad a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 3.654546e-01 ;
+    ex:ticker "HPQ" .
+
+ex:MetricObservation_6420141a_cb5fb1 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 4.051477e-01 ;
+    ex:ticker "GRMN" .
+
+ex:MetricObservation_6420141a_cd60d5 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 4.030552e-01 ;
+    ex:ticker "UBER" .
+
+ex:MetricObservation_6420141a_d18600 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -4.092685e-01 ;
+    ex:ticker "STX" .
+
+ex:MetricObservation_6420141a_d79e2c a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue -8.997371e-01 ;
+    ex:ticker "SMCI" .
+
+ex:MetricObservation_6420141a_d9060f a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 1.9599e+02 ;
+    ex:ticker "STX" .
+
+ex:MetricObservation_6420141a_dc7a15 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 9.766e+01 ;
+    ex:ticker "WDC" .
+
+ex:MetricObservation_6420141a_dd454c a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 4.5e+01 ;
+    ex:ticker "SMCI" .
+
+ex:MetricObservation_6420141a_e3e022 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue -2.233594e-01 ;
+    ex:ticker "FI" .
+
+ex:MetricObservation_6420141a_ea0551 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 2.40467e-01 ;
+    ex:ticker "PAYX" .
+
+ex:MetricObservation_6420141a_f03353 a ex:MetricObservation ;
+    ex:metricName "annualized_volatility" ;
+    ex:metricValue 2.492455e-01 ;
+    ex:ticker "CTSH" .
+
+ex:MetricObservation_6420141a_f3fefd a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue -2.946681e-01 ;
+    ex:ticker "ACN" .
+
+ex:MetricObservation_6420141a_f65410 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -4.442996e-01 ;
+    ex:ticker "FI" .
+
+ex:MetricObservation_6420141a_f76480 a ex:MetricObservation ;
+    ex:metricName "total_return" ;
+    ex:metricValue 6.451815e-01 ;
+    ex:ticker "MU" .
+
+ex:MetricObservation_6420141a_f912e2 a ex:MetricObservation ;
+    ex:metricName "max_drawdown" ;
+    ex:metricValue -1.314336e-01 ;
+    ex:ticker "ADP" .
+
+ex:MetricObservation_6420141a_facff0 a ex:MetricObservation ;
+    ex:metricName "last_close" ;
+    ex:metricValue 9.589e+01 ;
+    ex:ticker "UBER" .
+
+ex:MetricsRun_6420141a a ex:MetricsRun ;
+    ex:generatedAt "2026-02-15T17:38:45.721927+00:00"^^xsd:dateTime ;
+    ex:producedMetrics ex:MetricObservation_6420141a_01b6da,
+        ex:MetricObservation_6420141a_01f2b5,
+        ex:MetricObservation_6420141a_03a797,
+        ex:MetricObservation_6420141a_08a3a4,
+        ex:MetricObservation_6420141a_09ae24,
+        ex:MetricObservation_6420141a_0ad3f0,
+        ex:MetricObservation_6420141a_0e1b83,
+        ex:MetricObservation_6420141a_1135d2,
+        ex:MetricObservation_6420141a_113aef,
+        ex:MetricObservation_6420141a_122fdc,
+        ex:MetricObservation_6420141a_1390f2,
+        ex:MetricObservation_6420141a_15e8fa,
+        ex:MetricObservation_6420141a_1ba23f,
+        ex:MetricObservation_6420141a_1d6e7c,
+        ex:MetricObservation_6420141a_1f141d,
+        ex:MetricObservation_6420141a_236077,
+        ex:MetricObservation_6420141a_24cf86,
+        ex:MetricObservation_6420141a_26f680,
+        ex:MetricObservation_6420141a_2700e1,
+        ex:MetricObservation_6420141a_293bc7,
+        ex:MetricObservation_6420141a_29f125,
+        ex:MetricObservation_6420141a_2b9000,
+        ex:MetricObservation_6420141a_2fe481,
+        ex:MetricObservation_6420141a_357eb7,
+        ex:MetricObservation_6420141a_3697b2,
+        ex:MetricObservation_6420141a_3981a2,
+        ex:MetricObservation_6420141a_39a9ca,
+        ex:MetricObservation_6420141a_39f255,
+        ex:MetricObservation_6420141a_3ba732,
+        ex:MetricObservation_6420141a_3c40cc,
+        ex:MetricObservation_6420141a_3d869f,
+        ex:MetricObservation_6420141a_3f052c,
+        ex:MetricObservation_6420141a_41eca3,
+        ex:MetricObservation_6420141a_43845b,
+        ex:MetricObservation_6420141a_4422b6,
+        ex:MetricObservation_6420141a_4660b3,
+        ex:MetricObservation_6420141a_4aafac,
+        ex:MetricObservation_6420141a_4c3abe,
+        ex:MetricObservation_6420141a_506edd,
+        ex:MetricObservation_6420141a_515ee3,
+        ex:MetricObservation_6420141a_54354b,
+        ex:MetricObservation_6420141a_57152c,
+        ex:MetricObservation_6420141a_57774b,
+        ex:MetricObservation_6420141a_593f97,
+        ex:MetricObservation_6420141a_5c4f72,
+        ex:MetricObservation_6420141a_5e46fc,
+        ex:MetricObservation_6420141a_62f27e,
+        ex:MetricObservation_6420141a_65601d,
+        ex:MetricObservation_6420141a_666592,
+        ex:MetricObservation_6420141a_6ba228,
+        ex:MetricObservation_6420141a_6dd5ce,
+        ex:MetricObservation_6420141a_72c73c,
+        ex:MetricObservation_6420141a_74b742,
+        ex:MetricObservation_6420141a_77c0cd,
+        ex:MetricObservation_6420141a_79e026,
+        ex:MetricObservation_6420141a_7fc574,
+        ex:MetricObservation_6420141a_824985,
+        ex:MetricObservation_6420141a_8499aa,
+        ex:MetricObservation_6420141a_8568bf,
+        ex:MetricObservation_6420141a_85dc56,
+        ex:MetricObservation_6420141a_875369,
+        ex:MetricObservation_6420141a_8e0d02,
+        ex:MetricObservation_6420141a_933427,
+        ex:MetricObservation_6420141a_9803f3,
+        ex:MetricObservation_6420141a_98f164,
+        ex:MetricObservation_6420141a_99869e,
+        ex:MetricObservation_6420141a_9d03db,
+        ex:MetricObservation_6420141a_9d82f9,
+        ex:MetricObservation_6420141a_9fb221,
+        ex:MetricObservation_6420141a_a293f2,
+        ex:MetricObservation_6420141a_a45981,
+        ex:MetricObservation_6420141a_a5d743,
+        ex:MetricObservation_6420141a_a87ce7,
+        ex:MetricObservation_6420141a_b383eb,
+        ex:MetricObservation_6420141a_b3ac94,
+        ex:MetricObservation_6420141a_b5030d,
+        ex:MetricObservation_6420141a_b64828,
+        ex:MetricObservation_6420141a_bc3d4a,
+        ex:MetricObservation_6420141a_bc53d7,
+        ex:MetricObservation_6420141a_c0bce8,
+        ex:MetricObservation_6420141a_c154be,
+        ex:MetricObservation_6420141a_c30d47,
+        ex:MetricObservation_6420141a_c854d3,
+        ex:MetricObservation_6420141a_c9e257,
+        ex:MetricObservation_6420141a_cb13ad,
+        ex:MetricObservation_6420141a_cb5fb1,
+        ex:MetricObservation_6420141a_cd60d5,
+        ex:MetricObservation_6420141a_d18600,
+        ex:MetricObservation_6420141a_d79e2c,
+        ex:MetricObservation_6420141a_d9060f,
+        ex:MetricObservation_6420141a_dc7a15,
+        ex:MetricObservation_6420141a_dd454c,
+        ex:MetricObservation_6420141a_e3e022,
+        ex:MetricObservation_6420141a_ea0551,
+        ex:MetricObservation_6420141a_f03353,
+        ex:MetricObservation_6420141a_f3fefd,
+        ex:MetricObservation_6420141a_f65410,
+        ex:MetricObservation_6420141a_f76480,
+        ex:MetricObservation_6420141a_f912e2,
+        ex:MetricObservation_6420141a_facff0 ;
+    ex:runId "6420141a" .
+
+ex:ProfileRun_grounding a ex:ProfileRun ;
+    ex:producedProfile ex:InvestorProfile_grounding .
+
+ex:QuantitativeStrategy_d96244a5 a ex:QuantitativeStrategy ;
+    ex:strategyRationale "The investor has a medium risk level, which allows for moderate P/E ratios and market capitalization. A max P/E of 30.0 is suitable for capturing growth potential in the tech sector, while a min market cap of 50 million ensures a focus on more established companies within that sector." ;
+    ex:targetMaxPE 3e+01 ;
+    ex:targetMinCap 50000000 ;
+    ex:targetSector "Tech" .
+
+ex:StrategyRun_d96244a5 a ex:StrategyRun ;
+    ex:generatedAt "2026-02-15T17:38:45.325036+00:00"^^xsd:dateTime ;
+    ex:producedStrategy ex:QuantitativeStrategy_d96244a5 ;
+    ex:runId "d96244a5" .
+
+ex:ThesisRun_abc2fcb6 a ex:ThesisRun ;
+    ex:generatedAt "2026-02-15T17:39:03.554259+00:00"^^xsd:dateTime ;
+    ex:producedThesis ex:InvestmentThesis_abc2fcb6 ;
+    ex:runId "abc2fcb6" .
+
+ex:UniverseRun_8baa832d a ex:UniverseRun ;
+    ex:generatedAt "2026-02-15T17:38:45.458263+00:00"^^xsd:dateTime ;
+    ex:producedUniverse ex:Universe_8baa832d ;
+    ex:runId "8baa832d" .
+
+ex:Universe_8baa832d a ex:Universe ;
+    ex:includesCompany ex:Company_8baa832d_ACN,
+        ex:Company_8baa832d_ADBE,
+        ex:Company_8baa832d_ADP,
+        ex:Company_8baa832d_AMAT,
+        ex:Company_8baa832d_CPAY,
+        ex:Company_8baa832d_CSCO,
+        ex:Company_8baa832d_CTSH,
+        ex:Company_8baa832d_DELL,
+        ex:Company_8baa832d_FI,
+        ex:Company_8baa832d_GRMN,
+        ex:Company_8baa832d_HPE,
+        ex:Company_8baa832d_HPQ,
+        ex:Company_8baa832d_LDOS,
+        ex:Company_8baa832d_LRCX,
+        ex:Company_8baa832d_MPWR,
+        ex:Company_8baa832d_MU,
+        ex:Company_8baa832d_NTAP,
+        ex:Company_8baa832d_NXPI,
+        ex:Company_8baa832d_PAYX,
+        ex:Company_8baa832d_QCOM,
+        ex:Company_8baa832d_SMCI,
+        ex:Company_8baa832d_STX,
+        ex:Company_8baa832d_UBER,
+        ex:Company_8baa832d_WDC,
+        ex:Company_8baa832d_XYZ .
+

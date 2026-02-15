@@ -1,7 +1,7 @@
 from typing import Any, Dict, List, Union
 import json
 import logging
-from app.agent.llm_client.llm_client import LLMClient
+from app.llm_client.llm_client import LLMClient
 from app.utils.db_inspector import get_schema_description
 from app.db.session import SessionLocal
 from sqlalchemy import text

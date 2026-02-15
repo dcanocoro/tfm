@@ -2,7 +2,7 @@ from __future__ import annotations
 import json
 from typing import Any, Dict
 
-from app.agent.llm_client.llm_client import LLMClient
+from app.llm_client.llm_client import LLMClient
 
 _PROFILE_SYSTEM = """
 You are an expert financial advisor assistant.

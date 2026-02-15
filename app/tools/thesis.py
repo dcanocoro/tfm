@@ -2,8 +2,8 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, Optional
 
-from app.agent.llm_client.llm_client import LLMClient
-from app.agent.tools.context import ToolContext
+from app.llm_client.llm_client import LLMClient
+from app.tools.context import ToolContext
 
 _THESIS_SYSTEM = """
 You are an investment copilot.

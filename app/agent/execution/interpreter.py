@@ -4,7 +4,7 @@ import json
 from typing import Optional, Dict, Any, List
 
 from app.agent.memory.state import AgentState, AgentViewState
-from app.agent.llm_client.llm_client import LLMClient
+from app.llm_client.llm_client import LLMClient
 from app.utils.logging.logger import get_logger
 
 logger = get_logger(__name__)

@@ -1,7 +1,7 @@
 import logging
 from typing import Any, Optional, Dict
 from app.agent.memory.belief import BeliefBase
-from app.agent.llm_client.llm_client import LLMClient
+from app.llm_client.llm_client import LLMClient
 
 logger = logging.getLogger(__name__)
 

@@ -14,11 +14,11 @@ from app.agent.execution.executor import ToolExecutor
 from app.agent.engines.react_engine import ExecutionEngine
 from app.agent.memory.belief import BeliefBase
 from app.agent.memory.retriever import SemanticRetriever
-from app.agent.llm_client.llm_client import LLMClient
+from app.llm_client.llm_client import LLMClient
 from app.agent.repositories.sessions import load_state, save_state
-from app.agent.tools.context import ToolContext
+from app.tools.context import ToolContext
 from app.agent.memory.trace_recorder import TraceRecorder
-import app.agent.workflows 
+import app.workflows 
 from app.agent.execution.registry import WorkflowRegistry
 from app.agent.execution.interpreter import StateInterpreter
 

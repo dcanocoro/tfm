@@ -1,7 +1,7 @@
 from __future__ import annotations
 from typing import Any, Dict
 
-from app.agent.llm_client.llm_client import LLMClient
+from app.llm_client.llm_client import LLMClient
 
 _STRATEGY_SYSTEM = """
 You are a Quantitative Strategist.
