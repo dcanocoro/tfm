@@ -24,6 +24,10 @@ class AgentState(BaseModel):
     
     # BDI: Context snapshot from BeliefBase
     belief_context: Optional[str] = None
+
+    # Cognitive State (Workbench)
+    workbench_snapshot: Optional[Dict[str, Any]] = None
+    intent: Optional[Dict[str, Any]] = None
     
     def to_dict(self) -> Dict[str, Any]:
         return self.model_dump()

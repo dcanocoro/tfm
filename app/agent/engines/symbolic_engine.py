@@ -11,6 +11,7 @@ from app.agent.planning.symbolic_planner import SymbolicPlanner
 from app.agent.execution.semantic_exec import SemanticExecutor
 from app.agent.memory.retriever import SemanticRetriever
 from app.agent.execution.executor import ToolExecutor
+from app.agent.workbench import WorkbenchAPI, WorkbenchSnapshotBuilder
 from app.schemas.events import StatusUpdate, ToolStart, ToolEnd, AnswerDelta, AnswerFinal, ErrorEvent
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,13 @@ class SymbolicEngine:
         # 2. Components
         planner = SymbolicPlanner(belief_base)
         semantic_executor = SemanticExecutor(self.tool_executor, belief_base)
+
+        # Workbench Integration (Phase 1)
+        wb_api = WorkbenchAPI(belief_base)
+        wb_builder = WorkbenchSnapshotBuilder(belief_base)
+        
+        # Ensure Deliberative Context exists
+        wb_api.ensure_context()
         
         yield StatusUpdate(status="Simbolic Engine Started...", step=0).to_event().to_sse()
 
@@ -69,6 +77,15 @@ class SymbolicEngine:
             intent_data = await asyncio.to_thread(self.retriever.extract_initial_intent, state.input, recorder)
 
             if intent_data:
+                # Store intent in Workbench
+                wb_api.set_conversation_intent(intent_data)
+                
+                # Activate Base Goal
+                wb_api.activate_goal(goal_type="IntencionClara", priority=1.0)
+
+                # Store intent explicitly in state for frontend/debug (optional, as it is in snapshot too)
+                state.intent = intent_data
+
                 g = Graph()
                 g.bind("ex", EX)
                 g.bind("user", USER)
@@ -95,6 +112,13 @@ class SymbolicEngine:
                 belief_base.merge_graph(g)
                 logger.info("Grounding Complete (merged profile graph).")
         
+        # Update Snapshot after Grounding
+        try:
+            snapshot = wb_builder.build()
+            state.workbench_snapshot = snapshot.model_dump()
+        except Exception as e:
+            logger.error(f"Failed to build initial workbench snapshot: {e}")
+
         # 4. Main Loop
         while steps < self.max_steps:
             steps += 1
@@ -151,6 +175,13 @@ class SymbolicEngine:
                     logger.error(f"Semantic Execution Error: {e}")
                     yield ErrorEvent(error=str(e)).to_event().to_sse()
                     return
+
+                # Rebuild Snapshot after action
+                try:
+                    snapshot = wb_builder.build()
+                    state.workbench_snapshot = snapshot.model_dump()
+                except Exception as e:
+                    logger.error(f"Failed to update workbench snapshot: {e}")
 
             else:
                 # Should not happen

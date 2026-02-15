@@ -61,6 +61,12 @@ class StateInterpreter:
     def _build_prompt(self, state: AgentState) -> str:
         """Constructs the prompt focused on the most recent activity."""
         
+        # 0. Workbench Snapshot (Priority)
+        wb_context = ""
+        if state.workbench_snapshot:
+            import json
+            wb_context = f"Workbench State:\n{json.dumps(state.workbench_snapshot, indent=2)}\n"
+
         # 1. Last Action Summary
         last_step = state.ledger[-1] if state.ledger else None
         last_action_str = "None (Start of session)"
@@ -72,9 +78,10 @@ class StateInterpreter:
 
         prompt = f"""
             Analyze the current situation of the agent.
-
+            
             Context:
             User Request: "{user_input}"
+            {wb_context}
             Last Action Execution: {last_action_str}
 
             Task:

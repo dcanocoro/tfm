@@ -66,7 +66,7 @@ class SemanticExecutor:
             output_graph = self._lift_to_rdf(canonical_data, operator.output_spec, run_id)
             
             # Phase C: Merge
-            self.belief_base.merge_graph(output_graph)
+            self.belief_base.merge_graph(output_graph, target="world")
             
         except Exception as e:
             logger.error(f"Output processing failed: {e}")
