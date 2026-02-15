@@ -1,7 +1,7 @@
 from typing import List, Dict, Any
 import logging
-from app.agent.memory.belief import BeliefBase
-from app.agent.workbench.models import WorkbenchSnapshot, ActiveGoal, ConversationIntent
+from app.agent.common.memory.belief import BeliefBase
+from app.agent.symbolic.workbench.models import WorkbenchSnapshot, ActiveGoal, ConversationIntent
 
 logger = logging.getLogger(__name__)
 

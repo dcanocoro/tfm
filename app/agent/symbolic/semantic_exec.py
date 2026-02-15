@@ -6,10 +6,10 @@ from rdflib import Graph, Literal, URIRef, Namespace, RDF
 from rdflib.namespace import XSD
 from datetime import datetime, timezone
 
-from app.agent.memory.belief import BeliefBase
-from app.agent.execution.executor import ToolExecutor
-from app.agent.planning.symbolic_planner import OperatorSpec
-from app.agent.memory.state import Action
+from app.agent.common.memory.belief import BeliefBase
+from app.agent.common.executor import ToolExecutor
+from app.agent.symbolic.symbolic_planner import OperatorSpec
+from app.agent.common.memory.state import Action
 
 logger = logging.getLogger(__name__)
 

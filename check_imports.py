@@ -4,7 +4,11 @@ import os
 target_patterns = [
     "app.agent.tools",
     "app.agent.workflows",
-    "app.agent.llm_client"
+    "app.agent.llm_client",
+    "app.agent.engines",
+    "app.agent.planning",
+    "app.agent.execution",
+    "app.agent.workbench"
 ]
 
 root_dir = "app"

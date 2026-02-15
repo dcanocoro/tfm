@@ -3,8 +3,8 @@ from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Any
 import logging
 
-from app.agent.memory.belief import BeliefBase
-from app.agent.planning.ontology import GOALS, OPERATORS
+from app.agent.common.memory.belief import BeliefBase
+from app.agent.symbolic.ontology import GOALS, OPERATORS
 
 logger = logging.getLogger(__name__)
 

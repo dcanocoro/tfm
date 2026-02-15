@@ -1,7 +1,7 @@
 from __future__ import annotations
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel
-from app.agent.memory.state import Action
+from app.agent.common.memory.state import Action
 from app.utils.logging.logger import get_logger
 
 logger = get_logger(__name__)

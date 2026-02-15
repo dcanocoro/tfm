@@ -5,7 +5,7 @@ from rdflib import Graph, Literal, RDF, URIRef, Namespace
 from rdflib.namespace import XSD
 from typing import Dict, Any, Optional
 
-from app.agent.memory.belief import BeliefBase
+from app.agent.common.memory.belief import BeliefBase
 
 logger = logging.getLogger(__name__)
 

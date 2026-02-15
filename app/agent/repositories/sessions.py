@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from app.agent.memory.state import AgentState
+from app.agent.common.memory.state import AgentState
 from app.agent.models.session import AgentSession
 
 

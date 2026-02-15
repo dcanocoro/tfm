@@ -4,15 +4,15 @@ import asyncio
 from typing import Tuple, Any, AsyncIterator
 from app.utils.logging.logger import get_logger
 
-from app.agent.memory.state import AgentState, StepResult, Action
-from app.agent.planning.llm_planner import Planner, PlanStep
-from app.agent.execution.executor import Executor
-from app.agent.memory.retriever import SemanticRetriever
-from app.agent.execution.registry import WorkflowRegistry
+from app.agent.common.memory.state import AgentState, StepResult, Action
+from app.agent.neural.llm_planner import Planner, PlanStep
+from app.agent.common.executor import Executor
+from app.agent.common.memory.retriever import SemanticRetriever
+from app.agent.neural.registry import WorkflowRegistry
 from app.schemas.events import (
     StatusUpdate, ToolStart, ToolEnd, AnswerDelta, AnswerFinal, ErrorEvent, SessionControl, StateViewUpdate
 )
-from app.agent.execution.interpreter import StateInterpreter
+from app.agent.neural.interpreter import StateInterpreter
 
 logger = get_logger(__name__)
 

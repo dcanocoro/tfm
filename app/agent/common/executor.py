@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Any, Protocol, Callable, Optional
 
 from app.utils.logging.logger import get_logger
-from app.agent.memory.state import Action
+from app.agent.common.memory.state import Action
 
 import app.tools.answer as tool_answer
 import app.tools.financial as tool_finance

@@ -3,15 +3,15 @@ import logging
 import asyncio
 from typing import AsyncIterator, Any
 from rdflib import Graph, Literal, RDF
-from app.agent.planning.ontology import EX, USER 
+from app.agent.symbolic.ontology import EX, USER 
 
-from app.agent.memory.state import AgentState, StepResult, Action
-from app.agent.memory.belief import BeliefBase
-from app.agent.planning.symbolic_planner import SymbolicPlanner
-from app.agent.execution.semantic_exec import SemanticExecutor
-from app.agent.memory.retriever import SemanticRetriever
-from app.agent.execution.executor import ToolExecutor
-from app.agent.workbench import WorkbenchAPI, WorkbenchSnapshotBuilder
+from app.agent.common.memory.state import AgentState, StepResult, Action
+from app.agent.common.memory.belief import BeliefBase
+from app.agent.symbolic.symbolic_planner import SymbolicPlanner
+from app.agent.symbolic.semantic_exec import SemanticExecutor
+from app.agent.common.memory.retriever import SemanticRetriever
+from app.agent.common.executor import ToolExecutor
+from app.agent.symbolic.workbench import WorkbenchAPI, WorkbenchSnapshotBuilder
 from app.schemas.events import StatusUpdate, ToolStart, ToolEnd, AnswerDelta, AnswerFinal, ErrorEvent
 
 logger = logging.getLogger(__name__)
@@ -39,16 +39,6 @@ class SymbolicEngine:
         
         # 1. Instantiate Belief Base per session (Load/Create)
         belief_base = BeliefBase(session_id=session_id)
-        
-        # CLEANUP: For V1 Research Mode, we want to ensure we start fresh or at least don't get stuck with old thesis.
-        # If the user specifically asks to "restart", we might want to clear.
-        # For now, we'll blindly clear ANY existing ThesisRun to force re-generation if loop runs.
-        # But this might be too aggressive.
-        # Better: We rely on the Graph's session isolation.
-        
-        # However, if we re-run in the same session_id, we need a way to clear 'latest' pointers?
-        # A simple hack for V1: Delete 'latestThesisRun' triple if exists.
-        
         belief_base.update("PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:latestThesisRun ?o }", target="world")
         
         # 2. Components
@@ -66,7 +56,6 @@ class SymbolicEngine:
 
         # 3. Grounding (If first turn/empty belief)
         # We check if user has a profile key in belief base.
-        # Minimal check: ASK { ?u ex:hasRiskProfile ?p }
         has_profile = belief_base.ask("PREFIX ex: <http://fin-agent.org/memory/> ASK { ?u ex:hasRiskProfile ?p }")
         
         if not has_profile:

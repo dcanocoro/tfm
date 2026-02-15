@@ -1,4 +1,4 @@
-from app.agent.execution.registry import Workflow, ActionTemplate, register_workflow
+from app.agent.neural.registry import Workflow, ActionTemplate, register_workflow
 
 concept_tutor = Workflow(
     id="financial_concept_tutor",
