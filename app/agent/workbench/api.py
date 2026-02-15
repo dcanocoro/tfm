@@ -18,25 +18,38 @@ class WorkbenchAPI:
 
     def ensure_context(self):
         """
-        Ensures a DeliberativeContext exists for this session in the *Workbench* graph.
+        Ensures a DeliberativeContext exists.
+        Refactor Phase 2:
+        1. Check existence in Workbench.
+        2. Create Context in Workbench.
+        3. Link Session -> Context in World.
         """
         context_uri = EX[f"DeliberativeContext_{self.session_id}"]
-        # Check efficiently if it exists
-        exists = self.belief_base.ask(f"ASK {{ <{context_uri}> a ex:DeliberativeContext }}", target="workbench")
+        
+        # 1. Check Workbench for the context resource itself
+        exists = self.belief_base.ask(f"PREFIX ex: <{EX}> ASK {{ <{context_uri}> a ex:DeliberativeContext }}", target="workbench")
         
         if not exists:
-            g = Graph()
-            g.bind("ex", EX)
-            g.add((context_uri, RDF.type, EX.DeliberativeContext))
-            g.add((context_uri, EX.createdAt, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
+            # 2. Create Context in Workbench
+            g_wb = Graph()
+            g_wb.bind("ex", EX)
+            g_wb.add((context_uri, RDF.type, EX.DeliberativeContext))
+            g_wb.add((context_uri, EX.createdAt, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
             
-            # Link session -> context (stored in Workbench, but Session is in World)
-            # This cross-graph link is fine as long as we query against Union or strict Target.
-            session_uri = self.belief_base.get_session_uri()
-            g.add((session_uri, EX.hasDeliberativeContext, context_uri))
-            
-            self.belief_base.merge_graph(g, target="workbench")
-            logger.info(f"Initialized DeliberativeContext: {context_uri}")
+            self.belief_base.merge_graph(g_wb, target="workbench")
+            logger.info(f"Initialized DeliberativeContext in Workbench: {context_uri}")
+
+        # 3. Ensure Link in World (Idempotent)
+        # We always check/ensure the link in World, even if context existed in workbench (resilience)
+        session_uri = self.belief_base.get_session_uri()
+        link_exists = self.belief_base.ask(f"PREFIX ex: <{EX}> ASK {{ <{session_uri}> ex:hasDeliberativeContext <{context_uri}> }}", target="world")
+        
+        if not link_exists:
+            g_world = Graph()
+            g_world.bind("ex", EX)
+            g_world.add((session_uri, EX.hasDeliberativeContext, context_uri))
+            self.belief_base.merge_graph(g_world, target="world")
+            logger.info(f"Linked Session -> DeliberativeContext in World")
 
     def set_conversation_intent(self, intent_dict: Dict[str, Any]):
         """
@@ -65,7 +78,7 @@ class WorkbenchAPI:
         for sector in intent_dict.get("sectors", []) or []:
              g.add((intent_uri, EX.interestedInSector, Literal(sector)))
 
-        # We could delete old intent relation first if we want single active intent
+        # Clean up old intent interface (Target: workbench)
         self.belief_base.update(f"PREFIX ex: <{EX}> DELETE WHERE {{ <{context_uri}> ex:hasIntent ?i }}", target="workbench")
         
         self.belief_base.merge_graph(g, target="workbench")

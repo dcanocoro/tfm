@@ -49,7 +49,7 @@ class SymbolicEngine:
         # However, if we re-run in the same session_id, we need a way to clear 'latest' pointers?
         # A simple hack for V1: Delete 'latestThesisRun' triple if exists.
         
-        belief_base.update("PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:latestThesisRun ?o }")
+        belief_base.update("PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:latestThesisRun ?o }", target="world")
         
         # 2. Components
         planner = SymbolicPlanner(belief_base)

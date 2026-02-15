@@ -12,34 +12,54 @@ class WorkbenchSnapshotBuilder:
     def build(self) -> WorkbenchSnapshot:
         """
         Queries the Workbench (and potentially World/Union) to build the snapshot.
+        Phase 2: Strict separation.
+        1. Get Context URI from World (Session -> Context)
+        2. Query Workbench using that Context URI.
         """
-        # We query UNION to be safe, or just Workbench if we are strict.
-        # Goals and Intent are in Workbench.
-        
         snapshot = WorkbenchSnapshot()
         
+        context_uri = self._get_context_uri()
+        if not context_uri:
+            # If no context linked in World, we assume empty/fresh state or error.
+            # For resilience, return empty snapshot.
+            return snapshot
+
         # 1. Active Goals
-        snapshot.active_goals = self._fetch_active_goals()
+        snapshot.active_goals = self._fetch_active_goals(context_uri)
         
         # 2. Intent
-        snapshot.intent = self._fetch_intent()
+        snapshot.intent = self._fetch_intent(context_uri)
         
-        # 3. Focus, Gaps, Candidates (Stubs for Phase 1)
+        # 3. Focus, Gaps, Candidates (Stubs for Phase 1/2)
         
         return snapshot
 
-    def _fetch_active_goals(self) -> List[ActiveGoal]:
-        query = """
+    def _get_context_uri(self) -> str:
+        """
+        Fetches the DeliberativeContext URI linked to the current Session in WORLD.
+        """
+        session_uri = self.belief_base.get_session_uri()
+        query = f"""
+        PREFIX ex: <http://fin-agent.org/memory/>
+        SELECT ?ctx WHERE {{ <{session_uri}> ex:hasDeliberativeContext ?ctx }} LIMIT 1
+        """
+        rows = self.belief_base.select(query, target="world")
+        if rows:
+            return rows[0]["ctx"]
+        return None
+
+    def _fetch_active_goals(self, context_uri: str) -> List[ActiveGoal]:
+        query = f"""
         PREFIX ex: <http://fin-agent.org/memory/>
         SELECT ?goal ?type ?prio ?state ?params
-        WHERE {
-            ?ctx a ex:DeliberativeContext ;
+        WHERE {{
+            <{context_uri}> a ex:DeliberativeContext ;
                  ex:hasActiveGoal ?goal .
             ?goal ex:goalType ?type ;
                   ex:priority ?prio ;
                   ex:goalState ?state .
-            OPTIONAL { ?goal ex:paramsJSON ?params }
-        }
+            OPTIONAL {{ ?goal ex:paramsJSON ?params }}
+        }}
         """
         rows = self.belief_base.select(query, target="workbench")
         goals = []
@@ -63,16 +83,16 @@ class WorkbenchSnapshotBuilder:
         goals.sort(key=lambda x: x.priority, reverse=True)
         return goals
 
-    def _fetch_intent(self) -> ConversationIntent:
-        query = """
+    def _fetch_intent(self, context_uri: str) -> ConversationIntent:
+        query = f"""
         PREFIX ex: <http://fin-agent.org/memory/>
         SELECT ?summary ?risk
-        WHERE {
-            ?ctx a ex:DeliberativeContext ;
+        WHERE {{
+            <{context_uri}> a ex:DeliberativeContext ;
                  ex:hasIntent ?i .
             ?i ex:summary ?summary .
-            OPTIONAL { ?i ex:riskLevel ?risk }
-        }
+            OPTIONAL {{ ?i ex:riskLevel ?risk }}
+        }}
         LIMIT 1
         """
         rows = self.belief_base.select(query, target="workbench")
