@@ -6,10 +6,9 @@ from rdflib.namespace import XSD
 from typing import Dict, Any, Optional
 
 from app.agent.common.memory.belief import BeliefBase
+from app.agent.symbolic.namespaces import FIN, EX
 
 logger = logging.getLogger(__name__)
-
-EX = Namespace("http://fin-agent.org/memory/")
 
 class WorkbenchAPI:
     def __init__(self, belief_base: BeliefBase):
@@ -27,17 +26,25 @@ class WorkbenchAPI:
         context_uri = EX[f"DeliberativeContext_{self.session_id}"]
         
         # 1. Check Workbench for the context resource itself
-        exists = self.belief_base.ask(f"PREFIX ex: <{EX}> ASK {{ <{context_uri}> a ex:DeliberativeContext }}", target="workbench")
+        # [FIX] Use FIN.DeliberativeContext for type check
+        exists = self.belief_base.ask(f"PREFIX fin: <{FIN}> ASK {{ <{context_uri}> a fin:DeliberativeContext }}", target="workbench")
         
         if not exists:
             # 2. Create Context in Workbench
             g_wb = Graph()
             g_wb.bind("ex", EX)
-            g_wb.add((context_uri, RDF.type, EX.DeliberativeContext))
+            g_wb.bind("fin", FIN)
+            # [FIX] Use FIN.DeliberativeContext for creation
+            g_wb.add((context_uri, RDF.type, FIN.DeliberativeContext))
             g_wb.add((context_uri, EX.createdAt, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
+
+            # [FIX] Initialize WorkingSet to allow OP3/OP4 chaining
+            ws_uri = EX[f"WorkingSet_{self.session_id}"] # Instance in EX, linked via FIN properties
+            g_wb.add((ws_uri, RDF.type, FIN.WorkingSet))
+            g_wb.add((context_uri, FIN.workingSet, ws_uri))
             
             self.belief_base.merge_graph(g_wb, target="workbench")
-            logger.info(f"Initialized DeliberativeContext in Workbench: {context_uri}")
+            logger.info(f"Initialized DeliberativeContext and WorkingSet in Workbench: {context_uri}")
 
         # 3. Ensure Link in World (Idempotent)
         # We always check/ensure the link in World, even if context existed in workbench (resilience)

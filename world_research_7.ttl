@@ -1,6 +1,0 @@
-@prefix ex: <http://fin-agent.org/memory/> .
-@prefix user: <http://fin-agent.org/user/> .
-
-ex:Session_research_7 a ex:Session ;
-    ex:hasUser user:Alex .
-

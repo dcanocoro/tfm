@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import Any, Dict, List
 import logging
 
-from app.tools.compute_metrics import compute_price_metrics
+from app.tools.neural.compute_metrics import compute_price_metrics
 
 logger = logging.getLogger(__name__)
 

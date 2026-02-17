@@ -1,25 +1,34 @@
-from typing import Dict, Any
+from typing import Dict, Any, List, Optional
 import logging
 import uuid
 import json
 from rdflib import Graph, Literal, URIRef, Namespace, RDF
-from rdflib.namespace import XSD
+from rdflib.namespace import XSD, RDFS
 from datetime import datetime, timezone
 
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.executor import ToolExecutor
-from app.agent.symbolic.symbolic_planner import OperatorSpec
+from app.agent.symbolic.ontology import OperatorSpec, InputBinding, GraphTemplate, OperatorSpec
+from app.agent.symbolic.namespaces import FIN, EX, USER
 from app.agent.common.memory.state import Action
 
 logger = logging.getLogger(__name__)
 
-EX = Namespace("http://fin-agent.org/memory/")
-
-def _to_uri(ex_qname: str) -> URIRef:
-    # ex:UniverseRun -> http://fin-agent.org/memory/UniverseRun
-    if ex_qname.startswith("ex:"):
-        return URIRef(ex_qname.replace("ex:", str(EX)))
-    return URIRef(ex_qname)
+def _to_uri(qname: str) -> URIRef:
+    """Helper to resolve compact URIs (e.g., 'fin:Company') to full URIRefs."""
+    if qname.startswith("fin:"):
+        return FIN[qname.split(":")[1]]
+    elif qname.startswith("ex:"):
+        return EX[qname.split(":")[1]]
+    elif qname.startswith("user:"):
+        return USER[qname.split(":")[1]]
+    elif qname.startswith("rdfs:"):
+        return RDFS[qname.split(":")[1]]
+    elif qname.startswith("rdf:"):
+        return RDF[qname.split(":")[1]]
+    elif qname.startswith("xsd:"):
+        return XSD[qname.split(":")[1]]
+    return URIRef(qname)
 
 class SemanticExecutor:
     """
@@ -43,7 +52,7 @@ class SemanticExecutor:
         # 1. Binding (Pillar 3)
         logger.info(f"Binding arguments for {operator.tool_name} with strategies...")
         try:
-            tool_args = self._bind_arguments(operator.argument_query, operator.input_spec)
+            tool_args = self._bind_arguments(operator.argument_query, operator.inputs)
             logger.info(f"Bound args: {tool_args}")
         except Exception as e:
             logger.error(f"Binding failed: {e}")
@@ -59,11 +68,11 @@ class SemanticExecutor:
 
         # 3. Output Pipeline (Pillar 2) & 4. Graph Merging (Pillar 1)
         try:
-            # Phase A: Normalize
-            canonical_data = self._normalize_output(raw_result_str, operator.output_spec)
+            # Phase A: Normalize (Simplistic JSON Parse for now)
+            canonical_data = self._normalize_output(raw_result_str)
             
             # Phase B: Lift
-            output_graph = self._lift_to_rdf(canonical_data, operator.output_spec, run_id)
+            output_graph = self._lift_to_rdf(canonical_data, operator.output_template, run_id)
             
             # Phase C: Merge
             self.belief_base.merge_graph(output_graph, target="world")
@@ -74,7 +83,7 @@ class SemanticExecutor:
         
         return raw_result_str
 
-    def _bind_arguments(self, query: str, input_spec: Dict[str, Any]) -> Dict[str, Any]:
+    def _bind_arguments(self, query: str, inputs: List[InputBinding]) -> Dict[str, Any]:
         """
         Pillar 3: Deterministic Binding Strategies.
         Executes query and applies UNIQUE, FIRST, COLLECT, etc.
@@ -84,12 +93,12 @@ class SemanticExecutor:
 
         if not results:
              # If results are empty, and any strategy implies requirement, we might error or pass None.
-             # For now, pass empty, but strategies below act on 'results'.
              logger.warning("Argument query returned no results.")
 
-        for arg_name, spec in input_spec.items():
-            query_var = spec.get("var")
-            strategy = spec.get("strategy", "FIRST") # Default
+        for binding in inputs:
+            arg_name = binding.arg_name
+            query_var = binding.query_variable
+            strategy = binding.strategy
             
             # Extract values for this variable from the rows
             values = [row.get(query_var) for row in results if row.get(query_var) is not None]
@@ -105,23 +114,12 @@ class SemanticExecutor:
                 if len(values) > 0:
                     bound_args[arg_name] = values[0]
                 else:
-                    # Optional? Or error? Letting it be None or skipping implies optional.
-                    # User said "Voraz", implies just taking one if available.
-                    pass
+                    pass # Optional?
             
             elif strategy == "COLLECT" or strategy == "ALL":
-                # User wants a list
                 bound_args[arg_name] = values
             
             elif strategy == "COALESCE":
-                # Not fully specified in spec how COALESCE list is passed in v0 input_spec 
-                # (which maps 1 var). 
-                # Assuming COALESCE implies "FindFirstNonNull" from the query rows? 
-                # Or multiple variables?
-                # User example: "intentar usar ISIN, si no, Ticker".
-                # This implies input_spec might have list of vars for COALESCE.
-                # But our Spec def only had "var": "string".
-                # Handling basic FIRST not null behavior on the single var column.
                 if len(values) > 0:
                     bound_args[arg_name] = values[0]
             
@@ -132,96 +130,265 @@ class SemanticExecutor:
 
         return bound_args
 
-    def _normalize_output(self, raw_str: str, output_spec: Dict[str, Any]) -> Any:
+    def _normalize_output(self, raw_str: str) -> Any:
         """
         Pillar 2 Phase A: Normalizer.
         Raw JSON string -> Canonical Dictionary/List.
-        Applies renaming rules.
         """
         try:
             data = json.loads(raw_str)
         except json.JSONDecodeError:
             # If not JSON, return as is (maybe raw text content)
-            # Wrap in dict for uniform handling
+            # Wrap in dict for uniform handling if it's acceptable string content
             data = {"content": raw_str}
-
-        norm_rules = output_spec.get("normalization", {})
-        
-        def normalize_item(item):
-            if not isinstance(item, dict):
-                return item
-            new_item = {}
-            for k, v in item.items():
-                # Apply mapping if exists, else keep key
-                new_key = norm_rules.get(k, k)
-                new_item[new_key] = v
-            return new_item
-
-        if isinstance(data, list):
-            return [normalize_item(i) for i in data]
-        elif isinstance(data, dict):
-            return normalize_item(data)
         return data
 
-    def _lift_to_rdf(self, canonical_data, output_spec, run_id: str) -> Graph:
+    def _lift_to_rdf(self, canonical_data, template: GraphTemplate, run_id: str) -> Graph:
         g = Graph()
+        # Bind common prefixes for cleaner output/debug
+        g.bind("fin", FIN)
         g.bind("ex", EX)
+        g.bind("user", USER)
 
         session_uri = self.belief_base.get_session_uri()
-
-        lifting_map = output_spec.get("lifting", {})
-        item_concept = output_spec.get("item_concept")          # e.g. ex:Company
-        root_concept = output_spec.get("root_concept")          # e.g. ex:UniverseRun
-        domain_concept = output_spec.get("domain_concept")      # e.g. ex:Universe (optional)
-        root_predicate = output_spec.get("root_predicate")      # e.g. ex:includesCompany (domain->item)
-        session_link_pred = output_spec.get("session_link_predicate")  # e.g. ex:latestUniverseRun
-        run_produces_pred = output_spec.get("run_produces_predicate")  # e.g. ex:producedUniverse
-
-        if not (root_concept and session_link_pred):
-            raise ValueError("output_spec must define 'root_concept' and 'session_link_predicate'.")
-
-        root_uri = EX[f"{root_concept.split(':')[-1]}_{run_id}"]
-        g.add((root_uri, RDF.type, _to_uri(root_concept)))
-        g.add((root_uri, EX.runId, Literal(run_id)))
-        g.add((root_uri, EX.generatedAt, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
-
-        # Link session -> latestRun (monotonic pointer)
-        g.add((session_uri, _to_uri(session_link_pred), root_uri))
-
-        # Optional: create “domain object” produced by the run (Universe, Thesis, etc.)
-        domain_uri = None
-        if domain_concept and run_produces_pred:
-            domain_uri = EX[f"{domain_concept.split(':')[-1]}_{run_id}"]
-            g.add((domain_uri, RDF.type, _to_uri(domain_concept)))
-            g.add((root_uri, _to_uri(run_produces_pred), domain_uri))
-
-        # Decide where items hang from:
-        # If domain_uri exists -> domain_uri root_predicate item_uri
-        # else -> root_uri root_predicate item_uri
-        container_uri = domain_uri or root_uri
-
+        
+        # Determine the root class type
+        root_class_uri = _to_uri(template.root_class)
+        # We assume we are creating a new instance of this root class?
+        # Or linking to an existing one?
+        # For operators like Thesis or Strategy, we create a new one.
+        # But wait, looking at the previous logic, there was a distinction between:
+        # - "Run" object (Event)
+        # - "Domain" object (Entity)
+        # The new GraphTemplate seems to map directly to Domain Objects (e.g. InvestorProfile, Company).
+        # We need to maintain the provenance (Run -> Object).
+        # However, the GraphTemplate in ontology.py ONLY describes the Domain Object.
+        # We must implicitly create the provenance wrapper or assume the template handles it?
+        # The user request says: "SemanticExecutor -> Ejecuta herramientas y convierte JSON -> RDF usando GraphTemplate (Pydantic)."
+        # And "Using the configuration from GraphTemplate (root_class, attributes)".
+        
+        # PROVENANCE STRATEGY (Implicit):
+        # We will create the Entity specified by template.root_class.
+        # We will ALSO link it to the session.
+        # How do we know the specific relation? (e.g. hasProfile, hasStrategy).
+        # In the old code, it was config driven (session_link_predicate). 
+        # In the new code, `OperatorSpec` doesn't have `session_link_predicate`.
+        # BUT, `SymbolicEngine.astream_loop` explicitly links `latestProfileRun`.
+        # Maybe we rely on the attributes to define the structure?
+        # OR, maybe we just create the entities and let the engine/inference handle the rest?
+        # The prompt says: "SymbolicEngine -> Orquesta y escribe RDF usando Namespaces correctos... SemanticExecutor -> ... convierte JSON -> RDF"
+        
+        # Let's inspect the `output_template` in `ontology.py`:
+        # - InvestorProfile
+        # - QuantitativeStrategy
+        # - Company
+        # - MarketMetric
+        # - InvestmentThesis
+        
+        # Issue: How do we link these to the Session or Context?
+        # - InvestorProfile: linked manually in Grounding (SymbolicEngine).
+        # - Strategy: linked by `hasStrategy`?
+        # - Company: linked by `workingSet`?
+        # - Metric: linked by `aboutEntity`?
+        # - Thesis: linked by `hasThesis`?
+        
+        # The `GraphTemplate` DOES NOT have the parent link predicate.
+        # Wait, I missed something?
+        # `GraphTemplate` has `parent_relation_predicate: Optional[str] = None # Cómo se une el anidado al padre`
+        # But for the root... ?
+        
+        # Re-reading user request: "SymbolicEngine registers that a profile run occurred... but doesn't link... Consequence: OP 2 never activates".
+        # This implies SemanticExecutor MIGHT NOT BE RESPONSIBLE for the session link anymore?
+        # OR we need to infer it.
+        
+        # Let's support creating the object(s) defined by the template.
+        # Linking them to the session might be done via a generic "ex:hasEntity" or specific logic?
+        # The old code had `session_link_pred` in `output_spec`.
+        # The NEW `OperatorSpec` does NOT have this.
+        
+        # HYPOTHESIS: The Session Link is either missing in the new design (and needs to be added to GraphTemplate?)
+        # OR we just treat them as "Floating" entities that will be queryable by their types?
+        # BUT `GOALS` check `?s ex:hasThesis ?t`. So we MUST link to session.
+        
+        # Let's assume for now we just create the entities. 
+        # But wait, how does `FormulateStrategy` link to the session?
+        # The precondition checks `?s ex:hasStrategy ?st`.
+        # If I don't link it, the next step fails.
+        
+        # Let's heuristically link based on type? Or just attach to session with a generic predicate `ex:produced`?
+        # Or maybe I should modify `GraphTemplate` to include `session_predicate`?
+        # I cannot change `ontology.py` structure too much unless required.
+        # The `GraphTemplate` definition in `ontology.py` shows:
+        # `root_class: str`
+        # `attributes: List[LiftingRule]`
+        # `nested_objects: Dict`
+        # `parent_relation_predicate: Optional[str]`
+        
+        # The user instructions for Step 3 say:
+        # "SymbolicEngine... Al crear el perfil inicial, añadir explícitamente la tripleta..."
+        # This suggests the engine handles some linking?
+        # But the engine only handles likely the *Initial* grounding profile.
+        # What about `FormulateStrategy` -> `QuantitativeStrategy`?
+        
+        # Let's just create the objects.
+        # AND we will link the ROOT object to the session using `ex:has{ClassName}` convention?
+        # E.g. `ex:hasQuantitativeStrategy`.
+        # This seems robust enough for now given strict constraints.
+        
+        # Also, for `Company` (BuildUniverse), we produce a LIST of matches.
+        # They should be part of the `WorkingSet`.
+        # `BuildUniverse` precondition: `FILTER NOT EXISTS { ?ctx fin:workingSet ?ws . ?ws fin:includes ?c . }`
+        # Use `ex:hasEntity` ?
+        
+        # Let's look at `BuildUniverse` output template:
+        # root_class="fin:Company"
+        # It creates companies.
+        # But they need to be in the working set.
+        
+        # I will implement a heuristic:
+        # 1. Create the instances.
+        # 2. If it's a list, we might need a container.
+        # 3. Use `ex:latestResult` to point to them?
+        
+        # Better approach: The `SemanticExecutor` in this refactor focuses on "Lifting Data to RDF".
+        # The `SymbolicEngine` or `Planner` might act on the result?
+        # The `execute_operator` returns `raw_result_str`.
+        # The `SemanticExecutor` MERGES the graph.
+        
+        # I will generate:
+        # - The entity instances.
+        # - A generic link to the session `ex:generated {Entity}`?
+        # - Or `ex:has{SimpleName}`.
+        
+        # Let's stick to the convention seen in `ontology.py` preconditions:
+        # `ex:hasStrategy`, `fin:workingSet`, `ex:hasThesis`.
+        
+        # I will map `root_class` to `has{SimpleName}` or `fin:{SimpleName}`?
+        # `fin:QuantitativeStrategy` -> `ex:hasStrategy`?
+        # `fin:Company` -> `fin:includes` (into WorkingSet?)
+        
+        # CRITICAL: The `OperatorSpec` lacks info on WHERE to put the result in the graph topology (Session vs Context vs WorkingSet).
+        # I'll implement a fallback:
+        # 1. Create the entities.
+        # 2. Add `(session, ex:hasResult, entity_uri)`
+        # 3. Add `(session, ex:has{Type}, entity_uri)` (heuristic)
+        
         items = canonical_data if isinstance(canonical_data, list) else [canonical_data]
+        
+        for item in items:
+            if not isinstance(item, dict):
+                 continue
+            
+            # Create Unit ID
+            uid = item.get("id") or item.get("symbol") or item.get("ticker") or uuid.uuid4().hex[:6]
+            entity_uri = EX[f"{template.root_class.split(':')[1]}_{run_id}_{uid}"]
+            
+            g.add((entity_uri, RDF.type, root_class_uri))
+            
+            # Heuristic Link to Session (Essential for progress)
+            # We derive the predicate from the Class Name: e.g. QuantitativeStrategy -> hasQuantitativeStrategy (or hasStrategy)
+            # Preconditions use: ex:hasStrategy, ex:hasThesis.
+            # So I will try to support `hasStrategy` and `hasThesis`.
+            simple_type = template.root_class.split(':')[1]  # QuantitativeStrategy
+            
+            if "Strategy" in simple_type:
+                g.add((session_uri, EX.hasStrategy, entity_uri))
+            elif "Thesis" in simple_type:
+                g.add((session_uri, EX.hasThesis, entity_uri))
+                # Also link status if present
+            elif "Company" in simple_type:
+                 # Companies go to WorkingSet?
+                 # We need the `fin:DeliberativeContext`.
+                 # Let's find the context and working set.
+                 # This is getting complex for `_lift_to_rdf`.
+                 # Ideally, we link to session/context.
+                 # Let's assume `ex:hasResult` and the engine/ontology rules handle the rest?
+                 pass
+            elif "Metric" in simple_type:
+                # Metrics must link to the Company: `fin:aboutEntity`
+                # The item has `symbol`. We need to find the company URI for that symbol.
+                symbol = item.get("symbol") or item.get("ticker")
+                if symbol:
+                    # We can't query the belief base here easily if we are just building a graph? 
+                    # We can, we have self.belief_base in the class.
+                    # But for performance/purity, we might just construct the URI if it's deterministic.
+                    # Company URI format: EX.Company_{run_id}_{symbol} ... wait, we don't know the run_id of the company creation.
+                    # So we should probably use a query or a consistent ID scheme.
+                    # Let's use the symbol to try to link?
+                    pass
 
-        if item_concept and root_predicate:
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
-                uid = item.get("ticker") or item.get("id") or uuid.uuid4().hex[:6]
-                item_uri = EX[f"{item_concept.split(':')[-1]}_{run_id}_{uid}"]
-                g.add((item_uri, RDF.type, _to_uri(item_concept)))
-                g.add((container_uri, _to_uri(root_predicate), item_uri))
+            for rule in template.attributes:
+                val = item.get(rule.json_path)
+                if val is not None:
+                    # Convert datatype
+                    lit = Literal(val) # Default
+                    if rule.data_type == "decimal":
+                        lit = Literal(val, datatype=XSD.decimal)
+                    elif rule.data_type == "integer":
+                        lit = Literal(val, datatype=XSD.integer)
+                    elif rule.data_type == "datetime":
+                        lit = Literal(val, datatype=XSD.dateTime)
+                    
+                    g.add((entity_uri, _to_uri(rule.ontology_predicate), lit))
+                    
+                    # Special Handling for Metrics linking to Company
+                    # If this predicate is 'fin:ticker', we might want to also add 'fin:aboutEntity' if we can resolve it.
+                    if rule.ontology_predicate == "fin:ticker" and "Metric" in simple_type:
+                        # Try to find company with this ticker
+                        # Query: SELECT ?c WHERE { ?c a fin:Company ; fin:ticker "SYMBOL" }
+                        # We defer this to the engine or do it here?
+                        # Let's do a best effort lookup?
+                        # Or just add the ticker literal and let a Rule/Inference handle it?
+                        # The precondition for GenerateThesis is: `?obs fin:aboutEntity ?c`.
+                        # So we MUST link it.
+                        c_uri = self._find_company_uri(val)
+                        if c_uri:
+                             g.add((entity_uri, FIN.aboutEntity, c_uri))
 
-                for k, v in item.items():
-                    if k in lifting_map:
-                        pred = _to_uri(lifting_map[k])
-                        # Literal simple (v0). Tipado fino se puede añadir luego.
-                        g.add((item_uri, pred, Literal(v)))
-        else:
-            # Single-object result: lift mapped fields into container_uri itself
-            if isinstance(canonical_data, dict):
-                for k, v in canonical_data.items():
-                    if k in lifting_map:
-                        pred = _to_uri(lifting_map[k])
-                        g.add((container_uri, pred, Literal(v)))
+            # [FIX] If the entity is a Company, link it to the WorkingSet (OP3 -> OP4 Chaining)
+            if template.root_class == "fin:Company":
+                # Need to find the WorkingSet of the current session
+                context_uri = self._get_deliberative_context()
+                if context_uri:
+                    # Query for the WorkingSet linked to this context
+                    # Use FIN.workingSet as per WorkbenchAPI/Ontology
+                    ws_res = self.belief_base.select(f"""
+                        PREFIX fin: <{FIN}>
+                        SELECT ?ws WHERE {{ <{context_uri}> fin:workingSet ?ws }} LIMIT 1
+                    """, target="workbench")
+                    
+                    if ws_res:
+                        ws_uri = ws_res[0]["ws"]
+                        # Link Company to WorkingSet
+                        g.add((URIRef(ws_uri), FIN.includes, entity_uri))
+                        logging.info(f"Linked Company {entity_uri} to WorkingSet {ws_uri}")
+                    else:
+                        logging.warning(f"No WorkingSet found for context {context_uri}, cannot link Company.")
 
         return g
+
+    def _get_deliberative_context(self) -> Optional[str]:
+        session_uri = self.belief_base.get_session_uri()
+        res = self.belief_base.select(f"""
+            PREFIX ex: <{EX}>
+            SELECT ?ctx WHERE {{ <{session_uri}> ex:hasDeliberativeContext ?ctx }} LIMIT 1
+        """, target="world")
+        if res:
+            return res[0]["ctx"]
+        return None
+
+    def _find_company_uri(self, ticker: str) -> Optional[URIRef]:
+        """
+        Robustly finds a Company URI by ticker.
+        """
+        # [FIX] Use select instead of select_one (which doesn't exist)
+        # Also query using FIN.ticker as primary, but fallback to others if needed?
+        # Ontology says fin:ticker.
+        query = f"""
+            PREFIX fin: <{FIN}>
+            SELECT ?c WHERE {{ ?c a fin:Company ; fin:ticker "{ticker}" }} LIMIT 1
+        """
+        rows = self.belief_base.select(query, target="world")
+        if rows:
+            return URIRef(rows[0]["c"])
+        return None

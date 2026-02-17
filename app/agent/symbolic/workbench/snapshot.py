@@ -51,10 +51,11 @@ class WorkbenchSnapshotBuilder:
     def _fetch_active_goals(self, context_uri: str) -> List[ActiveGoal]:
         query = f"""
         PREFIX ex: <http://fin-agent.org/memory/>
+        PREFIX fin: <http://fin-agent.org/ontology/>
         SELECT ?goal ?type ?prio ?state ?params
         WHERE {{
-            <{context_uri}> a ex:DeliberativeContext ;
-                 ex:hasActiveGoal ?goal .
+            <{context_uri}> a fin:DeliberativeContext ;
+                 ex:hasActiveGoal ?goal . 
             ?goal ex:goalType ?type ;
                   ex:priority ?prio ;
                   ex:goalState ?state .
@@ -86,9 +87,10 @@ class WorkbenchSnapshotBuilder:
     def _fetch_intent(self, context_uri: str) -> ConversationIntent:
         query = f"""
         PREFIX ex: <http://fin-agent.org/memory/>
+        PREFIX fin: <http://fin-agent.org/ontology/>
         SELECT ?summary ?risk
         WHERE {{
-            <{context_uri}> a ex:DeliberativeContext ;
+            <{context_uri}> a fin:DeliberativeContext ;
                  ex:hasIntent ?i .
             ?i ex:summary ?summary .
             OPTIONAL {{ ?i ex:riskLevel ?risk }}
@@ -100,9 +102,6 @@ class WorkbenchSnapshotBuilder:
             return None
             
         r = rows[0]
-        # Fetch sectors separately or use GROUP_CONCAT in Phase 2
-        # Simple separate query for sectors of this intent
-        # For now, just basic fields
         return ConversationIntent(
             summary=r["summary"],
             risk_level=r.get("risk")

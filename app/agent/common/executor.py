@@ -7,22 +7,21 @@ from typing import Dict, Any, Protocol, Callable, Optional
 
 from app.utils.logging.logger import get_logger
 from app.agent.common.memory.state import Action
+from app.tools.neural.context import ToolContext
 
-import app.tools.answer as tool_answer
-import app.tools.financial as tool_finance
-import app.tools.nl_query as tool_nl_query
-import app.tools.profile as tool_profile
-import app.tools.thesis as tool_thesis
-import app.tools.screening as tool_screening
-import app.tools.compute_metrics as compute_metrics
-import app.tools.web_research as tool_web
-import app.tools.education as tool_education
-import app.tools.kg_ops as tool_kg
-from app.tools.context import ToolContext
+import app.tools.neural.answer as tool_answer
+import app.tools.neural.financial as tool_finance
+import app.tools.neural.nl_query as tool_nl_query
+import app.tools.neural.profile as tool_profile
+import app.tools.neural.compute_metrics as compute_metrics
+import app.tools.neural.web_research as tool_web
+import app.tools.neural.education as tool_education
+import app.tools.neural.kg_ops as tool_kg
 
-
-import app.tools.strategy as tool_strategy
-import app.tools.analysis as tool_analysis
+import app.tools.symbolic.strategy as tool_strategy
+import app.tools.symbolic.analysis as tool_analysis
+import app.tools.symbolic.thesis as tool_thesis
+import app.tools.symbolic.screening as tool_screening
 
 TOOL_REGISTRY: Dict[str, Callable] = {
     "generate_answer": tool_answer.generate_answer,

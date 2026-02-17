@@ -3,7 +3,7 @@ import json
 from typing import Any, Dict, Optional
 
 from app.llm_client.llm_client import LLMClient
-from app.tools.context import ToolContext
+from app.tools.neural.context import ToolContext
 
 _THESIS_SYSTEM = """
 You are an investment copilot.
@@ -133,9 +133,16 @@ def materialize_and_generate_thesis(ctx: ToolContext) -> str:
     context_json = json.dumps(full_context, indent=2)
 
     # Call the LLM with this rich context
-    return generate_investment_thesis(
+    thesis_content = generate_investment_thesis(
         investor_profile_json=json.dumps(profile_data),
         objective="Generate a comprehensive investment thesis based on the analyzed universe.",
         constraints=f"Strategy Rationale: {strategy_data.get('rationale')}",
         universe=f"Analyzed Companies & Metrics:\n{json.dumps(universe_data, indent=2)}"
     )
+
+    # [FIX] Return structured JSON to support LiftingRule for 'status'
+    output = {
+        "content": thesis_content,
+        "status": "Finalized"
+    }
+    return json.dumps(output)

@@ -3,7 +3,7 @@ import logging
 import asyncio
 from typing import AsyncIterator, Any
 from rdflib import Graph, Literal, RDF
-from app.agent.symbolic.ontology import EX, USER 
+from app.agent.symbolic.namespaces import FIN, EX, USER
 
 from app.agent.common.memory.state import AgentState, StepResult, Action
 from app.agent.common.memory.belief import BeliefBase
@@ -41,6 +41,17 @@ class SymbolicEngine:
         belief_base = BeliefBase(session_id=session_id)
         belief_base.update("PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:latestThesisRun ?o }", target="world")
         
+        # [FIX] Persist lastUserMessage to ensure OP1 feasibility
+        # Ideally this comes from the State, but we must write it to the Graph so SPARQL can see it.
+        if state.input:
+             # Sanitize input for SPARQL string injection (basic) or use parameterized update if available (v0 not yet)
+             safe_input = state.input.replace('"', '\\"').replace('\n', ' ')
+             belief_base.update(f"""
+                 PREFIX ex: <http://fin-agent.org/memory/>
+                 DELETE {{ ?s ex:lastUserMessage ?msg }} WHERE {{ ?s a ex:Session ; ex:lastUserMessage ?msg }} ;
+                 INSERT {{ ?s ex:lastUserMessage "{safe_input}" }} WHERE {{ ?s a ex:Session }}
+             """, target="world")
+
         # 2. Components
         planner = SymbolicPlanner(belief_base)
         semantic_executor = SemanticExecutor(self.tool_executor, belief_base)
@@ -56,7 +67,8 @@ class SymbolicEngine:
 
         # 3. Grounding (If first turn/empty belief)
         # We check if user has a profile key in belief base.
-        has_profile = belief_base.ask("PREFIX ex: <http://fin-agent.org/memory/> ASK { ?u ex:hasRiskProfile ?p }")
+        # [FIX] Use ex:hasProfile to align with OP2 precondition and Grounding logic
+        has_profile = belief_base.ask("PREFIX ex: <http://fin-agent.org/memory/> ASK { ?u ex:hasProfile ?p }")
         
         if not has_profile:
             yield StatusUpdate(status="Grounding: Extrayendo perfil de riesgo...", step=0).to_event().to_sse()
@@ -77,6 +89,7 @@ class SymbolicEngine:
 
                 g = Graph()
                 g.bind("ex", EX)
+                g.bind("fin", FIN)
                 g.bind("user", USER)
 
                 session_uri = belief_base.get_session_uri()
@@ -86,13 +99,19 @@ class SymbolicEngine:
                 prof = EX[f"InvestorProfile_{run_id}"]
 
                 g.add((pr, RDF.type, EX.ProfileRun))
-                g.add((prof, RDF.type, EX.InvestorProfile))
+                # [FIX]: Use FIN.InvestorProfile (Schema) instead of EX.InvestorProfile (Data)
+                g.add((prof, RDF.type, FIN.InvestorProfile))
+                
                 g.add((session_uri, EX.latestProfileRun, pr))
                 g.add((pr, EX.producedProfile, prof))
+                
+                # [FIX]: Link Session -> Profile directly (Satisfy OP 2 Precondition)
+                g.add((session_uri, EX.hasProfile, prof)) 
 
                 risk = intent_data.get("risk_level")
                 if risk:
-                    g.add((prof, EX.preferredRiskLevel, Literal(risk)))
+                    # [FIX] Use consistent namespace if possible
+                    g.add((prof, FIN.riskLevel, Literal(risk)))
 
                 # sectors array → preferredSector multi-valued
                 for s in intent_data.get("sectors", []) or []:
@@ -143,7 +162,7 @@ class SymbolicEngine:
             # Handle Action
             if plan_result.kind == "action" and plan_result.operator:
                 op = plan_result.operator
-                yield StatusUpdate(status=f"Ejecutando operador: {op.name}", step=steps).to_event().to_sse()
+                yield StatusUpdate(status=f"Ejecutando operador: {op.description}", step=steps).to_event().to_sse()
                 tool_id = f"tool_{steps}"
                 yield ToolStart(tool_id=tool_id, tool_name=op.tool_name, tool_args={}).to_event().to_sse() # Args hidden until bound?
                 

@@ -4,19 +4,12 @@ from typing import List, Dict, Optional, Any
 import logging
 
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.ontology import GOALS, OPERATORS
+from app.agent.symbolic.ontology import GOALS, OPERATORS, OperatorSpec
 
 logger = logging.getLogger(__name__)
 
-@dataclass
-class OperatorSpec:
-    id: str
-    name: str
-    precondition: str # SPARQL ASK
-    argument_query: str # SPARQL SELECT
-    tool_name: str
-    input_spec: Dict[str, Any] # Binding strategies
-    output_spec: Dict[str, Any] # Normalization & Lifting rules
+# [FIX] Removed redundant OperatorSpec definition. 
+# Using the Pydantic model from ontology.py directly.
 
 class SymbolicPlanResult:
     """Distinct from the LLM-based PlanStep."""
@@ -33,7 +26,8 @@ class SymbolicPlanner:
     """
     def __init__(self, belief_base: BeliefBase):
         self.belief_base = belief_base
-        self.operators = [OperatorSpec(**op) for op in OPERATORS]
+        # [FIX] Consume objects directly, no unpacking **op
+        self.operators = OPERATORS
         self.goals = GOALS
 
     def plan(self) -> SymbolicPlanResult:

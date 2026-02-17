@@ -44,9 +44,7 @@ class OperatorSpec(BaseModel):
 # 2. NAMESPACES & CONSTANTS
 # ==========================================
 
-FIN = Namespace("http://fin-agent.org/ontology/")
-EX = Namespace("http://fin-agent.org/memory/")
-USER = Namespace("http://fin-agent.org/user/")
+from .namespaces import FIN, EX, USER
 
 # ==========================================
 # 3. GOALS (Teleología)
@@ -179,6 +177,7 @@ OPERATORS = [
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
                 ?s ex:hasStrategy ?st .
+                ?s ex:hasDeliberativeContext ?ctx .
                 ?ctx a fin:DeliberativeContext .
                 FILTER NOT EXISTS { ?ctx fin:workingSet ?ws . ?ws fin:includes ?c . }
             }
@@ -190,6 +189,7 @@ OPERATORS = [
             PREFIX ex: <http://fin-agent.org/memory/>
             SELECT ?pe ?cap ?sec WHERE {
                 ?s ex:hasStrategy ?st .
+                ?s ex:hasDeliberativeContext ?ctx .
                 OPTIONAL { ?st fin:targetMaxPE ?pe }
                 OPTIONAL { ?st fin:targetMinCap ?cap }
                 OPTIONAL { ?st fin:targetSector ?sec }
@@ -226,6 +226,7 @@ OPERATORS = [
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
+                ?s ex:hasDeliberativeContext ?ctx .
                 ?ctx fin:workingSet ?ws .
                 ?ws fin:includes ?c .
                 FILTER NOT EXISTS { ?obs fin:aboutEntity ?c ; a fin:MarketMetric }
@@ -237,6 +238,7 @@ OPERATORS = [
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             SELECT ?ticker WHERE {
+                ?s ex:hasDeliberativeContext ?ctx .
                 ?ctx fin:workingSet ?ws .
                 ?ws fin:includes ?c .
                 ?c fin:ticker ?ticker .
@@ -287,7 +289,9 @@ OPERATORS = [
         output_template=GraphTemplate(
             root_class="fin:InvestmentThesis",
             attributes=[
-                LiftingRule(json_path="content", ontology_predicate="fin:thesisContent") # Asumiendo que devuelve string plano, lo envolvemos en {content: str} en el adapter
+                LiftingRule(json_path="content", ontology_predicate="fin:thesisContent"),
+                # [FIX]: Added status lifting rule to satisfy goal condition
+                LiftingRule(json_path="status", ontology_predicate="fin:thesisStatus")
             ]
         )
     )

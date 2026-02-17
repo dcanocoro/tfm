@@ -16,7 +16,7 @@ from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.llm_client.llm_client import LLMClient
 from app.agent.repositories.sessions import load_state, save_state
-from app.tools.context import ToolContext
+from app.tools.neural.context import ToolContext
 from app.agent.common.memory.trace_recorder import TraceRecorder
 import app.workflows 
 from app.agent.neural.registry import WorkflowRegistry

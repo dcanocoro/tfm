@@ -5,7 +5,7 @@ from typing import Any, Dict
 from rdflib import URIRef, Literal
 from rdflib.namespace import XSD
 
-from app.tools.context import ToolContext
+from app.tools.neural.context import ToolContext
 
 USER_URI = "http://fin-agent.org/user/Alex"
 EX = "http://fin-agent.org/memory/"

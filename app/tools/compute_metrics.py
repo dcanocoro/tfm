@@ -3,7 +3,7 @@ from typing import Any, Dict, Optional, List
 from math import sqrt
 from statistics import pstdev
 
-from app.tools.financial import get_financial_data
+from app.tools.neural.financial import get_financial_data
 
 def _max_drawdown(prices: List[float]) -> float:
     peak = -1e18
