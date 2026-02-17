@@ -10,7 +10,7 @@ EX = Namespace("http://fin-agent.org/memory/")
 USER = Namespace("http://fin-agent.org/user/")
 
 class BeliefBase:
-    def __init__(self, session_id: str = "default", tbox_file: str = "app/agent/planning/ontology_v0.ttl"):
+    def __init__(self, session_id: str = "default", tbox_file: str = "app/agent/symbolic/ontology_v0.ttl"):
         self.session_id = session_id
         
         # Define file paths
