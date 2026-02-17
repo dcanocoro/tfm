@@ -132,14 +132,22 @@ class SymbolicEngine:
             steps += 1
             yield StatusUpdate(status=f"Planificando paso {steps}...", step=steps).to_event().to_sse()
             
+
             # Plan
-            plan_result = planner.plan()
-            logger.info(f"Symbolic Plan: {plan_result.kind} - {plan_result.operator.id if plan_result.operator else ''}")
+            # [FIX] Pass snapshot to planner (even if unused in MVP, it's in the contract)
+            plan_result = planner.plan(workbench_snapshot=state.workbench_snapshot)
+            
+            selected_op_id = plan_result.selected_operator.id if plan_result.selected_operator else "None"
+            valid_ops_ids = [op.id for op in plan_result.valid_operators]
+            
+            logger.info(f"Symbolic Plan: {plan_result.kind} - Selected: {selected_op_id} - Candidates: {valid_ops_ids}")
             
             if recorder:
                 recorder.log_event("planning_decision", "SymbolicPlanner", {
                     "kind": plan_result.kind,
-                    "operator": plan_result.operator.id if plan_result.operator else None
+                    "selected_operator": selected_op_id,
+                    "valid_operators": valid_ops_ids,
+                    "reasoning": plan_result.why
                 })
 
             # Handle Finish
@@ -160,8 +168,8 @@ class SymbolicEngine:
                 return
 
             # Handle Action
-            if plan_result.kind == "action" and plan_result.operator:
-                op = plan_result.operator
+            if plan_result.kind == "action" and plan_result.selected_operator:
+                op = plan_result.selected_operator
                 yield StatusUpdate(status=f"Ejecutando operador: {op.description}", step=steps).to_event().to_sse()
                 tool_id = f"tool_{steps}"
                 yield ToolStart(tool_id=tool_id, tool_name=op.tool_name, tool_args={}).to_event().to_sse() # Args hidden until bound?

@@ -3,62 +3,106 @@ from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Any
 import logging
 
-from app.agent.common.memory.belief import BeliefBase
+
+# Valid Goals and Operators linked to Ontology
 from app.agent.symbolic.ontology import GOALS, OPERATORS, OperatorSpec
 
 logger = logging.getLogger(__name__)
 
-# [FIX] Removed redundant OperatorSpec definition. 
-# Using the Pydantic model from ontology.py directly.
-
+@dataclass
 class SymbolicPlanResult:
-    """Distinct from the LLM-based PlanStep."""
-    def __init__(self, kind: str, operator: Optional[OperatorSpec] = None, answer: Optional[str] = None):
-        self.kind = kind # "action", "finish", "fail"
-        self.operator = operator
-        self.answer = answer
+    """
+    Result of the Planning Step (MVP).
+    Contains not just the decision, but the context (alternatives).
+    """
+    kind: str # "action", "finish", "fail"
+    selected_operator: Optional[OperatorSpec] = None
+    valid_operators: List[OperatorSpec] = field(default_factory=list)
+    answer: Optional[str] = None
+    why: str = ""
+
+# Simple Priority Map for Tie-Breaking (MVP Heuristic)
+# Higher number = Higher priority
+PRIORITY_MAP = {
+    "ExtractInvestorProfile": 100,
+    "FormulateStrategy": 90,
+    "BuildUniverse": 80,
+    "AnalyzeUniverse": 70,
+    "GenerateThesis": 60 
+}
 
 class SymbolicPlanner:
     """
-    Component 2.1: The Greedy Symbolic Planner.
-    Iterates through a fixed priority list of operators.
-    No backtracking. No search tree.
+    Component 2.1: The Symbolic Planner (MVP).
+    
+    Algorithm:
+    1. Check Goals -> If met, Finish.
+    2. Generate Candidates (A_valid) -> Check all preconditions.
+    3. Select One -> Use heuristic (Priority Map).
     """
     def __init__(self, belief_base: BeliefBase):
         self.belief_base = belief_base
-        # [FIX] Consume objects directly, no unpacking **op
         self.operators = OPERATORS
         self.goals = GOALS
 
-    def plan(self) -> SymbolicPlanResult:
+    def plan(self, workbench_snapshot: Optional[Dict[str, Any]] = None) -> SymbolicPlanResult:
         """
-        1. Check if Goals are met.
-        2. If not, find the first executable operator.
+        Determines the next step.
+        Args:
+            workbench_snapshot: Optional state from Workbench (for future integration).
         """
-        # 1. Check Success (All goals met?)
+        # ---------------------------------------------------------
+        # Step A: Check Goals
+        # ---------------------------------------------------------
         all_goals_met = True
+        missing_goals = []
         for goal in self.goals:
             is_met = self.belief_base.ask(goal["condition"])
             if not is_met:
                 all_goals_met = False
-                logger.info(f"Goal '{goal['id']}' not met yet.")
-                break # Greedy: Stop at first unmet goal? Or check all? 
-                      # For v0 let's assume one main goal usually.
+                missing_goals.append(goal['id'])
+                # Greedy: If any fundamental goal is missing, we are not done.
         
         if all_goals_met:
-            logger.info("All symbolic goals met.")
-            return SymbolicPlanResult(kind="finish", answer="Analysis complete based on investment thesis.")
+            logger.info(" All symbolic goals met.")
+            return SymbolicPlanResult(
+                kind="finish", 
+                answer="Analysis complete. All goals satisfied.",
+                why="All defined goals in ontology returned True."
+            )
 
-        # 2. Find Operator
+        # ---------------------------------------------------------
+        # Step B: Generate Candidates (A_valid)
+        # ---------------------------------------------------------
+        valid_operators = []
         for op in self.operators:
-            # Check Precondition
+            # For MVP, we use rigid SPARQL preconditions.
+            # In future, we might use Workbench focus/gaps here.
             is_feasible = self.belief_base.ask(op.precondition)
             if is_feasible:
-                logger.info(f"Operator '{op.id}' selected (Precondition met).")
-                return SymbolicPlanResult(kind="action", operator=op)
-            else:
-                logger.debug(f"Operator '{op.id}' skipped (Precondition false).")
+                valid_operators.append(op)
+        
+        if not valid_operators:
+             logger.warning(f"No executable operator found. Missing goals: {missing_goals}")
+             return SymbolicPlanResult(
+                 kind="fail", 
+                 answer="I cannot proceed. No valid actions available given current belief state.",
+                 why=f"No operator precondition met. Missing goals: {missing_goals}"
+             )
 
-        # 3. No Op found
-        logger.warning("No executable operator found. Planner stuck.")
-        return SymbolicPlanResult(kind="fail", answer="I cannot proceed. Missing prerequisites for all actions.")
+        # ---------------------------------------------------------
+        # Step C: Heuristic Selection
+        # ---------------------------------------------------------
+        # Sort by Priority (Desc) then by ID (Asc) for determinism
+        valid_operators.sort(key=lambda x: (PRIORITY_MAP.get(x.id, 0), x.id), reverse=True)
+        
+        selected_op = valid_operators[0]
+        
+        logger.info(f"Selected '{selected_op.id}' from {len(valid_operators)} candidates.")
+        
+        return SymbolicPlanResult(
+            kind="action",
+            selected_operator=selected_op,
+            valid_operators=valid_operators,
+            why=f"Highest priority ({PRIORITY_MAP.get(selected_op.id, 0)}) among {len(valid_operators)} candidates."
+        )
