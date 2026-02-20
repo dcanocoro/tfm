@@ -22,6 +22,7 @@ import app.tools.symbolic.strategy as tool_strategy
 import app.tools.symbolic.analysis as tool_analysis
 import app.tools.symbolic.thesis as tool_thesis
 import app.tools.symbolic.screening as tool_screening
+import app.tools.symbolic.web_search as tool_web_search
 
 TOOL_REGISTRY: Dict[str, Callable] = {
     "generate_answer": tool_answer.generate_answer,
@@ -37,6 +38,7 @@ TOOL_REGISTRY: Dict[str, Callable] = {
     "create_quant_strategy": tool_strategy.create_quant_strategy,
     "analyze_universe_metrics": tool_analysis.analyze_universe_metrics,
     "materialize_and_generate_thesis": tool_thesis.materialize_and_generate_thesis,
+    "web_search_company": tool_web_search.web_search_company,
 }
 
 

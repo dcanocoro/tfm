@@ -27,6 +27,7 @@ PRIORITY_MAP = {
     "ExtractInvestorProfile": 100,
     "FormulateStrategy": 90,
     "BuildUniverse": 80,
+    "WebSearchCompany": 75,
     "AnalyzeUniverse": 70,
     "GenerateThesis": 60 
 }

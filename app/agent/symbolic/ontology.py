@@ -16,15 +16,57 @@ class LiftingRule(BaseModel):
     """Regla para mapear un campo del JSON de salida a una propiedad RDF."""
     json_path: str            # Clave en el dict de salida (ej. "price")
     ontology_predicate: str   # Predicado RDF (ej. "fin:metricValue")
-    data_type: str = "string" # decimal, integer, datetime, string
+    data_type: str = "string" # decimal, integer, datetime, boolean, string
+
+class CrossReferenceRule(BaseModel):
+    """
+    Regla declarativa para vincular una entidad nueva a una entidad existente en el grafo.
+
+    Ejemplo: al crear fin:MarketMetric con fin:ticker = "AAPL", busca la
+    fin:Company cuyo fin:ticker = "AAPL" y añade el triple fin:aboutEntity.
+
+    Fields
+    ------
+    source_predicate : predicado de la NUEVA entidad cuyo valor se usa como clave de
+                       búsqueda (ej. "fin:ticker").  Debe coincidir con el
+                       ontology_predicate de algún LiftingRule del mismo GraphTemplate.
+    lookup_class     : rdf:type de la entidad EXISTENTE a buscar (ej. "fin:Company").
+    lookup_predicate : predicado para comparar en la entidad existente (ej. "fin:ticker").
+    link_predicate   : predicado del triple nuevo:
+                           nueva_entidad --link_predicate--> entidad_existente
+                       (ej. "fin:aboutEntity").
+    target_graph     : grafo en el que buscar ("world", "union", "workbench").
+    """
+    source_predicate: str
+    lookup_class: str
+    lookup_predicate: str
+    link_predicate: str
+    target_graph: str = "world"
 
 class GraphTemplate(BaseModel):
     """Plantilla para construir el subgrafo de salida."""
     root_class: str           # Clase RDF del nodo principal (ej. "fin:Company")
     attributes: List[LiftingRule] = []
     # Para estructuras anidadas (ej. Noticia -> Claims)
-    nested_objects: Dict[str, 'GraphTemplate'] = {} 
-    parent_relation_predicate: Optional[str] = None # Cómo se une el anidado al padre
+    nested_objects: Dict[str, 'GraphTemplate'] = {}
+    parent_relation_predicate: Optional[str] = None  # Cómo se une el anidado al padre
+
+    # ------------------------------------------------------------------
+    # Campos declarativos del Módulo de Semantic Lifting
+    # ------------------------------------------------------------------
+
+    id_fields: List[str] = ["id", "symbol", "ticker"]
+    """Campos del JSON de salida usados para construir una URI estable, en orden de preferencia."""
+
+    session_link_predicate: Optional[str] = None
+    """Si se especifica, añade: session --session_link_predicate--> entidad.
+    Ejemplo: "ex:hasProfile", "ex:hasStrategy", "ex:hasThesis"."""
+
+    workingset_link: bool = False
+    """Si True, vincula esta entidad al WorkingSet activo mediante fin:includes."""
+
+    cross_references: List[CrossReferenceRule] = []
+    """Reglas para vincular esta entidad a entidades preexistentes en el grafo."""
 
 class OperatorSpec(BaseModel):
     """Especificación completa de una Acción del Agente."""
@@ -101,9 +143,10 @@ OPERATORS = [
             InputBinding(query_variable="msg", arg_name="user_text", strategy="FIRST")
         ],
         
-        # Lifting: Crear nodo InvestorProfile
+        # Lifting: Crear nodo InvestorProfile y anclarlo a la sesión
         output_template=GraphTemplate(
             root_class="fin:InvestorProfile",
+            session_link_predicate="ex:hasProfile",
             attributes=[
                 LiftingRule(json_path="risk_level", ontology_predicate="fin:riskLevel"),
                 LiftingRule(json_path="time_horizon_years", ontology_predicate="fin:timeHorizon", data_type="integer"),
@@ -151,9 +194,10 @@ OPERATORS = [
             InputBinding(query_variable="profile_json", arg_name="profile_json")
         ],
         
-        # Lifting: Guardar los parámetros de la estrategia
+        # Lifting: Guardar los parámetros de la estrategia y anclarla a la sesión
         output_template=GraphTemplate(
             root_class="fin:QuantitativeStrategy",
+            session_link_predicate="ex:hasStrategy",
             attributes=[
                 LiftingRule(json_path="max_pe", ontology_predicate="fin:targetMaxPE", data_type="decimal"),
                 LiftingRule(json_path="min_market_cap", ontology_predicate="fin:targetMinCap", data_type="decimal"),
@@ -201,20 +245,114 @@ OPERATORS = [
             InputBinding(query_variable="sec", arg_name="sector")
         ],
         
-        # Lifting: Crear Nodos Company.
-        # NOTA: La herramienta devuelve una lista de dicts. El motor iterará creando instancias.
+        # Lifting: Crear Nodos Company y vincularlos al WorkingSet.
+        # NOTA: La herramienta devuelve una lista de dicts. El motor itera creando instancias.
         output_template=GraphTemplate(
             root_class="fin:Company",
+            workingset_link=True,
             attributes=[
                 LiftingRule(json_path="symbol", ontology_predicate="fin:ticker"),
-                LiftingRule(json_path="sector", ontology_predicate="fin:inSector"), # Simplificación string->URI
+                LiftingRule(json_path="sector", ontology_predicate="fin:inSector"),
                 LiftingRule(json_path="description", ontology_predicate="rdfs:comment")
             ]
         )
     ),
 
     # ---------------------------------------------------------
-    # OP 4: Análisis / Métricas (Populate Data)
+    # OP 4: Web Intelligence (Busqueda Externa)
+    # ---------------------------------------------------------
+    OperatorSpec(
+        id="WebSearchCompany",
+        description="Busca evidencia web reciente y la eleva a Claims/EvidenceItems/Sources.",
+        tool_name="web_search_company",
+
+        # Precondicion amplia: hay entidad analizable (Company en WorkingSet)
+        # y aun no existe claim soportado por evidencia web para esa entidad.
+        precondition="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex: <http://fin-agent.org/memory/>
+            ASK {
+                ?s ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:workingSet ?ws .
+                ?ws fin:includes ?c .
+                ?c a fin:Company ; fin:ticker ?ticker .
+                FILTER NOT EXISTS {
+                    ?claim a fin:Claim ;
+                           fin:aboutEntity ?c ;
+                           fin:supportedBy ?ev .
+                    ?ev fin:sourceReference ?src .
+                    ?src a fin:NewsItem .
+                }
+            }
+        """,
+
+        # Argumentos flexibles (ticker + metadatos opcionales)
+        argument_query="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex: <http://fin-agent.org/memory/>
+            SELECT ?ticker ?company_name ?sector ?country WHERE {
+                ?s ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:workingSet ?ws .
+                ?ws fin:includes ?c .
+                ?c a fin:Company ; fin:ticker ?ticker .
+                OPTIONAL { ?c fin:companyName ?company_name }
+                OPTIONAL { ?c fin:inSector ?sector }
+                OPTIONAL { ?c fin:country ?country }
+            } LIMIT 1
+        """,
+        inputs=[
+            InputBinding(query_variable="ticker", arg_name="ticker", strategy="FIRST"),
+            InputBinding(query_variable="company_name", arg_name="company_name", strategy="COALESCE"),
+            InputBinding(query_variable="sector", arg_name="sector", strategy="COALESCE"),
+            InputBinding(query_variable="country", arg_name="country", strategy="COALESCE")
+        ],
+
+        # Lifting fuerte:
+        # Claim --fin:supportedBy--> EvidenceItem --fin:sourceReference--> NewsItem
+        # Claim --fin:aboutEntity--> Company (via cross-reference por ticker)
+        output_template=GraphTemplate(
+            root_class="fin:Claim",
+            id_fields=["id", "ticker", "entity"],
+            cross_references=[
+                CrossReferenceRule(
+                    source_predicate="fin:ticker",
+                    lookup_class="fin:Company",
+                    lookup_predicate="fin:ticker",
+                    link_predicate="fin:aboutEntity"
+                )
+            ],
+            attributes=[
+                LiftingRule(json_path="claim_text", ontology_predicate="fin:claimText"),
+                LiftingRule(json_path="polarity", ontology_predicate="fin:polarity"),
+                LiftingRule(json_path="confidence", ontology_predicate="fin:confidence", data_type="decimal"),
+                LiftingRule(json_path="ticker", ontology_predicate="fin:ticker")
+            ],
+            nested_objects={
+                "evidence": GraphTemplate(
+                    root_class="fin:EvidenceItem",
+                    parent_relation_predicate="fin:supportedBy",
+                    attributes=[
+                        LiftingRule(json_path="evidence_type", ontology_predicate="fin:evidenceType"),
+                        LiftingRule(json_path="evidence_excerpt", ontology_predicate="rdfs:comment")
+                    ],
+                    nested_objects={
+                        "source": GraphTemplate(
+                            root_class="fin:NewsItem",
+                            parent_relation_predicate="fin:sourceReference",
+                            attributes=[
+                                LiftingRule(json_path="source_type", ontology_predicate="fin:sourceType"),
+                                LiftingRule(json_path="title", ontology_predicate="rdfs:label"),
+                                LiftingRule(json_path="url", ontology_predicate="fin:sourceUrl"),
+                                LiftingRule(json_path="published_at", ontology_predicate="fin:createdAt", data_type="datetime")
+                            ]
+                        )
+                    }
+                )
+            }
+        )
+    ),
+    # ---------------------------------------------------------
+    # OP 5: Analisis / Metricas (Populate Data)
     # ---------------------------------------------------------
     OperatorSpec(
         id="AnalyzeUniverse",
@@ -248,21 +386,29 @@ OPERATORS = [
             InputBinding(query_variable="ticker", arg_name="tickers", strategy="ALL")
         ],
         
-        # Lifting: Crear Nodos Observation (Métricas)
+        # Lifting: Crear Nodos Observation (Métricas) y vincularlos al nodo Company existente.
         # La herramienta devuelve: [{"symbol": "AAPL", "metric_name": "total_return", "value": 0.5}, ...]
         output_template=GraphTemplate(
             root_class="fin:MarketMetric",
+            id_fields=["symbol", "metric_name"],
+            cross_references=[
+                CrossReferenceRule(
+                    source_predicate="fin:ticker",   # valor mapeado desde json_path="symbol"
+                    lookup_class="fin:Company",
+                    lookup_predicate="fin:ticker",
+                    link_predicate="fin:aboutEntity"
+                )
+            ],
             attributes=[
                 LiftingRule(json_path="metric_name", ontology_predicate="fin:observedMetric"),
                 LiftingRule(json_path="value", ontology_predicate="fin:metricValue", data_type="decimal"),
-                LiftingRule(json_path="symbol", ontology_predicate="fin:ticker") 
-                # Nota: En el SemanticExecutor deberemos vincular este ticker al nodo Company existente
+                LiftingRule(json_path="symbol", ontology_predicate="fin:ticker")
             ]
         )
     ),
 
     # ---------------------------------------------------------
-    # OP 5: Articulación / Tesis Final
+    # OP 6: Articulación / Tesis Final
     # ---------------------------------------------------------
     OperatorSpec(
         id="GenerateThesis",
@@ -285,14 +431,15 @@ OPERATORS = [
         argument_query="SELECT ?dummy WHERE { BIND('true' as ?dummy) }",
         inputs=[],
         
-        # Lifting: Guardar el texto de la tesis
+        # Lifting: Guardar el texto de la tesis y anclarla a la sesión
         output_template=GraphTemplate(
             root_class="fin:InvestmentThesis",
+            session_link_predicate="ex:hasThesis",
             attributes=[
                 LiftingRule(json_path="content", ontology_predicate="fin:thesisContent"),
-                # [FIX]: Added status lifting rule to satisfy goal condition
                 LiftingRule(json_path="status", ontology_predicate="fin:thesisStatus")
             ]
         )
     )
 ]
+

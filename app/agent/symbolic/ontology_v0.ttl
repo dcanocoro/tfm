@@ -168,6 +168,10 @@ fin:credibilityScore a owl:DatatypeProperty ;
     rdfs:domain fin:Source ;
     rdfs:range xsd:decimal .
 
+fin:sourceUrl a owl:DatatypeProperty ;
+    rdfs:domain fin:Source ;
+    rdfs:range xsd:string .
+
 ### Claim Properties ###
 fin:claimText a owl:DatatypeProperty ;
     rdfs:domain fin:Claim ;
