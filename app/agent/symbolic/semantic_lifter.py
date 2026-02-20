@@ -17,6 +17,7 @@ respect to the knowledge store.
 import json
 import logging
 import uuid
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from rdflib import Graph, Literal, RDF, URIRef
@@ -123,7 +124,13 @@ class SemanticLifter:
     # Phase B — Lift
     # ------------------------------------------------------------------
 
-    def lift(self, canonical_data: Any, template: GraphTemplate, run_id: str) -> Graph:
+    def lift(
+        self,
+        canonical_data: Any,
+        template: GraphTemplate,
+        run_id: str,
+        extraction_mode: str = "none",
+    ) -> Graph:
         """Builds an RDF Graph from canonical data following a ``GraphTemplate``.
 
         Args:
@@ -131,6 +138,8 @@ class SemanticLifter:
             template:        Declarative mapping configuration.
             run_id:          Short identifier for this execution run, used in URI
                              minting to avoid collisions across operator invocations.
+            extraction_mode: The operator's extraction mode, used to set
+                             ``fin:isSynthetic`` in provenance.
 
         Returns:
             A new ``rdflib.Graph`` containing all produced triples.
@@ -149,6 +158,9 @@ class SemanticLifter:
                 continue
             entity_uri = self._mint_uri(item, template, run_id)
             self._build_entity(g, entity_uri, item, template, run_id, parent_uri=None)
+            # Provenance (only for root entities)
+            if template.auto_provenance:
+                self._add_provenance(g, entity_uri, item, extraction_mode)
 
         return g
 
@@ -157,17 +169,26 @@ class SemanticLifter:
     # ------------------------------------------------------------------
 
     def _mint_uri(self, item: Dict, template: GraphTemplate, run_id: str) -> URIRef:
-        """Creates a stable URI for an entity.
+        """Creates a URI for an entity.
 
-        Tries ``template.id_fields`` in order; falls back to a random UUID hex
-        suffix when none of the fields are present in *item*.
+        If ``template.id_strategy == 'stable'``, the URI omits ``run_id`` so
+        repeated runs produce the same URI for the same logical entity
+        (deduplication).  Otherwise (``'run'``), the current behaviour with
+        ``run_id`` is used.
         """
         class_name = template.root_class.split(":")[-1]
+        stable = template.id_strategy == "stable"
+
         for field in template.id_fields:
             val = item.get(field)
             if val is not None:
                 safe = str(val).replace(" ", "_").replace("/", "_")
+                if stable:
+                    return EX[f"{class_name}_{safe}"]
                 return EX[f"{class_name}_{run_id}_{safe}"]
+
+        if stable:
+            return EX[f"{class_name}_{uuid.uuid4().hex[:8]}"]
         return EX[f"{class_name}_{run_id}_{uuid.uuid4().hex[:8]}"]
 
     # ------------------------------------------------------------------
@@ -200,7 +221,17 @@ class SemanticLifter:
         for rule in template.attributes:
             raw_val = item.get(rule.json_path)
             if raw_val is not None:
-                g.add((entity_uri, _to_uri(rule.ontology_predicate), _cast_literal(raw_val, rule.data_type)))
+                if rule.value_kind == "entity_ref" and rule.entity_class:
+                    # ObjectProperty: mint URI for the referenced entity
+                    ref_safe = str(raw_val).replace(" ", "_").replace("/", "_")
+                    ref_class = rule.entity_class.split(":")[-1]
+                    ref_uri = EX[f"{ref_class}_{ref_safe}"]
+                    g.add((entity_uri, _to_uri(rule.ontology_predicate), ref_uri))
+                    g.add((ref_uri, RDF.type, _to_uri(rule.entity_class)))
+                    g.add((ref_uri, RDFS.label, Literal(str(raw_val))))
+                else:
+                    # DatatypeProperty: literal (current behaviour)
+                    g.add((entity_uri, _to_uri(rule.ontology_predicate), _cast_literal(raw_val, rule.data_type)))
                 mapped[rule.ontology_predicate] = raw_val
 
         # Step 4 — cross-reference resolution
@@ -302,3 +333,38 @@ class SemanticLifter:
         if rows and rows[0].get("ws"):
             return rows[0]["ws"]
         return None
+
+    # ------------------------------------------------------------------
+    # Internal — auto-provenance
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _add_provenance(
+        g: Graph,
+        entity_uri: URIRef,
+        item: Dict,
+        extraction_mode: str = "none",
+    ) -> None:
+        """Adds minimal provenance triples to an entity.
+
+        * ``fin:createdAt`` — current UTC timestamp.
+        * ``fin:confidence`` — if present in *item* and not already asserted.
+        * ``fin:isSynthetic`` — ``True`` when extraction_mode != 'none'.
+        """
+        # createdAt
+        now_iso = datetime.now(timezone.utc).isoformat()
+        g.add((entity_uri, FIN.createdAt, Literal(now_iso, datatype=XSD.dateTime)))
+
+        # confidence (only if present and not already mapped)
+        conf = item.get("confidence")
+        if conf is not None:
+            existing = list(g.objects(entity_uri, FIN.confidence))
+            if not existing:
+                try:
+                    g.add((entity_uri, FIN.confidence, Literal(float(conf), datatype=XSD.decimal)))
+                except (ValueError, TypeError):
+                    pass
+
+        # isSynthetic flag
+        if extraction_mode != "none":
+            g.add((entity_uri, FIN.isSynthetic, Literal(True, datatype=XSD.boolean)))

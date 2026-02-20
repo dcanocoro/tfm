@@ -18,6 +18,10 @@ class LiftingRule(BaseModel):
     ontology_predicate: str   # Predicado RDF (ej. "fin:metricValue")
     data_type: str = "string" # decimal, integer, datetime, boolean, string
 
+    # --- Semantic Lifting v2 ---
+    value_kind: str = "literal"      # "literal" | "entity_ref"
+    entity_class: Optional[str] = None  # RDF class for entity_ref (ej. "fin:SectorIndustry")
+
 class CrossReferenceRule(BaseModel):
     """
     Regla declarativa para vincular una entidad nueva a una entidad existente en el grafo.
@@ -68,6 +72,19 @@ class GraphTemplate(BaseModel):
     cross_references: List[CrossReferenceRule] = []
     """Reglas para vincular esta entidad a entidades preexistentes en el grafo."""
 
+    # --- Semantic Lifting v2: Validation & Robustness ---
+    required_fields: List[str] = []
+    """Dot-notation paths (e.g. 'evidence.source.url') that must exist for data to be valid."""
+
+    min_confidence: Optional[float] = None
+    """Minimum confidence threshold. Items below this go to staging/workbench."""
+
+    id_strategy: str = "run"
+    """'run' = URI includes run_id (current). 'stable' = URI without run_id for dedup."""
+
+    auto_provenance: bool = True
+    """If True, adds fin:createdAt, fin:confidence, fin:isSynthetic automatically."""
+
 class OperatorSpec(BaseModel):
     """Especificación completa de una Acción del Agente."""
     id: str
@@ -81,6 +98,19 @@ class OperatorSpec(BaseModel):
     # Mapeo
     inputs: List[InputBinding]
     output_template: GraphTemplate
+
+    # --- Semantic Lifting v2: Extraction & Merge Policy ---
+    extraction_mode: str = "none"
+    """'none' = JSON parse only. 'llm' = always LLM extract. 'hybrid' = try JSON first, LLM fallback."""
+
+    output_schema: Optional[Dict[str, Any]] = None
+    """Simplified JSON Schema describing the expected canonical output structure."""
+
+    merge_policy: str = "world"
+    """Target graph for successful merge: 'world' | 'workbench' | 'staging' (staging maps to workbench)."""
+
+    staging_on_fail: bool = True
+    """If True, failed validation/extraction sends data to workbench instead of aborting."""
 
 # ==========================================
 # 2. NAMESPACES & CONSTANTS
@@ -249,10 +279,12 @@ OPERATORS = [
         # NOTA: La herramienta devuelve una lista de dicts. El motor itera creando instancias.
         output_template=GraphTemplate(
             root_class="fin:Company",
+            id_strategy="stable",
             workingset_link=True,
             attributes=[
                 LiftingRule(json_path="symbol", ontology_predicate="fin:ticker"),
-                LiftingRule(json_path="sector", ontology_predicate="fin:inSector"),
+                LiftingRule(json_path="sector", ontology_predicate="fin:inSector",
+                            value_kind="entity_ref", entity_class="fin:SectorIndustry"),
                 LiftingRule(json_path="description", ontology_predicate="rdfs:comment")
             ]
         )
@@ -265,6 +297,37 @@ OPERATORS = [
         id="WebSearchCompany",
         description="Busca evidencia web reciente y la eleva a Claims/EvidenceItems/Sources.",
         tool_name="web_search_company",
+
+        # --- Semantic Lifting v2 ---
+        extraction_mode="llm",
+        output_schema={
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "ticker": {"type": "string"},
+                    "claim_text": {"type": "string"},
+                    "polarity": {"type": "string", "enum": ["Pro", "Con", "Neutral"]},
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                    "evidence": {
+                        "type": "object",
+                        "properties": {
+                            "evidence_type": {"type": "string"},
+                            "evidence_excerpt": {"type": "string"},
+                            "source": {
+                                "type": "object",
+                                "properties": {
+                                    "title": {"type": "string"},
+                                    "url": {"type": "string"},
+                                    "published_at": {"type": "string"}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        staging_on_fail=True,
 
         # Precondicion amplia: hay entidad analizable (Company en WorkingSet)
         # y aun no existe claim soportado por evidencia web para esa entidad.
@@ -313,6 +376,9 @@ OPERATORS = [
         output_template=GraphTemplate(
             root_class="fin:Claim",
             id_fields=["id", "ticker", "entity"],
+            id_strategy="stable",
+            required_fields=["ticker", "claim_text", "evidence.source.url", "evidence.source.published_at"],
+            min_confidence=0.6,
             cross_references=[
                 CrossReferenceRule(
                     source_predicate="fin:ticker",
@@ -338,6 +404,8 @@ OPERATORS = [
                     nested_objects={
                         "source": GraphTemplate(
                             root_class="fin:NewsItem",
+                            id_fields=["url", "id"],
+                            id_strategy="stable",
                             parent_relation_predicate="fin:sourceReference",
                             attributes=[
                                 LiftingRule(json_path="source_type", ontology_predicate="fin:sourceType"),

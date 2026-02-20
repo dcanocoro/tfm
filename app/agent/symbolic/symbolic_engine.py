@@ -9,12 +9,21 @@ from app.agent.common.memory.state import AgentState, StepResult, Action
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.symbolic.symbolic_planner import SymbolicPlanner
 from app.agent.symbolic.semantic_exec import SemanticExecutor
+from app.agent.symbolic.semantic_extractor import SemanticExtractor
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.agent.common.executor import ToolExecutor
 from app.agent.symbolic.workbench import WorkbenchAPI, WorkbenchSnapshotBuilder
 from app.schemas.events import StatusUpdate, ToolStart, ToolEnd, AnswerDelta, AnswerFinal, ErrorEvent
 
 logger = logging.getLogger(__name__)
+
+# Try to import LLMClient for extraction support (graceful degradation)
+try:
+    from app.llm_client.llm_client import LLMClient
+    _HAS_LLM_CLIENT = True
+except ImportError:
+    _HAS_LLM_CLIENT = False
+    logger.warning("LLMClient not available — SemanticExtractor will be disabled.")
 
 class SymbolicEngine:
     """
@@ -54,7 +63,17 @@ class SymbolicEngine:
 
         # 2. Components
         planner = SymbolicPlanner(belief_base)
-        semantic_executor = SemanticExecutor(self.tool_executor, belief_base)
+
+        # Create SemanticExtractor (if LLMClient available)
+        extractor = None
+        if _HAS_LLM_CLIENT:
+            try:
+                llm = LLMClient(provider="openai", model="gpt-4o-mini", temperature=0)
+                extractor = SemanticExtractor(llm_client=llm)
+            except Exception as exc:
+                logger.warning("Could not create SemanticExtractor: %s", exc)
+
+        semantic_executor = SemanticExecutor(self.tool_executor, belief_base, extractor=extractor)
 
         # Workbench Integration (Phase 1)
         wb_api = WorkbenchAPI(belief_base)

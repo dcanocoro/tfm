@@ -1,59 +1,89 @@
 """
 semantic_exec.py — Semantic Executor
 =====================================
-Orchestrates the Bind → Execute → Lift → Merge pipeline for each operator.
+Orchestrates the Bind → Execute → Extract → Validate → Lift → Merge pipeline.
 
-The lifting step is fully delegated to ``SemanticLifter``, keeping this module
-focused on I/O orchestration and argument binding.
+Pipeline v2
+-----------
+1. **Bind**      – SPARQL argument query + binding strategies.
+2. **Execute**   – call the registered tool via ToolExecutor.
+3. **Normalize** – convert raw tool output to canonical Python objects.
+4. **Extract**   – (NEW) if extraction_mode != "none", convert text to
+                   structured JSON via SemanticExtractor.
+5. **Validate**  – (NEW) check required_fields + min_confidence.
+6. **Lift**      – map canonical data to RDF Graph (GraphTemplate).
+7. **Merge**     – commit to world or workbench depending on validation.
 """
 
 import logging
 import uuid
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.state import Action
 from app.agent.symbolic.ontology import InputBinding, OperatorSpec
 from app.agent.symbolic.semantic_lifter import SemanticLifter
+from app.agent.symbolic.semantic_extractor import SemanticExtractor
+from app.agent.symbolic.validation import validate_canonical
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_merge_target(policy: str) -> str:
+    """Maps merge_policy values to BeliefBase graph targets.
+
+    'staging' is treated as 'workbench' to avoid creating a 4th graph.
+    """
+    if policy in ("world", "workbench"):
+        return policy
+    if policy == "staging":
+        return "workbench"
+    return "world"
 
 
 class SemanticExecutor:
     """
     Component 2.2: The Semantic Executor.
 
-    Pipeline per operator
-    ---------------------
+    Pipeline per operator (v2)
+    --------------------------
     1. **Bind**      – execute the SPARQL argument query and apply binding
                        strategies (FIRST / ALL / UNIQUE / COALESCE).
     2. **Execute**   – call the registered tool via ToolExecutor.
     3. **Normalize** – convert raw tool output to canonical Python objects
                        (via SemanticLifter.normalize).
-    4. **Lift**      – map canonical data to an RDF Graph
+    4. **Extract**   – (NEW) if operator.extraction_mode != "none", call
+                       SemanticExtractor to produce canonical JSON.
+    5. **Validate**  – (NEW) check required_fields + min_confidence via
+                       validate_canonical().
+    6. **Lift**      – map canonical data to an RDF Graph
                        (via SemanticLifter.lift, guided by GraphTemplate).
-    5. **Merge**     – commit the produced graph into the BeliefBase world graph.
-
-    The Semantic Lifting logic (steps 3–4) is entirely encapsulated in
-    ``SemanticLifter`` and is driven by the declarative ``GraphTemplate``
-    attached to each ``OperatorSpec``.
+    7. **Merge**     – if validation passed: merge to operator.merge_policy
+                       target.  If failed: merge to workbench (if staging_on_fail)
+                       or skip entirely.
     """
 
-    def __init__(self, tool_executor: ToolExecutor, belief_base: BeliefBase) -> None:
+    def __init__(
+        self,
+        tool_executor: ToolExecutor,
+        belief_base: BeliefBase,
+        extractor: Optional[SemanticExtractor] = None,
+    ) -> None:
         self.tool_executor = tool_executor
         self.belief_base = belief_base
         self.lifter = SemanticLifter(belief_base)
+        self.extractor = extractor
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
     async def execute_operator(self, operator: OperatorSpec) -> str:
-        """Runs the full Bind → Execute → Lift → Merge pipeline.
+        """Runs the full Bind → Execute → Extract → Validate → Lift → Merge pipeline.
 
         Returns the raw tool output string (for logging / ledger recording).
-        Returns an error string prefixed with the failure phase on any exception.
+        Returns an error/info string prefixed with the failure phase on any issue.
         """
         run_id = str(uuid.uuid4())[:8]
 
@@ -74,15 +104,72 @@ class SemanticExecutor:
             logger.error("Tool execution failed for '%s': %s", operator.tool_name, exc)
             return f"Tool Error: {exc}"
 
-        # Steps 3–5 — Normalize → Lift → Merge
+        # Steps 3–7 — Normalize → Extract → Validate → Lift → Merge
         try:
+            # Step 3 — Normalize
             canonical_data = self.lifter.normalize(raw_result_str)
-            output_graph = self.lifter.lift(canonical_data, operator.output_template, run_id)
-            self.belief_base.merge_graph(output_graph, target="world")
-            logger.info(
-                "Operator '%s' produced %d triples merged into world graph.",
-                operator.id, len(output_graph),
-            )
+
+            # Step 4 — Extract (if needed)
+            if operator.extraction_mode != "none" and self.extractor is not None:
+                extracted = await self.extractor.extract(raw_result_str, operator)
+                if extracted is None:
+                    # Extraction failed completely
+                    if operator.staging_on_fail:
+                        logger.warning(
+                            "Extraction failed for '%s' — lifting raw data to workbench.",
+                            operator.id,
+                        )
+                        output_graph = self.lifter.lift(
+                            canonical_data, operator.output_template, run_id,
+                            extraction_mode=operator.extraction_mode,
+                        )
+                        self.belief_base.merge_graph(output_graph, target="workbench")
+                        return (
+                            f"Extraction failed for '{operator.id}'. "
+                            f"Raw data ({len(output_graph)} triples) sent to workbench."
+                        )
+                    return f"Extraction Error: extractor returned None for '{operator.id}'"
+                canonical_data = extracted
+
+            # Step 5 — Validate
+            validation = validate_canonical(canonical_data, operator.output_template)
+
+            if validation.ok:
+                # Step 6+7 — Lift → Merge to target graph
+                merge_target = _resolve_merge_target(operator.merge_policy)
+                output_graph = self.lifter.lift(
+                    canonical_data, operator.output_template, run_id,
+                    extraction_mode=operator.extraction_mode,
+                )
+                self.belief_base.merge_graph(output_graph, target=merge_target)
+                logger.info(
+                    "Operator '%s' produced %d triples merged into %s graph.",
+                    operator.id, len(output_graph), merge_target,
+                )
+            else:
+                # Validation failed
+                if operator.staging_on_fail:
+                    output_graph = self.lifter.lift(
+                        canonical_data, operator.output_template, run_id,
+                        extraction_mode=operator.extraction_mode,
+                    )
+                    self.belief_base.merge_graph(output_graph, target="workbench")
+                    errors_str = "; ".join(validation.errors[:5])
+                    logger.warning(
+                        "Operator '%s': validation failed — %d triples sent to workbench. Errors: %s",
+                        operator.id, len(output_graph), errors_str,
+                    )
+                    return (
+                        f"Lifted to workbench due to validation errors: {errors_str}"
+                    )
+                else:
+                    errors_str = "; ".join(validation.errors[:5])
+                    logger.error(
+                        "Operator '%s': validation failed and staging_on_fail=False. Errors: %s",
+                        operator.id, errors_str,
+                    )
+                    return f"Validation Error: {errors_str}"
+
         except Exception as exc:
             logger.error("Semantic lifting failed for '%s': %s", operator.id, exc)
             return f"Lifting Error: {exc}"
