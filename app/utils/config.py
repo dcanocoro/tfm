@@ -8,6 +8,7 @@ class Settings(BaseSettings):
 
     SECRET_KEY: str = Field("secret", env="SECRET_KEY")
     NEWSAPI_KEY: str = Field(..., env='NEWSAPI_KEY')
+    TAVILY_API_KEY: str = Field(..., env='TAVILY_API_KEY')
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 3600
 

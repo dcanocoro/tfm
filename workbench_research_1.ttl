@@ -1,0 +1,22 @@
+@prefix ex: <http://fin-agent.org/memory/> .
+@prefix ns1: <http://fin-agent.org/ontology/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:DeliberativeContext_research_1 a ns1:DeliberativeContext ;
+    ex:createdAt "2026-02-22T10:00:10.951006+00:00"^^xsd:dateTime ;
+    ex:hasActiveGoal ex:ActiveGoal_research_1_7ed54871 ;
+    ex:hasIntent ex:ConversationIntent_research_1_e246fa4e ;
+    ns1:workingSet ex:WorkingSet_research_1 .
+
+ex:ActiveGoal_research_1_7ed54871 a ex:ActiveGoal ;
+    ex:goalState "Open" ;
+    ex:goalType "IntencionClara" ;
+    ex:priority 1e+00 .
+
+ex:ConversationIntent_research_1_e246fa4e a ex:ConversationIntent ;
+    ex:interestedInSector "Tech" ;
+    ex:riskLevel "Medium" ;
+    ex:summary "General Inquiry" .
+
+ex:WorkingSet_research_1 a ns1:WorkingSet .
+

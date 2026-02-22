@@ -134,7 +134,8 @@ GOALS = [
                 ?s a ex:Session .
                 ?s ex:hasThesis ?t .
                 ?t a fin:InvestmentThesis .
-                ?t fin:thesisStatus "Finalized" .
+                ?t fin:thesisStatus ?status .
+                FILTER(STR(?status) = "Finalized")
             }
         """
     }
@@ -230,7 +231,7 @@ OPERATORS = [
             session_link_predicate="ex:hasStrategy",
             attributes=[
                 LiftingRule(json_path="max_pe", ontology_predicate="fin:targetMaxPE", data_type="decimal"),
-                LiftingRule(json_path="min_market_cap", ontology_predicate="fin:targetMinCap", data_type="decimal"),
+                LiftingRule(json_path="min_market_cap", ontology_predicate="fin:targetMinCap", data_type="integer"),
                 LiftingRule(json_path="sector", ontology_predicate="fin:targetSector"),
                 LiftingRule(json_path="rationale", ontology_predicate="fin:rationale")
             ]
@@ -261,7 +262,7 @@ OPERATORS = [
         argument_query="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
-            SELECT ?pe ?cap ?sec WHERE {
+            SELECT ?pe ?cap ?sec (3 AS ?limit) WHERE {
                 ?s ex:hasStrategy ?st .
                 ?s ex:hasDeliberativeContext ?ctx .
                 OPTIONAL { ?st fin:targetMaxPE ?pe }
@@ -272,11 +273,9 @@ OPERATORS = [
         inputs=[
             InputBinding(query_variable="pe", arg_name="max_pe"),
             InputBinding(query_variable="cap", arg_name="min_market_cap"),
-            InputBinding(query_variable="sec", arg_name="sector")
+            InputBinding(query_variable="sec", arg_name="sector"),
+            InputBinding(query_variable="limit", arg_name="limit", strategy="FIRST") 
         ],
-        
-        # Lifting: Crear Nodos Company y vincularlos al WorkingSet.
-        # NOTA: La herramienta devuelve una lista de dicts. El motor itera creando instancias.
         output_template=GraphTemplate(
             root_class="fin:Company",
             id_strategy="stable",
@@ -295,42 +294,14 @@ OPERATORS = [
     # ---------------------------------------------------------
     OperatorSpec(
         id="WebSearchCompany",
-        description="Busca evidencia web reciente y la eleva a Claims/EvidenceItems/Sources.",
+        description="Busca noticias recientes de la empresa usando Tavily y las guarda en el grafo.",
         tool_name="web_search_company",
 
-        # --- Semantic Lifting v2 ---
-        extraction_mode="llm",
-        output_schema={
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "ticker": {"type": "string"},
-                    "claim_text": {"type": "string"},
-                    "polarity": {"type": "string", "enum": ["Pro", "Con", "Neutral"]},
-                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-                    "evidence": {
-                        "type": "object",
-                        "properties": {
-                            "evidence_type": {"type": "string"},
-                            "evidence_excerpt": {"type": "string"},
-                            "source": {
-                                "type": "object",
-                                "properties": {
-                                    "title": {"type": "string"},
-                                    "url": {"type": "string"},
-                                    "published_at": {"type": "string"}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
+        # --- Semantic Lifting Simplificado ---
+        extraction_mode="none", # Saltamos el LLM. Mapeamos el JSON directo de la herramienta.
         staging_on_fail=True,
 
-        # Precondicion amplia: hay entidad analizable (Company en WorkingSet)
-        # y aun no existe claim soportado por evidencia web para esa entidad.
+        # Precondición: Hay empresa en el WorkingSet, pero sin noticias asignadas.
         precondition="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -339,46 +310,38 @@ OPERATORS = [
                 ?ctx fin:workingSet ?ws .
                 ?ws fin:includes ?c .
                 ?c a fin:Company ; fin:ticker ?ticker .
-                FILTER NOT EXISTS {
-                    ?claim a fin:Claim ;
-                           fin:aboutEntity ?c ;
-                           fin:supportedBy ?ev .
-                    ?ev fin:sourceReference ?src .
-                    ?src a fin:NewsItem .
-                }
+                FILTER NOT EXISTS { ?news fin:aboutEntity ?c ; a fin:NewsItem }
             }
         """,
 
-        # Argumentos flexibles (ticker + metadatos opcionales)
+        # Argumentos: Solo necesitamos el ticker (y opcionalmente el nombre)
         argument_query="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
-            SELECT ?ticker ?company_name ?sector ?country WHERE {
+            SELECT ?ticker ?company_name WHERE {
                 ?s ex:hasDeliberativeContext ?ctx .
                 ?ctx fin:workingSet ?ws .
                 ?ws fin:includes ?c .
                 ?c a fin:Company ; fin:ticker ?ticker .
                 OPTIONAL { ?c fin:companyName ?company_name }
-                OPTIONAL { ?c fin:inSector ?sector }
-                OPTIONAL { ?c fin:country ?country }
+                
+                # --- EL FIX ESTÁ AQUÍ ---
+                # Excluimos explícitamente las empresas que ya tienen un NewsItem vinculado
+                FILTER NOT EXISTS { ?news fin:aboutEntity ?c ; a fin:NewsItem }
             } LIMIT 1
         """,
         inputs=[
             InputBinding(query_variable="ticker", arg_name="ticker", strategy="FIRST"),
-            InputBinding(query_variable="company_name", arg_name="company_name", strategy="COALESCE"),
-            InputBinding(query_variable="sector", arg_name="sector", strategy="COALESCE"),
-            InputBinding(query_variable="country", arg_name="country", strategy="COALESCE")
+            InputBinding(query_variable="company_name", arg_name="company_name", strategy="COALESCE")
         ],
 
-        # Lifting fuerte:
-        # Claim --fin:supportedBy--> EvidenceItem --fin:sourceReference--> NewsItem
-        # Claim --fin:aboutEntity--> Company (via cross-reference por ticker)
+        # Lifting Directo: El JSON de Tavily se convierte en nodos NewsItem vinculados a la Company
         output_template=GraphTemplate(
-            root_class="fin:Claim",
-            id_fields=["id", "ticker", "entity"],
+            root_class="fin:NewsItem",
+            id_fields=["url"], # Usa la URL de la noticia para evitar duplicados exactos
             id_strategy="stable",
-            required_fields=["ticker", "claim_text", "evidence.source.url", "evidence.source.published_at"],
-            min_confidence=0.6,
+            
+            # Vincula la noticia a la Empresa existente buscando por el ticker inyectado
             cross_references=[
                 CrossReferenceRule(
                     source_predicate="fin:ticker",
@@ -387,36 +350,15 @@ OPERATORS = [
                     link_predicate="fin:aboutEntity"
                 )
             ],
+            
+            # Mapeo plano del JSON de Tavily a triples RDF
             attributes=[
-                LiftingRule(json_path="claim_text", ontology_predicate="fin:claimText"),
-                LiftingRule(json_path="polarity", ontology_predicate="fin:polarity"),
-                LiftingRule(json_path="confidence", ontology_predicate="fin:confidence", data_type="decimal"),
-                LiftingRule(json_path="ticker", ontology_predicate="fin:ticker")
-            ],
-            nested_objects={
-                "evidence": GraphTemplate(
-                    root_class="fin:EvidenceItem",
-                    parent_relation_predicate="fin:supportedBy",
-                    attributes=[
-                        LiftingRule(json_path="evidence_type", ontology_predicate="fin:evidenceType"),
-                        LiftingRule(json_path="evidence_excerpt", ontology_predicate="rdfs:comment")
-                    ],
-                    nested_objects={
-                        "source": GraphTemplate(
-                            root_class="fin:NewsItem",
-                            id_fields=["url", "id"],
-                            id_strategy="stable",
-                            parent_relation_predicate="fin:sourceReference",
-                            attributes=[
-                                LiftingRule(json_path="source_type", ontology_predicate="fin:sourceType"),
-                                LiftingRule(json_path="title", ontology_predicate="rdfs:label"),
-                                LiftingRule(json_path="url", ontology_predicate="fin:sourceUrl"),
-                                LiftingRule(json_path="published_at", ontology_predicate="fin:createdAt", data_type="datetime")
-                            ]
-                        )
-                    }
-                )
-            }
+                LiftingRule(json_path="title", ontology_predicate="rdfs:label"),
+                LiftingRule(json_path="url", ontology_predicate="fin:sourceUrl"),
+                LiftingRule(json_path="content", ontology_predicate="rdfs:comment"),
+                LiftingRule(json_path="score", ontology_predicate="fin:confidence", data_type="decimal"),
+                LiftingRule(json_path="ticker", ontology_predicate="fin:ticker") # Gatilla la CrossReferenceRule
+            ]
         )
     ),
     # ---------------------------------------------------------
@@ -489,7 +431,11 @@ OPERATORS = [
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
                 ?obs a fin:MarketMetric . # Hay datos
-                FILTER NOT EXISTS { ?t a fin:InvestmentThesis ; fin:thesisStatus "Finalized" }
+                FILTER NOT EXISTS { 
+                    ?t a fin:InvestmentThesis .
+                    ?t fin:thesisStatus ?status .
+                    FILTER(STR(?status) = "Finalized")
+                }
             }
         """,
         
@@ -510,4 +456,3 @@ OPERATORS = [
         )
     )
 ]
-

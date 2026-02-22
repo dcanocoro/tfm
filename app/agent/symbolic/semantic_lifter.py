@@ -1,18 +1,3 @@
-"""
-semantic_lifter.py — Semantic Lifting Engine
-=============================================
-Transforms canonical JSON output from tools into RDF graphs, guided entirely
-by declarative ``GraphTemplate`` / ``CrossReferenceRule`` specs.
-
-Pipeline
---------
-  Phase A  normalize(raw_str)              -> canonical Python object (dict | list)
-  Phase B  lift(canonical_data, tpl, rid)  -> rdflib.Graph (NOT yet merged)
-
-The produced Graph must be merged into the BeliefBase by the caller
-(SemanticExecutor).  This module is intentionally side-effect free with
-respect to the knowledge store.
-"""
 
 import json
 import logging
@@ -79,17 +64,6 @@ def _cast_literal(value: Any, data_type: str) -> Literal:
 class SemanticLifter:
     """Semantic Lifting Engine: canonical JSON → RDF Graph.
 
-    Design principles
-    -----------------
-    * **Data-driven** – no hardcoded entity-type checks (no ``if "Strategy" in …``).
-    * **Declarative** – all linking rules live in ``GraphTemplate`` and
-      ``CrossReferenceRule`` instances defined in the ontology module.
-    * **Composable** – nested objects are handled via recursion, following the
-      ``nested_objects`` dict on each ``GraphTemplate``.
-    * **Side-effect free** – reads from ``BeliefBase`` for cross-reference
-      resolution but never writes to it.  The caller is responsible for merging
-      the returned graph.
-
     Lifting steps (``_build_entity``)
     ----------------------------------
     1. ``rdf:type`` assertion.
@@ -132,18 +106,6 @@ class SemanticLifter:
         extraction_mode: str = "none",
     ) -> Graph:
         """Builds an RDF Graph from canonical data following a ``GraphTemplate``.
-
-        Args:
-            canonical_data: Normalised tool output — a ``dict`` or ``list[dict]``.
-            template:        Declarative mapping configuration.
-            run_id:          Short identifier for this execution run, used in URI
-                             minting to avoid collisions across operator invocations.
-            extraction_mode: The operator's extraction mode, used to set
-                             ``fin:isSynthetic`` in provenance.
-
-        Returns:
-            A new ``rdflib.Graph`` containing all produced triples.
-            The graph is **not** merged into the ``BeliefBase`` here.
         """
         g = Graph()
         g.bind("fin", FIN)
@@ -297,16 +259,18 @@ class SemanticLifter:
         target: str = "world",
     ) -> Optional[URIRef]:
         """Queries the BeliefBase for an existing entity matching the rule.
-
-        Uses full URIs (angle-bracket syntax) in SPARQL to avoid prefix
-        declaration issues in inline queries.
+        Uses FILTER(str()) to avoid RDFLib plain literal vs xsd:string mismatch issues.
         """
         class_uri = str(_to_uri(lookup_class))
         pred_uri = str(_to_uri(lookup_predicate))
+        
+        # FIX: Extraemos el valor a ?val y forzamos la conversión a string 
+        # para que siempre haga match, sin importar si es plain literal o xsd:string
         query = f"""
             SELECT ?entity WHERE {{
                 ?entity a <{class_uri}> ;
-                        <{pred_uri}> "{lookup_value}" .
+                        <{pred_uri}> ?val .
+                FILTER(str(?val) = "{lookup_value}")
             }} LIMIT 1
         """
         rows = self.belief_base.select(query, target=target)

@@ -7,9 +7,9 @@ from app.db.models import CompanyOverview
 
 def screen_companies(
     sector: Optional[str] = None,
-    min_market_cap: Optional[float] = None,
-    max_pe: Optional[float] = None,
-    limit: int = 25,
+    min_market_cap: Optional[Any] = None,
+    max_pe: Optional[Any] = None,
+    limit: int = 2,
 ) -> List[Dict[str, Any]]:
     """
     Deterministic screener over company_overviews.
@@ -24,11 +24,12 @@ def screen_companies(
             q = q.filter(CompanyOverview.sector.ilike(f"%{sector}%"))
             
         if min_market_cap is not None:
-            # FIX: Updated to use the correct ORM attribute 'market_capitalization'
-            q = q.filter(CompanyOverview.market_capitalization >= min_market_cap)
+            # Normalize possible decimal-like strings/numbers (e.g. "50000000.0") to bigint-safe int.
+            safe_market_cap = int(float(min_market_cap))
+            q = q.filter(CompanyOverview.market_capitalization >= safe_market_cap)
             
         if max_pe is not None:
-            q = q.filter(CompanyOverview.pe_ratio <= max_pe)
+            q = q.filter(CompanyOverview.pe_ratio <= float(max_pe))
 
         # FIX: Updated sorting to use 'market_capitalization'
         q = q.order_by(CompanyOverview.market_capitalization.desc().nullslast()).limit(limit)

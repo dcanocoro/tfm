@@ -1,0 +1,647 @@
+@prefix ex: <http://fin-agent.org/memory/> .
+@prefix ns1: <http://fin-agent.org/ontology/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix user: <http://fin-agent.org/user/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:MarketMetric_605f51f0_JNJ a ns1:MarketMetric ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:createdAt "2026-02-22T10:00:28.575676+00:00"^^xsd:dateTime,
+        "2026-02-22T10:00:28.582391+00:00"^^xsd:dateTime,
+        "2026-02-22T10:00:28.590270+00:00"^^xsd:dateTime,
+        "2026-02-22T10:00:28.596001+00:00"^^xsd:dateTime ;
+    ns1:metricValue -0.15127255347114343,
+        0.08421116726542044,
+        0.18992533207905063,
+        178.06 ;
+    ns1:observedMetric "annualized_volatility"^^xsd:string,
+        "last_close"^^xsd:string,
+        "max_drawdown"^^xsd:string,
+        "total_return"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string .
+
+ex:MarketMetric_605f51f0_JPM a ns1:MarketMetric ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:createdAt "2026-02-22T10:00:28.515879+00:00"^^xsd:dateTime,
+        "2026-02-22T10:00:28.527667+00:00"^^xsd:dateTime,
+        "2026-02-22T10:00:28.535316+00:00"^^xsd:dateTime,
+        "2026-02-22T10:00:28.541015+00:00"^^xsd:dateTime ;
+    ns1:metricValue -0.2488658689051616,
+        0.2750204082688585,
+        0.3811709644030423,
+        306.91 ;
+    ns1:observedMetric "annualized_volatility"^^xsd:string,
+        "last_close"^^xsd:string,
+        "max_drawdown"^^xsd:string,
+        "total_return"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string .
+
+ex:MarketMetric_605f51f0_XOM a ns1:MarketMetric ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:createdAt "2026-02-22T10:00:28.549371+00:00"^^xsd:dateTime,
+        "2026-02-22T10:00:28.557277+00:00"^^xsd:dateTime,
+        "2026-02-22T10:00:28.563547+00:00"^^xsd:dateTime,
+        "2026-02-22T10:00:28.568261+00:00"^^xsd:dateTime ;
+    ns1:metricValue -0.20291935869825317,
+        -0.05053754338440697,
+        0.2388855105736711,
+        112.16 ;
+    ns1:observedMetric "annualized_volatility"^^xsd:string,
+        "last_close"^^xsd:string,
+        "max_drawdown"^^xsd:string,
+        "total_return"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__am.jpmorgan.com_us_en_asset-management_adv_insights_market-insights_market-updates_> a ns1:NewsItem ;
+    rdfs:label "Market Updates | J.P. Morgan Asset Management"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:confidence 0.64957863 ;
+    ns1:createdAt "2026-02-22T10:00:28.318640+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://am.jpmorgan.com/us/en/asset-management/adv/insights/market-insights/market-updates/"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment """## Guide to Alternatives
+
+Get insights on macro topics such as manager dispersion, while also diving into real estate, private credit, private equity and hedge funds and more.
+
+## Long-Term Capital Market Assumptions
+
+Discover the 2026 edition of J.P. Morgan's Long-Term Capital Market Assumptions, drawing on the best thinking of our experienced investment professionals. [...] ## On the Minds of Investors
+
+Drawing on the depth and breadth of their market and economic expertise, our global macro strategists offer insight into today's big investment themes to enable more confident portfolio decisions.
+
+## Notes on the Week Ahead
+
+Start every week by listening to or reading commentary on the markets and economy by Dr. David Kelly, Chief Global Strategist for J.P. Morgan Asset Management.
+
+## Economic Update
+
+This weekly update provides a snapshot of changes in the economy and markets and their implications for investors.
+
+### EXPLORE OUR FLAGSHIP INSIGHTS
+
+## Guide to the Markets
+
+The J.P. Morgan Guide to the Markets illustrates a comprehensive array of market and economic histories, trends and statistics through clear charts and graphs.
+
+## Guide to Alternatives"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__corporate.exxonmobil.com_news_news-releases> a ns1:NewsItem ;
+    rdfs:label "News releases | ExxonMobil"^^xsd:string ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:confidence 0.51969254 ;
+    ns1:createdAt "2026-02-22T10:00:19.459006+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://corporate.exxonmobil.com/news/news-releases"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment """selected item
+
+## All news releases
+
+SPRING, Texas – January 30, 2026– Exxon Mobil Corporation today announced fourth-quarter 2025 earnings of $6.5 billion, or $1.53 per share. Earnings excluding identified items were $7.3 billion, or $1.71 per share. Cash flow from operating activities was $12.7 billion and free cash flow was $5.6 billion. Shareholder distributions totaled $9.5 billion, including $4.4 billion of dividends and $5.1 billion of share repurchases. For the full-year 2025, the company reported earnings of $28.8 billion and distributed $37.2 billion to shareholders, including $17.2 billion of dividends and $20.0 billion of share repurchases, consistent with previously announced plans.
+
+8 min read
+
+2 min read
+
+8 min read
+
+8 min read
+
+2 min read
+
+Privacy center
+
+Privacy policy [...] ExxonMobil
+ExxonMobil
+ExxonMobil
+
+#### Who we are
+
+#### What we do
+
+#### Sustainability
+
+#### Investing in communities
+
+#### Global newsroom
+
+#### Investors
+
+#### Popular searches
+
+Liza Destiny
+
+# News releases
+
+Stay up to date with the latest news from ExxonMobil.
+
+Members of the media can click here for a list of our global in-country media relations contacts.
+
+selected item
+
+## All news releases [...] 8 min read
+
+2 min read
+
+Privacy center
+
+Privacy policy
+
+Terms and conditions
+
+Resources
+
+© Copyright 2003-2026 Exxon Mobil Corporation. All Rights Reserved."""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__investor.exxonmobil.com_company-information_press-releases_detail_1200_exxonmobil-announces-2025-results> a ns1:NewsItem ;
+    rdfs:label "ExxonMobil Announces 2025 Results"^^xsd:string ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:confidence 0.6077801 ;
+    ns1:createdAt "2026-02-22T10:00:19.447081+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://investor.exxonmobil.com/company-information/press-releases/detail/1200/exxonmobil-announces-2025-results"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment """SPRING, Texas--(BUSINESS WIRE)-- Exxon Mobil Corporation (NYSE:XOM):
+
+|  |
+
+| Results Summary |
+| 4Q25 | 3Q25 | Change  vs  3Q25 | Dollars in millions (except per share data) | 2025 | 2024 | Change  vs  2024 |
+| 6,501 | 7,548 | -1,047 | Earnings (U.S. GAAP) | 28,844 | 33,680 | -4,836 |
+| 7,256 | 8,058 | -802 | Earnings Excluding Identified Items (non-GAAP) | 30,109 | 33,464 | -3,355 |
+| 1.53 | 1.76 | -0.23 | Earnings Per Common Share ² | 6.70 | 7.84 | -1.14 |
+| 1.71 | 1.88 | -0.17 | Earnings Excluding Identified Items Per Common Share (non-GAAP) ² | 6.99 | 7.79 | -0.80 | [...] Upstream full-year earnings were $21.4 billion versus $25.4 billion in 2024. Identified items in 2025, primarily impairments, decreased earnings by $1.1 billion versus 2024. Excluding identified items, earnings decreased $2.9 billion from weaker crude realizations, lower base volumes from divestments, and higher depreciation, partially offset by advantaged volume growth in the Permian and Guyana, structural cost savings, and derivative mark-to-market timing effects.
+ Fourth-quarter earnings were $3.5 billion, a decrease of $2.2 billion from the third quarter. Weaker crude realizations, identified items mainly from impairments, and seasonally higher expenses were partially offset by advantaged volumes growth in Guyana and the Permian, and structural cost savings. [...] | ATTACHMENT VI |
+| KEY FIGURES: EARNINGS/(LOSS) BY QUARTER |
+| Dollars in millions (unless otherwise noted) | 2025 | 2024 | 2023 | 2022 | 2021 |
+| First Quarter | 7,713 | 8,220 | 11,430 | 5,480 | 2,730 |
+| Second Quarter | 7,082 | 9,240 | 7,880 | 17,850 | 4,690 |
+| Third Quarter | 7,548 | 8,610 | 9,070 | 19,660 | 6,750 |
+| Fourth Quarter | 6,501 | 7,610 | 7,630 | 12,750 | 8,870 |
+| Full Year | 28,844 | 33,680 | 36,010 | 55,740 | 23,040 |
+|  |  |  |  |  |  |
+| Dollars per common share¹ | 2025 | 2024 | 2023 | 2022 | 2021 |
+| First Quarter | 1.76 | 2.06 | 2.79 | 1.28 | 0.64 |
+| Second Quarter | 1.64 | 2.14 | 1.94 | 4.21 | 1.10 |
+| Third Quarter | 1.76 | 1.92 | 2.25 | 4.68 | 1.57 |
+| Fourth Quarter | 1.53 | 1.72 | 1.91 | 3.09 | 2.08 |
+| Full Year | 6.70 | 7.84 | 8.89 | 13.26 | 5.39 |"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__markets.financialcontent.com_wral_article_marketminute-2026-2-17-jpmorgan-chase-earnings-a-deep-dive-into-banking-resilience> a ns1:NewsItem ;
+    rdfs:label "JPMorgan Chase Earnings: A Deep Dive into Banking Resilience"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:confidence 0.9989183 ;
+    ns1:createdAt "2026-02-22T10:00:28.300251+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://markets.financialcontent.com/wral/article/marketminute-2026-2-17-jpmorgan-chase-earnings-a-deep-dive-into-banking-resilience"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment """## Conclusion: The New Normal for Finance
+
+JPMorgan Chase’s latest earnings report serves as a definitive roadmap for the financial sector in 2026. The key takeaways are clear: the bank is profitable and well-capitalized, but it is preparing for a world that is more volatile, more technologically demanding, and more regulated than ever before. The transition from the high-rate windfall of the past two years to a "normalization" phase is well underway. [...] The market reaction was swift and perhaps surprisingly negative. Following the release, JPM shares fell 3.8% in a single day of trading. The sell-off was not triggered by the current profits, but by the "expense shock" in the 2026 guidance. Management projected that expenses would balloon to $105 billion this year—up from $96 billion in 2025—citing massive investments in AI-driven automation and the physical expansion of the bank's branch network.
+
+## Winners, Losers, and the Battle for Scale [...] The immediate implications of the report are twofold: first, the consumer remains resilient but is beginning to normalize credit behavior; and second, the cost of staying at the top of the financial food chain is rising. JPMorgan reported an adjusted earnings per share of $5.23 for the quarter, handily beating the $5.01 consensus. However, the market’s reaction was one of cautious retreat, with shares dipping as investors processed a significant spike in projected expenses and a massive $2.2 billion reserve build related to the bank's recent acquisition of the Apple Card portfolio from Goldman Sachs (NYSE: GS).
+
+## A Quarter of High Stakes and Strategic Shifts"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__simplywall.st_stocks_us_pharmaceuticals-biotech_nyse-jnj_johnson-johnson_news_johnson-johnson-nysejnj-passed-our-checks-and-its-about-to-p> a ns1:NewsItem ;
+    rdfs:label "Johnson & Johnson (NYSE:JNJ) Passed Our Checks, And It's About ..."^^xsd:string ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:confidence 0.9983516 ;
+    ns1:createdAt "2026-02-22T10:00:24.128058+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://simplywall.st/stocks/us/pharmaceuticals-biotech/nyse-jnj/johnson-johnson/news/johnson-johnson-nysejnj-passed-our-checks-and-its-about-to-p"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment """### Looks interesting, I am jumping into the finances now. Your 15% margin seems high for a conservative model, can't just ignore the years they need to invest. You didnt seem to mention that they had to dilute the sharebase by issuing ~40mil shares. raising ~8 mil. should be enough if mouse does OK. If not they will need to raise more to suvive. Losing 20m a year, 14m after there 6m cutbacks. Am I reading it right that they have no debt. have they any history of raising debt? First look it is too dependant on the mouse and GoT games. they do well stock will 2-3x, poorly and it will drop. I am not sure I agree with your work for hire backstop. Unlikely meta horizons will continue with the same size contract going forward. say 10% margins and 15x multiple on 30m. that is 45m, which with [...] The company's next dividend payment will be US$1.30 per share, and in the last 12 months, the company paid a total of US$5.20 per share. Last year's total dividend payments show that Johnson & Johnson has a trailing yield of 2.1% on the current share price of US$244.99. If you buy this business for its dividend, you should have an idea of whether Johnson & Johnson's dividend is reliable and sustainable. We need to see whether the dividend is covered by earnings and if it's growing.
+
+Trump has pledged to "unleash" American oil and gas and these 15 US stocks have developments that are poised to benefit. [...] Many investors will assess a company's dividend performance by evaluating how much the dividend payments have changed over time. Johnson & Johnson has delivered 5.7% dividend growth per year on average over the past 10 years. It's good to see both earnings and the dividend have improved - although the former has been rising much quicker than the latter, possibly due to the company reinvesting more of its profits in growth.
+
+## The Bottom Line"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.fool.com_investing_2026_02_20_all-it-takes-is-10000-in-exxonmobil-to-generate-h_> a ns1:NewsItem ;
+    rdfs:label "All It Takes Is $10,000 in ExxonMobil to Generate ... - The Motley Fool"^^xsd:string ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:confidence 0.31085178 ;
+    ns1:createdAt "2026-02-22T10:00:19.480136+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.fool.com/investing/2026/02/20/all-it-takes-is-10000-in-exxonmobil-to-generate-h/"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment """ExxonMobil Stock Quote
+
+## NYSE: XOM
+
+### Key Data Points
+
+## ExxonMobil has a highly efficient oil and gas business
+
+ExxonMobil is a giant in the oil and gas industry. The company has an integrated business model that includes upstream operations, which are exploration and drilling, along with downstream operations of turning raw materials into fuels, petrochemicals, plastics, and more.
+
+The oil and gas giant is aggressively shifting its portfolio toward what it calls advantaged assets, which have low production costs and high returns; these are expected to comprise 65% of its upstream production by 2030, up from 59% in 2025.
+
+An oil field worker wearing a hard hat and pointing to an operating pumpjack in the distance.
+
+Image source: Getty Images. [...] Image source: Getty Images.
+
+The company also leverages technology to extract more value from similar resources than competitors do. For example, in the Permian Basin, the company uses cube development, which is drilling multiple wells at once to maximize recovery. It also uses a proprietary, lightweight proppant, which helps improve economics and make drilling more efficient. This proppant technology was used in 25% of its wells in 2025, and it expects to use it in 50% of its wells by late 2026. [...] ExxonMobil is an oil and gas giant that can be subject to fluctuations in the spot prices of these commodities. However, it has done an excellent job of managing its balance sheet and investing in high-yielding, high-performing oil wells and related technology. Its investments in lower-cost assets yield strong returns and keep it profitable even if oil prices fall from here, and it looks set to continue delivering for dividend investors for years to come.
+
+## Read Next
+
+GettyImages-2203830648_Brand-Right-Image_1200x628-1200x628-c74718c
+An offshore oil rig flares excess natural gas.  
+dollar bills growing in ground getty
+22_08_02 A person with a shocked and surprised look at a computer _MF Dload
+XOM
+XOM
+
+### About the Author
+
+Courtney Carlsen"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.jpmorgan.com_insights_global-research_outlook_market-outlook> a ns1:NewsItem ;
+    rdfs:label "2026 Market Outlook | J.P. Morgan Global Research"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:confidence 0.99805814 ;
+    ns1:createdAt "2026-02-22T10:00:28.310739+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.jpmorgan.com/insights/global-research/outlook/market-outlook"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment """for our consolidation phase, as in our view, there wasn't likely to be much of a earnings follow through, if at all. This worked, and we now expect that into next year, there will be more positive performance of the region with earnings finally delivering on the upside. Besides these, uh, trade headlines will be an important consideration as into the midterms, U.S. administration might want to water down some of the tariffs in order to ease the cost of living pressure on the U.S. consumer. And Fed outlook, it really, it would be also the key factor driving equities where any potential turn towards more cautious funds could impact liquidity adversely, but also there is this wildcard of Fed potentially staying dovish if some of the inflation numbers do indeed move lower. [...] levels because if U.S. growth is 2% and is yielding 3.5%, that's a pretty good outcome. But the risks on balance, if we do get a large move, I think is skewed to the downside. [...] All things considered, J.P. Morgan Global Research sees a resilient global growth outlook for 2026 thanks to factors including front-loaded fiscal policy support. However, downside risks remain elevated, given weak business sentiment and the ongoing slowdown in the labor market. At the same time, the tailwinds of 2025 — such as healthy balance sheets for corporates and households, ample liquidity and the broadening of AI capex spending — will likely persist in 2026, driving earnings expansion.
+
+“Overall, the market environment remains fragile, and investors must navigate a landscape where risk and resilience coexist,” added Fabio Bassi, head of Cross-Asset Strategy at J.P. Morgan."""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.jpmorganchase.com_content_dam_jpmc_jpmorgan-chase-and-co_investor-relations_documents_quarterly-earnings_2025_4th-quarter_d868c7ef-1670-465d-ba75-c2b36ddbcc6b.pdf> a ns1:NewsItem ;
+    rdfs:label "[PDF] 4Q25 Earnings Press Release - JPMorgan Chase"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:confidence 0.9992387 ;
+    ns1:createdAt "2026-02-22T10:00:28.291198+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.jpmorganchase.com/content/dam/jpmc/jpmorgan-chase-and-co/investor-relations/documents/quarterly-earnings/2025/4th-quarter/d868c7ef-1670-465d-ba75-c2b36ddbcc6b.pdf"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment "This earnings release contains forward-looking statements within the meaning of the Private Securities Litigation Reform Act of 1995. These statements are based on the current beliefs and expectations of JPMorgan Chase & Co.’s management and are subject to significant risks and uncertainties. Actual results may differ from those set forth in the forward-looking statements. Factors that could cause JPMorgan Chase & Co.’s actual results to differ materially from those described in the forward-looking statements can be found in JPMorgan Chase & Co.’s Annual Report on Form 10-K for the year ended December 31, 2024 and Quarterly Report on Form 10-Q for the quarterly period ended September 30, 2025, which have been filed with the Securities and Exchange Commission and are available on JPMorgan [...] down 5%, driven by lower fees across all products. Payments revenue was $5.1 billion, up 9%, driven by higher deposit balances and fee growth, partially offset by deposit margin compression. Lending revenue was $2.0 billion, up 4%. [...] and $116.07 at December 31, 2025, September 30, 2025 and December 31, 2024, respectively. TCE, ROTCE and TBVPS are utilized by the Firm, as well as investors and analysts, in assessing the Firm’s use of equity."^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.jpmorganchase.com_ir_news> a ns1:NewsItem ;
+    rdfs:label "Press Releases | JPMorganChase"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:confidence 0.45519862 ;
+    ns1:createdAt "2026-02-22T10:00:28.329394+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.jpmorganchase.com/ir/news"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment """### Students and graduates
+
+### Apply now
+
+Latest news
+
+Veteran’s Unconventional Path to Landing her Dream Job in Tech
+
+U.S. Army Veteran Ashley Wigfall transitioned to a civilian role and charted her path to technologist through mentorship and skills training at the JPMorgan Chase tech hub in Plano, Texas.
+
+### Investor Relations
+
+Learn more
+
+Chairman and CEO Letter to Shareholders
+
+Annual Report 2024
+
+Latest news
+
+270park-hero-1440x810.jpg
+
+JPMorganChase Celebrates Grand Opening of New Global Headquarters at 270 Park Avenue
+
+JPMorganChase opened its new global headquarters at 270 Park Avenue, marking a major milestone in its commitment to New York City.
+
+Investor Relations
+
+# Press Releases
+
+Year
+
+No results found
+
+Adjust your filter selections to find what you’re looking for. [...] JPMorganChase logo
+
+Search JPMorganChase
+
+### About us
+
+### How we do business
+
+### Leadership
+
+### Awards and recognition
+
+### Technology
+
+### Governance
+
+### Suppliers
+
+### Diversity, opportunity & inclusion
+
+Read more
+
+Chairman and CEO Letter to Shareholders
+
+Annual Report 2024
+
+### Impact
+
+Latest news
+
+An Ohio-based company is protecting first responders around the world
+
+With support from JPMorganChase, Fire-Dex is providing protective equipment to firefighters in 100 countries and all 50 states.
+
+### Institute
+
+### Explore all topics
+
+Latest news
+
+The pandemic’s bankable moment
+
+### Careers
+
+### Work with us
+
+### Grow with us
+
+### How we hire
+
+### Explore opportunities
+
+### Students and graduates
+
+### Apply now
+
+Latest news [...] Related sites
+
+## You are now leaving JPMorganChase
+
+JPMorganChase's website terms, privacy and security policies don't apply to the site or app you're about to visit. Please review its website terms, privacy and security policies to see how they apply to you. JPMorganChase isn't responsible for (and doesn't provide) any products, services or content at this third-party site or app, except for products and services that explicitly carry the JPMorganChase name."""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.marketbeat.com_instant-alerts_johnson-johnson-nysejnj-trading-down-19-heres-why-2026-02-20_> a ns1:NewsItem ;
+    rdfs:label "Johnson & Johnson (NYSE:JNJ) Trading Down 1.9% - Here's Why"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:confidence 0.99961406 ;
+    ns1:createdAt "2026-02-22T10:00:24.096457+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.marketbeat.com/instant-alerts/johnson-johnson-nysejnj-trading-down-19-heres-why-2026-02-20/"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment "Finally, Bank of America increased their price target on Johnson & Johnson from $220.00 to $221.00 and gave the stock a \"neutral\" rating in a research note on Thursday, January 22nd. One equities research analyst has rated the stock with a Strong Buy rating, seventeen have assigned a Buy rating and nine have given a Hold rating to the stock. Based on data from MarketBeat.com, Johnson & Johnson currently has an average rating of \"Moderate Buy\" and a consensus price target of $232.70. [...] Finally, Bank of America increased their price target on Johnson & Johnson from $220.00 to $221.00 and gave the stock a \"neutral\" rating in a research note on Thursday, January 22nd. One equities research analyst has rated the stock with a Strong Buy rating, seventeen have assigned a Buy rating and nine have given a Hold rating to the stock. Based on data from MarketBeat.com, Johnson & Johnson currently has an average rating of \"Moderate Buy\" and a consensus price target of $232.70. [...] Finally, Bank of America increased their price target on Johnson & Johnson from $220.00 to $221.00 and gave the stock a \"neutral\" rating in a research note on Thursday, January 22nd. One equities research analyst has rated the stock with a Strong Buy rating, seventeen have assigned a Buy rating and nine have given a Hold rating to the stock. Based on data from MarketBeat.com, Johnson & Johnson currently has an average rating of \"Moderate Buy\" and a consensus price target of $232.70."^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.proactiveinvestors.com_companies_news_1086021_johnson-johnson-reports-q4-earnings-beat-issues-2026-guidance-above-forecasts-1086021.html> a ns1:NewsItem ;
+    rdfs:label "Johnson & Johnson reports Q4 earnings beat, issues 2026 ..."^^xsd:string ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:confidence 0.9995523 ;
+    ns1:createdAt "2026-02-22T10:00:24.104496+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.proactiveinvestors.com/companies/news/1086021/johnson-johnson-reports-q4-earnings-beat-issues-2026-guidance-above-forecasts-1086021.html"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment """# Johnson & Johnson reports Q4 earnings beat, issues 2026 guidance above forecasts
+
+Published: 09:14 21 Jan 2026 EST
+
+Johnson & Johnson - Johnson & Johnson reports Q4 earnings beat, issues 2026 guidance above forecasts
+
+Johnson & Johnson (NYSE:JNJ) reported fourth quarter and full-year 2025 results that came in above market expectations and issued 2026 guidance that was modestly ahead forecasts.
+
+For Q4, Johnson & Johnson reported sales of $24.6 billion, representing reported growth of 9.1% year-over-year and operational growth of 7.1%. This beat estimates of $24.1 billion.
+
+Earnings per share were $2.10, while adjusted EPS totaled $2.46, including a $0.10 impact related to the acquisition of Halda Therapeutics, above the $2.44 expected. [...] ###### About the publisher
+
+Proactive financial news and online broadcast teams provide fast, accessible, informative and actionable business and finance news content to a global investment audience. All our content is produced independently by our experienced and qualified teams of news journalists.
+
+Proactive news team spans the world’s key finance and investing hubs with bureaus and studios in London, New York, Toronto, Vancouver, Sydney and Perth.
+
+We are experts in medium and small-cap markets, we also keep our community up to date with blue-chip companies, commodities and broader investment stories. This is content that excites and engages motivated private investors. [...] “Last year kicked off a new era of accelerated growth, driven by medical innovation that is transforming lives in our six key businesses: Oncology, Immunology, Neuroscience, Cardiovascular, Surgery, and Vision. In each of these important areas, our leadership is expanding driven by game-changing science and technology.”
+
+Looking ahead, Johnson & Johnson forecast 2026 reported sales of $100 billion to $101 billion, with a midpoint of $100.5 billion, implying growth of about 6.7%. The company guided to adjusted diluted EPS of $11.43 to $11.63, with a midpoint of $11.53. Both figures were slightly above Street estimates."""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.theglobeandmail.com_investing_markets_stocks_JNJ_pressreleases_37213256_johnson-johnson-quietly-triggers-a-trend-following-buy-signal_> a ns1:NewsItem ;
+    rdfs:label "Johnson & Johnson Quietly Triggers a Trend Following Buy Signal"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:confidence 0.99879336 ;
+    ns1:createdAt "2026-02-22T10:00:24.117216+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.theglobeandmail.com/investing/markets/stocks/JNJ/pressreleases/37213256/johnson-johnson-quietly-triggers-a-trend-following-buy-signal/"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment """The company is a Dividend King with over 60 years of annual increases to its credit. A low payout ratio of 50% signals that modest, single-digit increases can be sustained for the foreseeable future.
+
+Risks for JNJ shareholders in 2026 include ongoing talc litigation, competition from Stellara biosimilars, and execution risk tied to the expected OTTAVA launch. Talc litigation is being allowed to advance, with the plaintiff’s expert testimony to be allowed. This is a hurdle for the company, but it will be allowed to refute the testimony. Meanwhile, Stelara lost its patent protection in 2025 and will face increasing competition as the year progresses. Sales of Stelara, which accounted for approximately 11.5% of 2024 revenue, fell more than 40% in 2025. [...] ## 
+
+## Latest in
+
+## More
+
+# Johnson & Johnson Quietly Triggers a Trend Following Buy Signal
+
+Stable and calm office environment featuring the Johnson & Johnson logo prominently, highlighting the firm's steady growth.
+
+Stable and calm office environment featuring the Johnson & Johnson logo prominently, highlighting the firm's steady growth.
+
+Johnson & Johnson (NYSE: JNJ), amid the noise of Trump’s Greenland agenda and renewed trade war fears, is quietly executing its healthcare strategy, growing revenue and widening margins, setting its stock up to continue trending higher. A recent earnings release and 2026 guidance update, though strong, triggered a price pullback and a trend-following opportunity.
+
+JNJ stock chart, showing fresh support and a trend-following signal. [...] Management's guidance was good—and likely to be cautious. The company targets 6.7% revenue growth and margin improvement, with both targets above consensus.
+
+Momentum in core segments (specifically with blockbusters like Darzalex) and pipeline advancement, could cause the firm to beat on its own guidance next report.
+
+Lastly, the company reported positive results from several trials and submitted its OTTAVA robotic surgical system for De Novo classification. If approved, it will open a new revenue stream with potential to grow at a high-double-digit rate for several years.
+
+## Johnson & Johnson Results Align With Bullish Analyst Trends"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.tikr.com_blog_exxon-mobil-is-up-39-in-the-last-6-months-heres-what-to-expect-in-2026> a ns1:NewsItem ;
+    rdfs:label "Exxon Mobil Is Up 39% in the Last 6 Months. Here's What to Expect ..."^^xsd:string ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:confidence 0.48177138 ;
+    ns1:createdAt "2026-02-22T10:00:19.471984+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.tikr.com/blog/exxon-mobil-is-up-39-in-the-last-6-months-heres-what-to-expect-in-2026"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment """Earnings durability increasingly depends on mix improvement. Advantaged assets are expected to account for roughly 65% of production by 2030, supporting structurally lower breakevens and higher returns per barrel.   
+  
+Lightweight proppant deployment reached about 25% of wells in 2025 and is expected to approach 50% of new wells by year-end 2026, enhancing recovery efficiency in the Permian.
+
+Structural cost savings of $15 billion through 2025, combined with net debt to EBITDA of 0.56x, reinforce balance sheet flexibility.   
+  
+Carbon capture projects representing roughly 9 million tons per year of CO₂ sequestration capacity and advanced product platforms such as Proxxima and battery anode materials add incremental long-term optionality beyond core oil production. [...] Shares moved higher following the company’s Q4 2025 earnings update, where management reported full-year upstream production averaging 4.7 million oil-equivalent barrels per day, the highest level in more than 40 years.   
+  
+Permian output reached a record 1.8 million barrels per day in the fourth quarter, while Guyana production climbed to roughly 875,000 barrels per day after Yellowtail came online ahead of schedule.   
+  
+CEO Darren Woods stated, “simply put, there is no near-term peak Permian for us,” reinforcing continued volume growth visibility into 2026. [...] Analyst revisions and institutional positioning provided additional confirmation. Scotiabank raised its FY2026 EPS forecast to $5.00 from $4.80 and maintained an Outperform rating, while projecting FY2027 EPS of $7.25.   
+  
+NEOS Investment Management increased its stake by 42.7% to 498,700 shares worth about $56.23 million, Mondrian Investment Partners initiated a new position of 680,989 shares valued at roughly $76.78 million, and Merit Financial Group raised its holdings by 16.5%.   
+  
+Vanguard trimmed its stake by 0.4% but continues to own 429,473,528 shares, representing about 10.07% of Exxon, underscoring sustained large-scale institutional ownership despite selective rebalancing.
+
+Exxon Mobil Corporation stock
+
+Exxon Mobil Guided Valuation Model"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.trefis.com_stock_jnj_articles2_591280_does-johnson-johnson-stock-have-more-upside-2_2026-02-21> a ns1:NewsItem ;
+    rdfs:label "Does Johnson & Johnson Stock Have More Upside? - Trefis"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:confidence 0.99356186 ;
+    ns1:createdAt "2026-02-22T10:00:24.135499+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.trefis.com/stock/jnj/articles2/591280/does-johnson-johnson-stock-have-more-upside-2/2026-02-21"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment """|  | JNJ | S&P Median |
+ --- 
+| Sector | Health Care | – |
+| Industry | Pharmaceuticals | – |
+| PS Ratio | 6.2 | 3.4 |
+| PE Ratio | 21.8 | 25.1 |
+  |  |
+| LTM\\ Revenue Growth | 6.0% | 6.5% |
+| 3Y Average Annual Revenue Growth | 2.6% | 5.5% |
+  |  |
+| LTM\\ Operating Margin | 27.2% | 18.8% |
+| 3Y Average Operating Margin | 25.6% | 18.3% |
+| LTM\\ Op Cash Flow Margin | 26.0% | 20.7% |
+| 3Y Average Op Cash Flow Margin | 26.7% | 20.1% |
+  |  |
+| DE Ratio | 8.2% | 20.3% |
+
+\\LTM: Last Twelve Months
+
+The Bear View & The Current Investment Debate
+
+The current investment debate on JNJis centered around: Can accelerating growth from the innovative pipeline (Oncology, MedTech) fully offset the material revenue erosion from Stelara’s loss of exclusivity and absorb major litigation/regulatory risks? [...] Trefis
+
+# Does Johnson & Johnson Stock Have More Upside?
+
+JNJ: Johnson & Johnson logo
+
+Johnson & Johnson (JNJ) stock is at an interesting point right now. It has strong momentum, and if you bet on it, you are betting on a company with strong margin, good cash flow, low-debt capital structure, and good tailwinds. But is that enough?
+
+Why Bet On JNJ Now?
+
+The core long thesis rests on the accelerating, volume-led growth of the high-margin Innovative Medicine portfolio (led by Darzalex, Carvykti, Tremfya) being potent enough to absorb the significant revenue headwind from the Stelara biosimilar erosion and still drive overall corporate growth and margin stability.
+
+How Do The Fundamentals Look?
+
+Below is a quick comparison of JNJ fundamentals with S&P medians. [...] You can evaluate more on which view to bet on by visiting JNJ Investment Highlights & Full Analysis
+
+JNJ Is Just One of Several Such Stocks
+
+You could also check out:
+
+We chose these stocks using the following criteria:
+
+A portfolio that was built starting 12/31/2016 with stocks that fulfill the criteria above would have performed as follows:
+
+Protect Capital By Moving Beyond Single Stocks
+
+Don’t let short-term market noise derail your long-term goals. A professional wealth framework helps you stay disciplined, turning volatility into opportunity."""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.youtube.com_watch?v=T6liJ2MgWRQ> a ns1:NewsItem ;
+    rdfs:label "Exxon Dividend Alert: Get Paid While Tech Burns - YouTube"^^xsd:string ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:confidence 0.12394791 ;
+    ns1:createdAt "2026-02-22T10:00:19.492207+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.youtube.com/watch?v=T6liJ2MgWRQ"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment "I will walk you through Exxon's 2025 earnings, dividend growth, valuation, and key risks ... 04:15 - Recent Developments 07:06 - Valuation"^^xsd:string .
+
+ex:Session_research_1 a ex:Session ;
+    ex:hasDeliberativeContext ex:DeliberativeContext_research_1 ;
+    ex:hasProfile ex:InvestorProfile_grounding ;
+    ex:hasStrategy ex:QuantitativeStrategy_e7443837_3f1478d5 ;
+    ex:hasThesis ex:InvestmentThesis_b404524f_c0fa1cfb ;
+    ex:hasUser user:Alex ;
+    ex:lastUserMessage "Quiero invertir en tecnológicas con riesgo medio a 5 años." ;
+    ex:latestProfileRun ex:ProfileRun_grounding .
+
+ex:WorkingSet_research_1 ns1:includes ex:Company_JNJ,
+        ex:Company_JPM,
+        ex:Company_XOM .
+
+ex:InvestmentThesis_b404524f_c0fa1cfb a ns1:InvestmentThesis ;
+    ns1:createdAt "2026-02-22T10:00:43.452937+00:00"^^xsd:dateTime ;
+    ns1:thesisContent """### Investment Thesis
+
+#### Summary
+This investment thesis aims to provide a structured approach to evaluating potential investment opportunities within a defined universe of companies. The focus will be on identifying companies with strong growth potential, solid financial health, and favorable market conditions. The thesis will outline key assumptions, catalysts, risks, and criteria for entry and exit, along with suggested next steps for analysis.
+
+#### Assumptions
+1. **Market Conditions**: The overall market will remain stable or show moderate growth, allowing for capital appreciation.
+2. **Company Performance**: Selected companies will demonstrate consistent revenue growth and profitability.
+3. **Economic Indicators**: Key economic indicators (e.g., GDP growth, unemployment rates, inflation) will remain favorable for business operations.
+4. **Sector Trends**: The sectors in which the companies operate will experience positive trends, driving demand for their products/services.
+
+#### Catalysts
+1. **Earnings Reports**: Upcoming quarterly earnings reports that exceed market expectations could drive stock prices higher.
+2. **Product Launches**: New product launches or innovations that capture market share and enhance revenue streams.
+3. **Mergers and Acquisitions**: Strategic acquisitions that enhance competitive positioning and operational efficiencies.
+4. **Regulatory Changes**: Favorable regulatory changes that benefit the companies or their sectors.
+
+#### Risks
+1. **Market Volatility**: Economic downturns or market corrections could negatively impact stock prices.
+2. **Operational Risks**: Issues related to supply chain disruptions, management changes, or operational inefficiencies.
+3. **Competitive Pressure**: Increased competition that could erode market share and profit margins.
+4. **Regulatory Risks**: Changes in regulations that could adversely affect business operations or profitability.
+
+#### What Would Change Your Mind
+1. **Deteriorating Financials**: A significant decline in revenue or profitability metrics.
+2. **Negative Market Sentiment**: A shift in market sentiment that leads to a broader sell-off in the sector.
+3. **Emerging Competition**: The emergence of a strong competitor that disrupts the market dynamics.
+4. **Macroeconomic Shifts**: Major economic changes (e.g., recession, inflation spikes) that adversely affect the investment thesis.
+
+#### Entry Criteria
+1. **Valuation Metrics**: Target companies should be trading at attractive valuation multiples (e.g., P/E ratio below industry average).
+2. **Growth Indicators**: Positive revenue growth trends over the past few quarters.
+3. **Technical Indicators**: Favorable technical analysis signals (e.g., moving averages, RSI).
+4. **Analyst Ratings**: Majority of analysts should have a "buy" or "strong buy" rating on the stock.
+
+#### Exit Criteria
+1. **Target Price Achievement**: The stock reaches a predetermined target price based on valuation analysis.
+2. **Deterioration of Fundamentals**: A significant decline in key financial metrics or outlook.
+3. **Market Conditions**: A shift in market conditions that suggests a potential downturn.
+4. **Rebalancing**: Portfolio rebalancing based on changes in investment strategy or risk tolerance.
+
+#### Suggested Analysis Next Steps
+1. **Data to Fetch**:
+   - Historical financial statements (income statement, balance sheet, cash flow statement).
+   - Analyst reports and ratings.
+   - Market and sector performance data.
+   - Economic indicators relevant to the sectors of interest.
+
+2. **Metrics to Compute**:
+   - Valuation ratios (P/E, P/B, EV/EBITDA).
+   - Growth rates (CAGR for revenue and earnings).
+   - Profitability ratios (ROE, ROA, gross margin).
+   - Debt metrics (debt-to-equity ratio, interest coverage ratio).
+
+By following this structured investment thesis, investors can make informed decisions based on a comprehensive analysis of potential investment opportunities."""^^xsd:string ;
+    ns1:thesisStatus "Finalized"^^xsd:string .
+
+ex:ProfileRun_grounding a ex:ProfileRun ;
+    ex:producedProfile ex:InvestorProfile_grounding .
+
+ex:QuantitativeStrategy_e7443837_3f1478d5 a ns1:QuantitativeStrategy ;
+    ns1:createdAt "2026-02-22T10:00:15.293235+00:00"^^xsd:dateTime ;
+    ns1:rationale "The investor profile indicates a medium risk level, which suggests moderate constraints. A maximum P/E of 20.0 allows for some growth potential while maintaining a reasonable valuation. A minimum market cap of 50 million ensures a focus on more established companies, balancing risk and stability."^^xsd:string ;
+    ns1:targetMaxPE 20.0 ;
+    ns1:targetMinCap 50000000 .
+
+ex:SectorIndustry_ENERGY a ns1:SectorIndustry ;
+    rdfs:label "ENERGY" .
+
+ex:SectorIndustry_FINANCIAL_SERVICES a ns1:SectorIndustry ;
+    rdfs:label "FINANCIAL SERVICES" .
+
+ex:SectorIndustry_HEALTHCARE a ns1:SectorIndustry ;
+    rdfs:label "HEALTHCARE" .
+
+ex:InvestorProfile_grounding a ns1:InvestorProfile ;
+    ex:preferredSector "Tech" ;
+    ns1:riskLevel "Medium" .
+
+ex:Company_JNJ a ns1:Company ;
+    ns1:createdAt "2026-02-22T10:00:15.494671+00:00"^^xsd:dateTime ;
+    ns1:inSector ex:SectorIndustry_HEALTHCARE ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment "Johnson & Johnson (J&J) is an American multinational corporation founded in 1886 that develops medical devices, pharmaceuticals, and consumer packaged goods. Its common stock is a component of the Dow Jones Industrial Average and the company is ranked No. 36 on the 2021 Fortune 500 list of the largest United States corporations by total revenue. Johnson & Johnson is one of the world's most valuable companies, and is one of only two U.S.-based companies that has a prime credit rating of AAA, higher than that of the United States government."^^xsd:string .
+
+ex:Company_JPM a ns1:Company ;
+    ns1:createdAt "2026-02-22T10:00:15.479925+00:00"^^xsd:dateTime ;
+    ns1:inSector ex:SectorIndustry_FINANCIAL_SERVICES ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment "JPMorgan Chase & Co. is an American multinational investment bank and financial services holding company headquartered in New York City. JPMorgan Chase is incorporated in Delaware. As a Bulge Bracket bank, it is a major provider of various investment banking and financial services. It is one of America's Big Four banks, along with Bank of America, Citigroup, and Wells Fargo. JPMorgan Chase is considered to be a universal bank and a custodian bank. The J.P. Morgan brand is used by the investment banking, asset management, private banking, private wealth management, and treasury services divisions."^^xsd:string .
+
+ex:Company_XOM a ns1:Company ;
+    ns1:createdAt "2026-02-22T10:00:15.488260+00:00"^^xsd:dateTime ;
+    ns1:inSector ex:SectorIndustry_ENERGY ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment "Exxon Mobil Corporation, stylized as ExxonMobil, is an American multinational oil and gas corporation headquartered in Irving, Texas. It is the largest direct descendant of John D. Rockefeller's Standard Oil, and was formed on November 30, 1999 by the merger of Exxon (formerly the Standard Oil Company of New Jersey) and Mobil (formerly the Standard Oil Company of New York). ExxonMobil's primary brands are Exxon, Mobil, Esso, and ExxonMobil Chemical. ExxonMobil is incorporated in New Jersey."^^xsd:string .
+
