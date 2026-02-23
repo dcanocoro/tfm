@@ -13,6 +13,7 @@ from app.agent.symbolic.semantic_extractor import SemanticExtractor
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.agent.common.executor import ToolExecutor
 from app.agent.symbolic.workbench import WorkbenchAPI, WorkbenchSnapshotBuilder
+from app.tools.neural.context import ToolContext
 from app.schemas.events import StatusUpdate, ToolStart, ToolEnd, AnswerDelta, AnswerFinal, ErrorEvent
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,15 @@ class SymbolicEngine:
         
         # 1. Instantiate Belief Base per session (Load/Create)
         belief_base = BeliefBase(session_id=session_id)
+        # Keep all symbolic components on the same session-scoped BeliefBase.
+        # Without this, tools can read a stale/default graph via singleton context.
+        if getattr(self.tool_executor, "ctx", None) is not None:
+            self.tool_executor.ctx = ToolContext(
+                belief_base=belief_base,
+                llm_client=self.tool_executor.ctx.llm_client,
+            )
+        if hasattr(self.retriever, "belief_base"):
+            self.retriever.belief_base = belief_base
         belief_base.update("PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:latestThesisRun ?o }", target="world")
         
         # [FIX] Persist lastUserMessage to ensure OP1 feasibility

@@ -90,11 +90,11 @@ class OperatorSpec(BaseModel):
     id: str
     description: str
     tool_name: str            # Nombre de la función en el ToolRegistry
-    
+
     # Lógica Simbólica
     precondition: str         # SPARQL ASK: ¿Puedo ejecutar esto ahora?
     argument_query: str       # SPARQL SELECT: ¿Qué datos necesito?
-    
+
     # Mapeo
     inputs: List[InputBinding]
     output_template: GraphTemplate
@@ -144,18 +144,31 @@ GOALS = [
 # ==========================================
 # 4. OPERATORS (Espacio de Acciones)
 # ==========================================
-# Flujo Mínimo: Profile -> Strategy -> Screen -> Analyze -> Thesis
+#
+# Grafo de dependencias (blackboard):
+#
+#   OP1 → OP2 → OP3 ─┬─→ OP4 (news)  ⚡ ──┬──→ OP6 (tesis)
+#                      │                     │
+#                      └─→ OP5 (metrics) ⚡ ─┘
+#
+# OP4 y OP5 son independientes entre sí (ambos feasible tras OP3).
+# OP6 se desbloquea cuando al menos UNO de OP4/OP5 ha producido datos.
+# El PRIORITY_MAP del planner resuelve el orden cuando varios son feasible.
+#
 
 OPERATORS = [
     # ---------------------------------------------------------
     # OP 1: Grounding / Entender al Usuario
     # ---------------------------------------------------------
+    # Lee:   lastUserMessage
+    # Escribe: fin:InvestorProfile → sesión
+    # ---------------------------------------------------------
     OperatorSpec(
         id="ExtractInvestorProfile",
         description="Extrae el perfil de inversor del texto del usuario.",
         tool_name="parse_investor_profile",
-        
-        # Precondición: Tenemos input del usuario, pero NO tenemos un perfil creado en esta sesión.
+
+        # Precondición: Hay mensaje del usuario Y no hay perfil en la sesión.
         precondition="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -164,8 +177,8 @@ OPERATORS = [
                 FILTER NOT EXISTS { ?s ex:hasProfile ?p }
             }
         """,
-        
-        # Args: Sacar el texto del usuario
+
+        # Args: texto crudo del usuario
         argument_query="""
             PREFIX ex: <http://fin-agent.org/memory/>
             SELECT ?msg WHERE { ?s a ex:Session ; ex:lastUserMessage ?msg . }
@@ -173,8 +186,8 @@ OPERATORS = [
         inputs=[
             InputBinding(query_variable="msg", arg_name="user_text", strategy="FIRST")
         ],
-        
-        # Lifting: Crear nodo InvestorProfile y anclarlo a la sesión
+
+        # Lifting: crear InvestorProfile anclado a la sesión
         output_template=GraphTemplate(
             root_class="fin:InvestorProfile",
             session_link_predicate="ex:hasProfile",
@@ -190,22 +203,32 @@ OPERATORS = [
     # ---------------------------------------------------------
     # OP 2: Planificación / Estrategia
     # ---------------------------------------------------------
+    # Lee:   fin:InvestorProfile (riesgo, horizonte, liquidez)
+    # Escribe: fin:QuantitativeStrategy → sesión
+    # ---------------------------------------------------------
     OperatorSpec(
         id="FormulateStrategy",
         description="Traduce el perfil abstracto en reglas numéricas de filtrado.",
         tool_name="create_quant_strategy",
-        
-        # Precondición: Tenemos perfil, pero NO estrategia.
+
+        # Precondición DEFENSIVA: hay perfil Y (no hay estrategia O la estrategia
+        # existente carece de parámetros clave — caso de fallback/defaults vacíos).
+        # Esto captura el caso donde create_quant_strategy devolvió defaults
+        # por un fallo de parsing (sector=null, rationale con "Failed to parse").
         precondition="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
                 ?s ex:hasProfile ?p .
-                FILTER NOT EXISTS { ?s ex:hasStrategy ?st }
+                FILTER NOT EXISTS {
+                    ?s ex:hasStrategy ?st .
+                    ?st fin:targetMaxPE ?pe .
+                    ?st fin:targetMinCap ?cap .
+                }
             }
         """,
-        
-        # Args: Construimos un JSON "fake" concatenando propiedades RDF para la herramienta
+
+        # Args: atributos del perfil como JSON sintético
         argument_query="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -215,7 +238,7 @@ OPERATORS = [
                 OPTIONAL { ?p fin:timeHorizon ?horizon }
                 OPTIONAL { ?p fin:liquidityNeeds ?liq }
                 BIND(CONCAT(
-                    '{"risk_level": "', COALESCE(?risk, "medium"), '", ', 
+                    '{"risk_level": "', COALESCE(?risk, "medium"), '", ',
                     '"time_horizon_years": ', COALESCE(STR(?horizon), "5"), ', ',
                     '"liquidity_needs": "', COALESCE(?liq, "medium"), '"}'
                 ) as ?profile_json)
@@ -224,8 +247,8 @@ OPERATORS = [
         inputs=[
             InputBinding(query_variable="profile_json", arg_name="profile_json")
         ],
-        
-        # Lifting: Guardar los parámetros de la estrategia y anclarla a la sesión
+
+        # Lifting: crear QuantitativeStrategy anclada a la sesión
         output_template=GraphTemplate(
             root_class="fin:QuantitativeStrategy",
             session_link_predicate="ex:hasStrategy",
@@ -241,12 +264,15 @@ OPERATORS = [
     # ---------------------------------------------------------
     # OP 3: Percepción / Screening (Build Universe)
     # ---------------------------------------------------------
+    # Lee:   fin:QuantitativeStrategy (PE, Cap, Sector)
+    # Escribe: fin:Company → WorkingSet
+    # ---------------------------------------------------------
     OperatorSpec(
         id="BuildUniverse",
         description="Busca empresas que cumplan la estrategia.",
         tool_name="screen_companies",
-        
-        # Precondición: Tenemos estrategia, pero el WorkingSet está vacío de candidatos.
+
+        # Precondición: hay estrategia Y el WorkingSet está vacío.
         precondition="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -257,8 +283,8 @@ OPERATORS = [
                 FILTER NOT EXISTS { ?ctx fin:workingSet ?ws . ?ws fin:includes ?c . }
             }
         """,
-        
-        # Args: Extraer los números de la estrategia
+
+        # Args: límites de la estrategia
         argument_query="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -274,8 +300,9 @@ OPERATORS = [
             InputBinding(query_variable="pe", arg_name="max_pe"),
             InputBinding(query_variable="cap", arg_name="min_market_cap"),
             InputBinding(query_variable="sec", arg_name="sector"),
-            InputBinding(query_variable="limit", arg_name="limit", strategy="FIRST") 
+            InputBinding(query_variable="limit", arg_name="limit", strategy="FIRST")
         ],
+
         output_template=GraphTemplate(
             root_class="fin:Company",
             id_strategy="stable",
@@ -290,18 +317,24 @@ OPERATORS = [
     ),
 
     # ---------------------------------------------------------
-    # OP 4: Web Intelligence (Busqueda Externa)
+    # OP 4: Web Intelligence (Búsqueda Externa)              ⚡
+    # ---------------------------------------------------------
+    # PARALELO con OP5: ambos se desbloquean tras OP3.
+    # No depende de OP5 ni viceversa.
+    #
+    # Lee:   fin:Company del WorkingSet (sin NewsItem)
+    # Escribe: fin:NewsItem → vinculado a Company
     # ---------------------------------------------------------
     OperatorSpec(
         id="WebSearchCompany",
         description="Busca noticias recientes de la empresa usando Tavily y las guarda en el grafo.",
         tool_name="web_search_company",
 
-        # --- Semantic Lifting Simplificado ---
-        extraction_mode="none", # Saltamos el LLM. Mapeamos el JSON directo de la herramienta.
+        extraction_mode="none",
         staging_on_fail=True,
 
-        # Precondición: Hay empresa en el WorkingSet, pero sin noticias asignadas.
+        # Precondición: hay empresa en WS sin noticias vinculadas.
+        # Independiente de la existencia de métricas (OP5).
         precondition="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -314,7 +347,7 @@ OPERATORS = [
             }
         """,
 
-        # Argumentos: Solo necesitamos el ticker (y opcionalmente el nombre)
+        # Args: ticker de UNA empresa sin noticias
         argument_query="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -324,9 +357,6 @@ OPERATORS = [
                 ?ws fin:includes ?c .
                 ?c a fin:Company ; fin:ticker ?ticker .
                 OPTIONAL { ?c fin:companyName ?company_name }
-                
-                # --- EL FIX ESTÁ AQUÍ ---
-                # Excluimos explícitamente las empresas que ya tienen un NewsItem vinculado
                 FILTER NOT EXISTS { ?news fin:aboutEntity ?c ; a fin:NewsItem }
             } LIMIT 1
         """,
@@ -335,13 +365,10 @@ OPERATORS = [
             InputBinding(query_variable="company_name", arg_name="company_name", strategy="COALESCE")
         ],
 
-        # Lifting Directo: El JSON de Tavily se convierte en nodos NewsItem vinculados a la Company
         output_template=GraphTemplate(
             root_class="fin:NewsItem",
-            id_fields=["url"], # Usa la URL de la noticia para evitar duplicados exactos
+            id_fields=["url"],
             id_strategy="stable",
-            
-            # Vincula la noticia a la Empresa existente buscando por el ticker inyectado
             cross_references=[
                 CrossReferenceRule(
                     source_predicate="fin:ticker",
@@ -350,26 +377,32 @@ OPERATORS = [
                     link_predicate="fin:aboutEntity"
                 )
             ],
-            
-            # Mapeo plano del JSON de Tavily a triples RDF
             attributes=[
                 LiftingRule(json_path="title", ontology_predicate="rdfs:label"),
                 LiftingRule(json_path="url", ontology_predicate="fin:sourceUrl"),
                 LiftingRule(json_path="content", ontology_predicate="rdfs:comment"),
                 LiftingRule(json_path="score", ontology_predicate="fin:confidence", data_type="decimal"),
-                LiftingRule(json_path="ticker", ontology_predicate="fin:ticker") # Gatilla la CrossReferenceRule
+                LiftingRule(json_path="ticker", ontology_predicate="fin:ticker")
             ]
         )
     ),
+
     # ---------------------------------------------------------
-    # OP 5: Analisis / Metricas (Populate Data)
+    # OP 5: Análisis / Métricas (Populate Data)               ⚡
+    # ---------------------------------------------------------
+    # PARALELO con OP4: ambos se desbloquean tras OP3.
+    # No depende de OP4 ni viceversa.
+    #
+    # Lee:   todos los fin:Company del WorkingSet
+    # Escribe: fin:MarketMetric → vinculado a Company
     # ---------------------------------------------------------
     OperatorSpec(
         id="AnalyzeUniverse",
         description="Calcula métricas detalladas para el universo seleccionado.",
         tool_name="analyze_universe_metrics",
-        
-        # Precondición: Tenemos compañías en el WorkingSet, pero NO tienen datos recientes (Observation).
+
+        # Precondición: hay empresas en WS sin métricas vinculadas.
+        # Independiente de la existencia de noticias (OP4).
         precondition="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -380,8 +413,8 @@ OPERATORS = [
                 FILTER NOT EXISTS { ?obs fin:aboutEntity ?c ; a fin:MarketMetric }
             }
         """,
-        
-        # Args: Pasar TODOS los tickers (Strategy: ALL)
+
+        # Args: TODOS los tickers del WorkingSet
         argument_query="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -395,15 +428,13 @@ OPERATORS = [
         inputs=[
             InputBinding(query_variable="ticker", arg_name="tickers", strategy="ALL")
         ],
-        
-        # Lifting: Crear Nodos Observation (Métricas) y vincularlos al nodo Company existente.
-        # La herramienta devuelve: [{"symbol": "AAPL", "metric_name": "total_return", "value": 0.5}, ...]
+
         output_template=GraphTemplate(
             root_class="fin:MarketMetric",
             id_fields=["symbol", "metric_name"],
             cross_references=[
                 CrossReferenceRule(
-                    source_predicate="fin:ticker",   # valor mapeado desde json_path="symbol"
+                    source_predicate="fin:ticker",
                     lookup_class="fin:Company",
                     lookup_predicate="fin:ticker",
                     link_predicate="fin:aboutEntity"
@@ -418,34 +449,60 @@ OPERATORS = [
     ),
 
     # ---------------------------------------------------------
-    # OP 6: Articulación / Tesis Final
+    # OP 6: Articulación / Tesis Final                        🔓
+    # ---------------------------------------------------------
+    # RELAJADA: no exige métricas obligatoriamente.
+    # Basta con que haya Companies en el WS y al menos algún
+    # dato de enriquecimiento (métricas O noticias).
+    # Esto permite generar tesis incluso si la web search o el
+    # cálculo de métricas fallan parcialmente.
+    #
+    # Lee:   contexto completo materializado (perfil, estrategia,
+    #        empresas, métricas, noticias) — lo que haya disponible.
+    # Escribe: fin:InvestmentThesis con status "Finalized" → sesión
     # ---------------------------------------------------------
     OperatorSpec(
         id="GenerateThesis",
-        description="Genera el documento final de tesis.",
+        description="Genera el documento final de tesis de inversión.",
         tool_name="materialize_and_generate_thesis",
-        
-        # Precondición: Tenemos métricas calculadas, falta la tesis.
+
+        # Precondición RELAJADA: hay empresas en el WS con al menos
+        # algún dato de enriquecimiento (métrica O noticia) Y no hay
+        # tesis finalizada aún.
+        # La herramienta materialize_and_generate_thesis ya maneja
+        # gracefully los datos faltantes con fallbacks internos.
         precondition="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?obs a fin:MarketMetric . # Hay datos
-                FILTER NOT EXISTS { 
-                    ?t a fin:InvestmentThesis .
-                    ?t fin:thesisStatus ?status .
+                ?s ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:workingSet ?ws .
+                ?ws fin:includes ?c .
+                ?c a fin:Company .
+                # Al menos UN dato de enriquecimiento (métrica O noticia)
+                {
+                    ?enrich a fin:MarketMetric ;
+                            fin:aboutEntity ?c .
+                }
+                UNION
+                {
+                    ?enrich a fin:NewsItem ;
+                            fin:aboutEntity ?c .
+                }
+                # No hay tesis finalizada
+                FILTER NOT EXISTS {
+                    ?t a fin:InvestmentThesis ;
+                       fin:thesisStatus ?status .
                     FILTER(STR(?status) = "Finalized")
                 }
             }
         """,
-        
-        # Args: Esta herramienta "Macro" lee la DB/Grafo internamente, no necesita args explícitos del binding
-        # pero necesitamos pasarle el Contexto (que el Executor inyecta automáticamente).
-        # Usamos una query dummy.
+
+        # Args: query dummy — la herramienta materializa el grafo internamente
         argument_query="SELECT ?dummy WHERE { BIND('true' as ?dummy) }",
         inputs=[],
-        
-        # Lifting: Guardar el texto de la tesis y anclarla a la sesión
+
+        # Lifting: crear InvestmentThesis anclada a la sesión
         output_template=GraphTemplate(
             root_class="fin:InvestmentThesis",
             session_link_predicate="ex:hasThesis",

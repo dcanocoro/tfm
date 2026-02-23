@@ -1,4 +1,6 @@
 # memory/belief.py
+import os
+import pathlib
 from rdflib import Graph, Literal, RDF, URIRef, Namespace
 from rdflib.namespace import OWL, RDFS, XSD
 import logging
@@ -15,8 +17,10 @@ class BeliefBase:
         
         # Define file paths
         self.tbox_file = tbox_file
-        self.world_file = f"world_{session_id}.ttl"
-        self.workbench_file = f"workbench_{session_id}.ttl"
+        _ttl_dir = pathlib.Path(os.getenv("TTL_OUTPUT_DIR", "data/memory"))
+        _ttl_dir.mkdir(parents=True, exist_ok=True)
+        self.world_file = str(_ttl_dir / f"world_{session_id}.ttl")
+        self.workbench_file = str(_ttl_dir / f"workbench_{session_id}.ttl")
         
         # Initialize graphs
         self.tbox_graph = Graph()
