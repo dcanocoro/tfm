@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     DB_PORT: int = Field(5432, env="DB_PORT")
     DB_NAME: str = Field("app.db", env="DB_NAME")
     LOG_DB_NAME: str = Field("log.db", env="LOG_DB_NAME")
+    ttl_output_dir: str = Field("data/memory", env="ttl_output_dir")
 
     @computed_field
     @property
@@ -38,6 +39,6 @@ class Settings(BaseSettings):
             return f"postgresql+psycopg2://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.LOG_DB_NAME}"
         return f"sqlite:///{self.LOG_DB_NAME}"
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
 settings = Settings()

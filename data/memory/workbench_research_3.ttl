@@ -1,0 +1,47 @@
+@prefix ex: <http://fin-agent.org/memory/> .
+@prefix ns1: <http://fin-agent.org/ontology/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:DeliberativeContext_research_3 a ns1:DeliberativeContext ;
+    ex:createdAt "2026-02-23T18:54:24.010214+00:00"^^xsd:dateTime ;
+    ns1:activeGoals ex:ActiveGoal_research_3_14d9f2c1,
+        ex:ActiveGoal_research_3_57df7f3d,
+        ex:ActiveGoal_research_3_6b7b34a6,
+        ex:ActiveGoal_research_3_806e735e,
+        ex:ActiveGoal_research_3_b7042f49 ;
+    ns1:conversationIntent ex:ConversationIntent_research_3_fb75877f ;
+    ns1:workingSet ex:WorkingSet_research_3 .
+
+ex:ActiveGoal_research_3_14d9f2c1 a ns1:ActiveGoal ;
+    ns1:goalState "Satisfied" ;
+    ns1:goalType "EnrichmentReady" ;
+    ns1:priority 0.6 .
+
+ex:ActiveGoal_research_3_57df7f3d a ns1:ActiveGoal ;
+    ns1:goalState "Satisfied" ;
+    ns1:goalType "StrategyReady" ;
+    ns1:priority 0.8 .
+
+ex:ActiveGoal_research_3_6b7b34a6 a ns1:ActiveGoal ;
+    ns1:goalState "Satisfied" ;
+    ns1:goalType "ThesisGenerated" ;
+    ns1:priority 1.0 .
+
+ex:ActiveGoal_research_3_806e735e a ns1:ActiveGoal ;
+    ns1:goalState "Satisfied" ;
+    ns1:goalType "UniverseReady" ;
+    ns1:priority 0.7 .
+
+ex:ActiveGoal_research_3_b7042f49 a ns1:ActiveGoal ;
+    ns1:goalState "Satisfied" ;
+    ns1:goalType "ProfileReady" ;
+    ns1:priority 0.9 .
+
+ex:ConversationIntent_research_3_fb75877f a ns1:ConversationIntent ;
+    ex:intentType "GenerateThesis" ;
+    ex:interestedInSector "Tech" ;
+    ex:riskLevel "Medium" ;
+    ex:summary "Quiero invertir en empresas del sector tecnológico con un perfil de riesgo medio a un plazo de 5 años." .
+
+ex:WorkingSet_research_3 a ns1:WorkingSet .
+

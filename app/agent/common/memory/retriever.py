@@ -77,14 +77,20 @@ class SemanticRetriever:
         No reasoning, just extraction.
         """
         prompt = (
-            "You are a precise data extractor. Extract the user's risk profile and preferences from the text.\n"
+            "You are a precise intent extractor for an investment assistant.\n"
             "Return valid JSON only.\n"
             "Format:\n"
             "{\n"
-            "  \"risk_level\": \"High\" | \"Medium\" | \"Low\",\n"
+            "  \"intent_type\": \"GenerateThesis\" | \"FullAnalysis\" | \"ExplainTicker\" | \"CompanyQuery\" | \"UpdateProfile\" | \"AdjustRisk\",\n"
+            "  \"summary\": string,\n"
+            "  \"risk_level\": \"High\" | \"Medium\" | \"Low\" | null,\n"
             "  \"sectors\": [\"Tech\", \"Healthcare\", ...],\n"
-            "  \"investment_amount\": number | null\n"
+            "  \"investment_amount\": number | null,\n"
+            "  \"ticker\": string | null\n"
             "}\n"
+            "Rules:\n"
+            "- If uncertain about intent_type, use \"GenerateThesis\".\n"
+            "- If a ticker/symbol is present, set ticker in uppercase.\n"
             f"User Text: {user_text}"
         )
         
@@ -98,12 +104,29 @@ class SemanticRetriever:
             content = self._clean_sparql(content) # Reusing clean method for JSON too
             import json
             data = json.loads(content)
+            data.setdefault("intent_type", "GenerateThesis")
+            data.setdefault("summary", user_text.strip()[:200] or "General inquiry")
+            data.setdefault("sectors", [])
+            if data.get("ticker"):
+                data["ticker"] = str(data["ticker"]).upper()
             logger.info(f"Grounding Extraction: {data}")
             return data
             
         except Exception as e:
             logger.error(f"Grounding failed: {e}")
-            return {}
+            ticker = None
+            for token in user_text.replace("?", " ").replace(",", " ").split():
+                if token.isalpha() and 1 <= len(token) <= 5 and token.upper() == token:
+                    ticker = token
+                    break
+            return {
+                "intent_type": "GenerateThesis",
+                "summary": user_text.strip()[:200] or "General inquiry",
+                "risk_level": None,
+                "sectors": [],
+                "investment_amount": None,
+                "ticker": ticker,
+            }
 
     def _clean_sparql(self, raw_text: str) -> str:
         """Removes markdown code blocks and whitespace."""

@@ -1,0 +1,30 @@
+@prefix ex: <http://fin-agent.org/memory/> .
+@prefix ns1: <http://fin-agent.org/ontology/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix user: <http://fin-agent.org/user/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:Session_research_4 a ex:Session ;
+    ex:hasDeliberativeContext ex:DeliberativeContext_research_4 ;
+    ex:hasProfile ex:InvestorProfile_grounding ;
+    ex:hasUser user:Alex ;
+    ex:lastUserMessage "Dame información sobre Nvidia" ;
+    ex:latestProfileRun ex:ProfileRun_grounding .
+
+ex:WorkingSet_research_4 ns1:includes ex:Company_NVDA .
+
+ex:Company_NVDA a ns1:Company ;
+    ns1:companyName "NVDA"^^xsd:string ;
+    ns1:createdAt "2026-02-23T19:09:41.579359+00:00"^^xsd:dateTime ;
+    ns1:inSector ex:SectorIndustry_Unknown ;
+    ns1:ticker "NVDA"^^xsd:string ;
+    rdfs:comment "Focus entity resolved for NVDA."^^xsd:string .
+
+ex:ProfileRun_grounding a ex:ProfileRun ;
+    ex:producedProfile ex:InvestorProfile_grounding .
+
+ex:SectorIndustry_Unknown a ns1:SectorIndustry ;
+    rdfs:label "Unknown" .
+
+ex:InvestorProfile_grounding a ns1:InvestorProfile .
+

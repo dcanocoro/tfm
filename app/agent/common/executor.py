@@ -23,6 +23,7 @@ import app.tools.symbolic.analysis as tool_analysis
 import app.tools.symbolic.thesis as tool_thesis
 import app.tools.symbolic.screening as tool_screening
 import app.tools.symbolic.web_search as tool_web_search
+import app.tools.symbolic.goal_ops as tool_goal_ops
 
 TOOL_REGISTRY: Dict[str, Callable] = {
     "generate_answer": tool_answer.generate_answer,
@@ -39,6 +40,8 @@ TOOL_REGISTRY: Dict[str, Callable] = {
     "analyze_universe_metrics": tool_analysis.analyze_universe_metrics,
     "materialize_and_generate_thesis": tool_thesis.materialize_and_generate_thesis,
     "web_search_company": tool_web_search.web_search_company,
+    "resolve_focus_entity": tool_goal_ops.resolve_focus_entity,
+    "ask_clarifying_question": tool_goal_ops.ask_clarifying_question,
 }
 
 
@@ -123,3 +126,4 @@ class ToolExecutor:
         except Exception as e:
             self.logger.error("tool_execution_failed", tool_name=tool_name, error=str(e))
             return f"Error executing {tool_name}: {str(e)}"
+

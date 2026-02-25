@@ -261,6 +261,10 @@ fin:workingSet a owl:ObjectProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range fin:WorkingSet .
 
+fin:conversationIntent a owl:ObjectProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range fin:ConversationIntent .
+
 ### ActiveGoal Properties ###
 fin:goalType a owl:DatatypeProperty ;
     rdfs:domain fin:ActiveGoal ;
@@ -275,6 +279,10 @@ fin:goalState a owl:DatatypeProperty ;
 fin:priority a owl:DatatypeProperty ;
     rdfs:domain fin:ActiveGoal ;
     rdfs:range xsd:decimal .
+
+fin:includes a owl:ObjectProperty ;
+    rdfs:domain fin:WorkingSet ;
+    rdfs:range owl:Thing .
 
 ### Gap (Incertainty) Properties ###
 fin:missingField a owl:DatatypeProperty ;

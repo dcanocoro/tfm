@@ -1,0 +1,24 @@
+@prefix ex: <http://fin-agent.org/memory/> .
+@prefix ns1: <http://fin-agent.org/ontology/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:DeliberativeContext_research_4 a ns1:DeliberativeContext ;
+    ex:createdAt "2026-02-23T19:09:38.224764+00:00"^^xsd:dateTime ;
+    ns1:activeGoals ex:ActiveGoal_research_4_024c8b63 ;
+    ns1:conversationIntent ex:ConversationIntent_research_4_00734501 ;
+    ns1:workingSet ex:WorkingSet_research_4 .
+
+ex:ActiveGoal_research_4_024c8b63 a ns1:ActiveGoal ;
+    ex:focusTicker "NVDA" ;
+    ex:paramsJSON "{\"ticker\": \"NVDA\"}" ;
+    ns1:goalState "Satisfied" ;
+    ns1:goalType "ExplainCompany" ;
+    ns1:priority 1.0 .
+
+ex:ConversationIntent_research_4_00734501 a ns1:ConversationIntent ;
+    ex:focusTicker "NVDA" ;
+    ex:intentType "CompanyQuery" ;
+    ex:summary "Solicitar información sobre Nvidia." .
+
+ex:WorkingSet_research_4 a ns1:WorkingSet .
+

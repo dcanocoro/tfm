@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 
 class ActiveGoal(BaseModel):
     id: str
+    uri: Optional[str] = None
     goal_type: str
     priority: float
     state: str = "Open"
@@ -12,6 +13,8 @@ class ConversationIntent(BaseModel):
     summary: str
     risk_level: Optional[str] = None
     sectors: List[str] = Field(default_factory=list)
+    intent_type: Optional[str] = None
+    ticker: Optional[str] = None
 
 class WorkbenchSnapshot(BaseModel):
     """

@@ -1,4 +1,5 @@
-from typing import List, Dict, Optional, Any, Union
+import re
+from typing import List, Dict, Optional, Any, Tuple
 from pydantic import BaseModel, Field
 from rdflib import Namespace
 
@@ -112,6 +113,16 @@ class OperatorSpec(BaseModel):
     staging_on_fail: bool = True
     """If True, failed validation/extraction sends data to workbench instead of aborting."""
 
+class GoalSpec(BaseModel):
+    """Declarative goal specification for goal-driven planning."""
+    id: str
+    description: str
+    condition: str
+    intent_types: List[str] = Field(default_factory=list)
+    operator_bias: List[str] = Field(default_factory=list)
+    subgoals: List[str] = Field(default_factory=list)
+    condition_template: Optional[str] = None
+
 # ==========================================
 # 2. NAMESPACES & CONSTANTS
 # ==========================================
@@ -123,23 +134,171 @@ from .namespaces import FIN, EX, USER
 # ==========================================
 # Definen cuándo el agente ha terminado su trabajo.
 
-GOALS = [
-    {
-        "id": "ThesisGenerated",
-        "description": "Existe una tesis de inversión finalizada en la sesión actual.",
-        "condition": """
+_THESIS_GENERATED_CONDITION = """
+    PREFIX fin: <http://fin-agent.org/ontology/>
+    PREFIX ex: <http://fin-agent.org/memory/>
+    ASK {
+        ?s a ex:Session .
+        ?s ex:hasThesis ?t .
+        ?t a fin:InvestmentThesis .
+        ?t fin:thesisStatus ?status .
+        FILTER(STR(?status) = "Finalized")
+    }
+"""
+
+GOAL_SPECS: Dict[str, GoalSpec] = {
+    "ThesisGenerated": GoalSpec(
+        id="ThesisGenerated",
+        description="Existe una tesis de inversion finalizada en la sesion actual.",
+        condition=_THESIS_GENERATED_CONDITION,
+        intent_types=["GenerateThesis", "FullAnalysis"],
+        operator_bias=[
+            "ExtractInvestorProfile",
+            "FormulateStrategy",
+            "BuildUniverse",
+            "WebSearchCompany",
+            "AnalyzeUniverse",
+            "GenerateThesis",
+            "AskClarifyingQuestion",
+        ],
+        subgoals=["ProfileReady", "StrategyReady", "UniverseReady", "EnrichmentReady"],
+    ),
+    "ExplainCompany": GoalSpec(
+        id="ExplainCompany",
+        description="Disponer de datos suficientes para explicar una empresa concreta.",
+        condition="ASK { FILTER(false) }",
+        condition_template="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+            ASK {
+                ?c a fin:Company ; fin:ticker ?t .
+                FILTER(UCASE(STR(?t)) = UCASE("{ticker}"))
+                {
+                    ?m a fin:MarketMetric ; fin:aboutEntity ?c .
+                } UNION {
+                    ?n a fin:NewsItem ; fin:aboutEntity ?c .
+                } UNION {
+                    ?c rdfs:comment ?desc .
+                }
+            }
+        """,
+        intent_types=["ExplainTicker", "CompanyQuery"],
+        operator_bias=[
+            "ResolveFocusEntity",
+            "WebSearchCompany",
+            "AnalyzeUniverse",
+            "GenerateThesis",
+            "AskClarifyingQuestion",
+        ],
+    ),
+    "UpdateProfile": GoalSpec(
+        id="UpdateProfile",
+        description="Actualizar o crear el perfil de inversor de la sesion.",
+        condition="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?s a ex:Session .
-                ?s ex:hasThesis ?t .
-                ?t a fin:InvestmentThesis .
-                ?t fin:thesisStatus ?status .
-                FILTER(STR(?status) = "Finalized")
+                ?s a ex:Session ;
+                   ex:hasProfile ?p .
+                ?p a fin:InvestorProfile .
             }
-        """
+        """,
+        intent_types=["UpdateProfile", "AdjustRisk"],
+        operator_bias=["ExtractInvestorProfile", "FormulateStrategy", "AskClarifyingQuestion"],
+    ),
+    "ProfileReady": GoalSpec(
+        id="ProfileReady",
+        description="Existe InvestorProfile para la sesion.",
+        condition="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex: <http://fin-agent.org/memory/>
+            ASK {
+                ?s a ex:Session ; ex:hasProfile ?p .
+                ?p a fin:InvestorProfile .
+            }
+        """,
+        operator_bias=["ExtractInvestorProfile", "AskClarifyingQuestion"],
+    ),
+    "StrategyReady": GoalSpec(
+        id="StrategyReady",
+        description="Existe QuantitativeStrategy para la sesion.",
+        condition="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex: <http://fin-agent.org/memory/>
+            ASK {
+                ?s a ex:Session ; ex:hasStrategy ?st .
+                ?st a fin:QuantitativeStrategy .
+            }
+        """,
+        operator_bias=["FormulateStrategy", "AskClarifyingQuestion"],
+    ),
+    "UniverseReady": GoalSpec(
+        id="UniverseReady",
+        description="WorkingSet con al menos una empresa.",
+        condition="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex: <http://fin-agent.org/memory/>
+            ASK {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:workingSet ?ws .
+                ?ws fin:includes ?c .
+                ?c a fin:Company .
+            }
+        """,
+        operator_bias=["BuildUniverse", "ResolveFocusEntity", "AskClarifyingQuestion"],
+    ),
+    "EnrichmentReady": GoalSpec(
+        id="EnrichmentReady",
+        description="Existe al menos una metrica o noticia sobre empresas del WorkingSet.",
+        condition="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex: <http://fin-agent.org/memory/>
+            ASK {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:workingSet ?ws .
+                ?ws fin:includes ?c .
+                {
+                    ?m a fin:MarketMetric ; fin:aboutEntity ?c .
+                } UNION {
+                    ?n a fin:NewsItem ; fin:aboutEntity ?c .
+                }
+            }
+        """,
+        operator_bias=["WebSearchCompany", "AnalyzeUniverse", "AskClarifyingQuestion"],
+    ),
+}
+
+DEFAULT_GOAL_ID = "ThesisGenerated"
+
+# Legacy GOALS maintained as fallback (deprecated).
+GOALS = [
+    {
+        "id": "ThesisGenerated",
+        "description": "Existe una tesis de inversion finalizada en la sesion actual.",
+        "condition": _THESIS_GENERATED_CONDITION,
     }
 ]
+
+def map_intent_to_goal(intent: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+    """Maps extracted intent to a GoalSpec id + params."""
+    intent_type = (intent or {}).get("intent_type") or DEFAULT_GOAL_ID
+    intent_type = str(intent_type)
+    params: Dict[str, Any] = {}
+
+    if intent.get("ticker"):
+        params["ticker"] = str(intent["ticker"]).upper()
+    elif intent.get("symbol"):
+        params["ticker"] = str(intent["symbol"]).upper()
+    elif intent.get("summary"):
+        match = re.search(r"\b[A-Z]{1,5}\b", str(intent["summary"]))
+        if match:
+            params["ticker"] = match.group(0).upper()
+
+    for goal_id, spec in GOAL_SPECS.items():
+        if intent_type in spec.intent_types:
+            return goal_id, params
+
+    return DEFAULT_GOAL_ID, params
 
 # ==========================================
 # 4. OPERATORS (Espacio de Acciones)
@@ -462,6 +621,101 @@ OPERATORS = [
     # Escribe: fin:InvestmentThesis con status "Finalized" → sesión
     # ---------------------------------------------------------
     OperatorSpec(
+        id="ResolveFocusEntity",
+        description="Crea o asegura una empresa focal en el WorkingSet para el ticker del goal activo.",
+        tool_name="resolve_focus_entity",
+        precondition="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex: <http://fin-agent.org/memory/>
+            ASK {
+                ?s ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g ;
+                     fin:workingSet ?ws .
+                ?g fin:goalType ?goalType ;
+                   fin:goalState ?state ;
+                   ex:focusTicker ?ticker .
+                FILTER(STR(?goalType) = "ExplainCompany")
+                FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+                FILTER NOT EXISTS {
+                    ?ws fin:includes ?c .
+                    ?c a fin:Company ; fin:ticker ?existingTicker .
+                    FILTER(UCASE(STR(?existingTicker)) = UCASE(STR(?ticker)))
+                }
+            }
+        """,
+        argument_query="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex: <http://fin-agent.org/memory/>
+            SELECT ?ticker WHERE {
+                ?s ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g .
+                ?g fin:goalType ?goalType ;
+                   fin:goalState ?state ;
+                   ex:focusTicker ?ticker .
+                FILTER(STR(?goalType) = "ExplainCompany")
+                FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+            } LIMIT 1
+        """,
+        inputs=[
+            InputBinding(query_variable="ticker", arg_name="ticker", strategy="FIRST"),
+        ],
+        output_template=GraphTemplate(
+            root_class="fin:Company",
+            id_strategy="stable",
+            workingset_link=True,
+            attributes=[
+                LiftingRule(json_path="symbol", ontology_predicate="fin:ticker"),
+                LiftingRule(json_path="company_name", ontology_predicate="fin:companyName"),
+                LiftingRule(json_path="sector", ontology_predicate="fin:inSector", value_kind="entity_ref", entity_class="fin:SectorIndustry"),
+                LiftingRule(json_path="description", ontology_predicate="rdfs:comment"),
+            ]
+        )
+    ),
+
+    OperatorSpec(
+        id="AskClarifyingQuestion",
+        description="Genera una pregunta clarificadora cuando falta contexto para avanzar.",
+        tool_name="ask_clarifying_question",
+        precondition="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex: <http://fin-agent.org/memory/>
+            ASK {
+                ?s ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g .
+                ?g fin:goalType ?goalType ;
+                   fin:goalState ?state .
+                FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+            }
+        """,
+        argument_query="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex: <http://fin-agent.org/memory/>
+            SELECT ?goal_type ?summary WHERE {
+                ?s ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g .
+                ?g fin:goalType ?goal_type ;
+                   fin:goalState ?state .
+                FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+                OPTIONAL {
+                    ?ctx fin:conversationIntent ?i .
+                    ?i ex:summary ?summary .
+                }
+            } LIMIT 1
+        """,
+        inputs=[
+            InputBinding(query_variable="goal_type", arg_name="goal_type", strategy="FIRST"),
+            InputBinding(query_variable="summary", arg_name="intent_summary", strategy="COALESCE"),
+        ],
+        output_template=GraphTemplate(
+            root_class="fin:Question",
+            attributes=[
+                LiftingRule(json_path="question", ontology_predicate="rdfs:comment"),
+            ]
+        ),
+        merge_policy="workbench"
+    ),
+
+    OperatorSpec(
         id="GenerateThesis",
         description="Genera el documento final de tesis de inversión.",
         tool_name="materialize_and_generate_thesis",
@@ -513,3 +767,5 @@ OPERATORS = [
         )
     )
 ]
+
+

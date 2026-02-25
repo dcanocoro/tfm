@@ -1,43 +1,29 @@
-from typing import List, Dict, Any
+from typing import List, Optional
+import json
 import logging
+
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.workbench.models import WorkbenchSnapshot, ActiveGoal, ConversationIntent
+from app.agent.symbolic.workbench.models import ActiveGoal, ConversationIntent, WorkbenchSnapshot
 
 logger = logging.getLogger(__name__)
+
 
 class WorkbenchSnapshotBuilder:
     def __init__(self, belief_base: BeliefBase):
         self.belief_base = belief_base
 
     def build(self) -> WorkbenchSnapshot:
-        """
-        Queries the Workbench (and potentially World/Union) to build the snapshot.
-        Phase 2: Strict separation.
-        1. Get Context URI from World (Session -> Context)
-        2. Query Workbench using that Context URI.
-        """
         snapshot = WorkbenchSnapshot()
-        
+
         context_uri = self._get_context_uri()
         if not context_uri:
-            # If no context linked in World, we assume empty/fresh state or error.
-            # For resilience, return empty snapshot.
             return snapshot
 
-        # 1. Active Goals
         snapshot.active_goals = self._fetch_active_goals(context_uri)
-        
-        # 2. Intent
         snapshot.intent = self._fetch_intent(context_uri)
-        
-        # 3. Focus, Gaps, Candidates (Stubs for Phase 1/2)
-        
         return snapshot
 
-    def _get_context_uri(self) -> str:
-        """
-        Fetches the DeliberativeContext URI linked to the current Session in WORLD.
-        """
+    def _get_context_uri(self) -> Optional[str]:
         session_uri = self.belief_base.get_session_uri()
         query = f"""
         PREFIX ex: <http://fin-agent.org/memory/>
@@ -52,57 +38,67 @@ class WorkbenchSnapshotBuilder:
         query = f"""
         PREFIX ex: <http://fin-agent.org/memory/>
         PREFIX fin: <http://fin-agent.org/ontology/>
-        SELECT ?goal ?type ?prio ?state ?params
+        SELECT ?goal ?type ?prio ?state ?params ?ticker
         WHERE {{
             <{context_uri}> a fin:DeliberativeContext ;
-                 ex:hasActiveGoal ?goal . 
-            ?goal ex:goalType ?type ;
-                  ex:priority ?prio ;
-                  ex:goalState ?state .
+                 fin:activeGoals ?goal .
+            ?goal fin:goalType ?type ;
+                  fin:priority ?prio ;
+                  fin:goalState ?state .
             OPTIONAL {{ ?goal ex:paramsJSON ?params }}
+            OPTIONAL {{ ?goal ex:focusTicker ?ticker }}
         }}
         """
         rows = self.belief_base.select(query, target="workbench")
-        goals = []
-        for r in rows:
+        goals: List[ActiveGoal] = []
+        for row in rows:
+            params = {}
             try:
-                g = ActiveGoal(
-                    id=r["goal"].split("/")[-1], # simple id extract
-                    goal_type=r["type"],
-                    priority=float(r["prio"]),
-                    state=r["state"],
-                    params={} 
+                if row.get("params"):
+                    params = json.loads(row["params"])
+            except Exception:
+                logger.warning("Failed to parse goal params JSON for %s", row.get("goal"))
+
+            if row.get("ticker") and "ticker" not in params:
+                params["ticker"] = row["ticker"]
+
+            goals.append(
+                ActiveGoal(
+                    id=row["goal"].split("/")[-1],
+                    uri=row["goal"],
+                    goal_type=row["type"],
+                    priority=float(row["prio"]),
+                    state=row["state"],
+                    params=params,
                 )
-                if r.get("params"):
-                    import json
-                    g.params = json.loads(r["params"])
-                goals.append(g)
-            except Exception as e:
-                logger.error(f"Failed to parse goal row: {e}")
-        
-        # Sort by priority desc
+            )
+
         goals.sort(key=lambda x: x.priority, reverse=True)
         return goals
 
-    def _fetch_intent(self, context_uri: str) -> ConversationIntent:
+    def _fetch_intent(self, context_uri: str) -> Optional[ConversationIntent]:
         query = f"""
         PREFIX ex: <http://fin-agent.org/memory/>
         PREFIX fin: <http://fin-agent.org/ontology/>
-        SELECT ?summary ?risk
+        SELECT ?summary ?risk ?intent_type ?ticker
         WHERE {{
             <{context_uri}> a fin:DeliberativeContext ;
-                 ex:hasIntent ?i .
-            ?i ex:summary ?summary .
+                 fin:conversationIntent ?i .
+            OPTIONAL {{ ?i ex:summary ?summary }}
             OPTIONAL {{ ?i ex:riskLevel ?risk }}
+            OPTIONAL {{ ?i ex:intentType ?intent_type }}
+            OPTIONAL {{ ?i ex:focusTicker ?ticker }}
         }}
         LIMIT 1
         """
         rows = self.belief_base.select(query, target="workbench")
         if not rows:
             return None
-            
-        r = rows[0]
+
+        row = rows[0]
         return ConversationIntent(
-            summary=r["summary"],
-            risk_level=r.get("risk")
+            summary=row.get("summary") or "",
+            risk_level=row.get("risk"),
+            intent_type=row.get("intent_type"),
+            ticker=row.get("ticker"),
         )
