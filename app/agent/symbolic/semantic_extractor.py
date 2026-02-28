@@ -61,10 +61,6 @@ class SemanticExtractor:
                     logger.info("Hybrid mode: raw output parsed as valid JSON â€” skipping LLM.")
                     return parsed
 
-            # For pure LLM mode or hybrid that failed validation, always call LLM
-            # But first: if it's pure "llm" mode and parsed ok, still send to LLM
-            # because the raw output might be text that happened to JSON-parse
-            # but doesn't match the schema at all.
             if mode == "hybrid" and parsed is None:
                 logger.info("Hybrid mode: JSON parse failed â€” escalating to LLM extraction.")
             elif mode == "llm":

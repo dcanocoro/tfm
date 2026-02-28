@@ -1,42 +1,28 @@
 ﻿from __future__ import annotations
-
 from typing import Any, Dict, List, Optional
-
 from pydantic import BaseModel, Field
+
+
 class InputBinding(BaseModel):
     """Regla para extraer un argumento del Grafo y pasarlo a la Herramienta."""
-    query_variable: str       # Variable en la query SPARQL (ej. "?ticker")
-    arg_name: str             # Nombre del argumento en la función Python (ej. "symbol")
-    strategy: str = "FIRST"   # FIRST, ALL, UNIQUE, COALESCE
+    query_variable: str
+    arg_name: str
+    strategy: str = "FIRST" 
 
 class LiftingRule(BaseModel):
     """Regla para mapear un campo del JSON de salida a una propiedad RDF."""
-    json_path: str            # Clave en el dict de salida (ej. "price")
-    ontology_predicate: str   # Predicado RDF (ej. "fin:metricValue")
-    data_type: str = "string" # decimal, integer, datetime, boolean, string
+    json_path: str
+    ontology_predicate: str
+    data_type: str = "string"
 
     # --- Semantic Lifting v2 ---
-    value_kind: str = "literal"      # "literal" | "entity_ref"
-    entity_class: Optional[str] = None  # RDF class for entity_ref (ej. "fin:SectorIndustry")
+    value_kind: str = "literal"
+    entity_class: Optional[str] = None
 
 class CrossReferenceRule(BaseModel):
     """
-    Regla declarativa para vincular una entidad nueva a una entidad existente en el grafo.
-
-    Ejemplo: al crear fin:MarketMetric con fin:ticker = "AAPL", busca la
-    fin:Company cuyo fin:ticker = "AAPL" y añade el triple fin:aboutEntity.
-
-    Fields
-    ------
-    source_predicate : predicado de la NUEVA entidad cuyo valor se usa como clave de
-                       búsqueda (ej. "fin:ticker").  Debe coincidir con el
-                       ontology_predicate de algún LiftingRule del mismo GraphTemplate.
-    lookup_class     : rdf:type de la entidad EXISTENTE a buscar (ej. "fin:Company").
-    lookup_predicate : predicado para comparar en la entidad existente (ej. "fin:ticker").
-    link_predicate   : predicado del triple nuevo:
-                           nueva_entidad --link_predicate--> entidad_existente
-                       (ej. "fin:aboutEntity").
-    target_graph     : grafo en el que buscar ("world", "union", "workbench").
+    Regla para vincular la nueva entidad con una existente en el grafo (ej. métrica -> empresa).
+    Usa 'source_predicate' como clave para buscar en 'lookup_class' vía 'lookup_predicate'.
     """
     source_predicate: str
     lookup_class: str
@@ -45,16 +31,12 @@ class CrossReferenceRule(BaseModel):
     target_graph: str = "world"
 
 class GraphTemplate(BaseModel):
-    """Plantilla para construir el subgrafo de salida."""
-    root_class: str           # Clase RDF del nodo principal (ej. "fin:Company")
+    """Plantilla que define la estructura del subgrafo RDF a generar desde el output."""
+    root_class: str
     attributes: List[LiftingRule] = []
-    # Para estructuras anidadas (ej. Noticia -> Claims)
-    nested_objects: Dict[str, 'GraphTemplate'] = {}
-    parent_relation_predicate: Optional[str] = None  # Cómo se une el anidado al padre
 
-    # ------------------------------------------------------------------
-    # Campos declarativos del Módulo de Semantic Lifting
-    # ------------------------------------------------------------------
+    nested_objects: Dict[str, 'GraphTemplate'] = {}
+    parent_relation_predicate: Optional[str] = None 
 
     id_fields: List[str] = ["id", "symbol", "ticker"]
     """Campos del JSON de salida usados para construir una URI estable, en orden de preferencia."""
@@ -83,14 +65,14 @@ class GraphTemplate(BaseModel):
     """If True, adds fin:createdAt, fin:confidence, fin:isSynthetic automatically."""
 
 class OperatorSpec(BaseModel):
-    """Especificación completa de una Acción del Agente."""
+    """Especificación de una Acción: combina herramienta, precondiciones lógicas y lifting semántico."""
     id: str
     description: str
-    tool_name: str            # Nombre de la función en el ToolRegistry
+    tool_name: str
 
     # Lógica Simbólica
-    precondition: str         # SPARQL ASK: ¿Puedo ejecutar esto ahora?
-    argument_query: str       # SPARQL SELECT: ¿Qué datos necesito?
+    precondition: str
+    argument_query: str
 
     # Mapeo
     inputs: List[InputBinding]
@@ -110,7 +92,7 @@ class OperatorSpec(BaseModel):
     """If True, failed validation/extraction sends data to workbench instead of aborting."""
 
 class GoalSpec(BaseModel):
-    """Declarative goal specification for goal-driven planning."""
+    """Especificación declarativa de un objetivo, su condición de éxito y heurísticas de planificación."""
     id: str
     description: str
     condition: str
@@ -118,8 +100,3 @@ class GoalSpec(BaseModel):
     operator_bias: List[str] = Field(default_factory=list)
     subgoals: List[str] = Field(default_factory=list)
     condition_template: Optional[str] = None
-
-# ==========================================
-# 2. NAMESPACES & CONSTANTS
-# ==========================================
-

@@ -1,12 +1,11 @@
 ﻿from __future__ import annotations
-
 import re
 from typing import Any, Dict, Tuple
 
 from .goals import DEFAULT_GOAL_ID, GOAL_SPECS
 
 def map_intent_to_goal(intent: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
-    """Maps extracted intent to a GoalSpec id + params."""
+    """Mapea la intención extraída (NLP) a un ID de GoalSpec y sus parámetros normalizados."""
     intent = intent or {}
     raw_intent_type = intent.get("intent_type") or DEFAULT_GOAL_ID
     intent_type = str(raw_intent_type)
@@ -49,5 +48,3 @@ def map_intent_to_goal(intent: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
             return goal_id, params
 
     return DEFAULT_GOAL_ID, params
-
-

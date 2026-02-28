@@ -1,13 +1,12 @@
-﻿from __future__ import annotations
-
+﻿
+"""
+Definición de Objetivos (Goals) y sus condiciones de satisfacción (SPARQL).
+Determinan cuándo el agente ha completado una tarea o necesita planificación.
+"""
+from __future__ import annotations
 from typing import Dict
-
 from .schema import GoalSpec
 
-# ==========================================
-# 3. GOALS (Teleología)
-# ==========================================
-# Definen cuándo el agente ha terminado su trabajo.
 
 _THESIS_GENERATED_CONDITION = """
     PREFIX fin: <http://fin-agent.org/ontology/>
@@ -187,4 +186,3 @@ GOALS = [
         "condition": _THESIS_GENERATED_CONDITION,
     }
 ]
-

@@ -1,29 +1,13 @@
-﻿from __future__ import annotations
-
+﻿"""
+Registro de Operadores (Acciones) disponibles para el agente simbólico.
+Cada operador define precondiciones (SPARQL), argumentos y cómo proyectar el resultado al grafo.
+"""
+from __future__ import annotations
 from .schema import CrossReferenceRule, GraphTemplate, InputBinding, LiftingRule, OperatorSpec
 
-# ==========================================
-# 4. OPERATORS (Espacio de Acciones)
-# ==========================================
-#
-# Grafo de dependencias (blackboard):
-#
-#   OP1 → OP2 → OP3 ─┬─→ OP4 (news)  ⚡ ──┬──→ OP6 (tesis)
-#                      │                     │
-#                      └─→ OP5 (metrics) ⚡ ─┘
-#
-# OP4 y OP5 son independientes entre sí (ambos feasible tras OP3).
-# OP6 se desbloquea cuando al menos UNO de OP4/OP5 ha producido datos.
-# El PRIORITY_MAP del planner resuelve el orden cuando varios son feasible.
-#
 
 OPERATORS = [
-    # ---------------------------------------------------------
-    # OP 1: Grounding / Entender al Usuario
-    # ---------------------------------------------------------
-    # Lee:   lastUserMessage
-    # Escribe: fin:InvestorProfile → sesión
-    # ---------------------------------------------------------
+
     OperatorSpec(
         id="ExtractInvestorProfile",
         description="Extrae el perfil de inversor del texto del usuario.",
@@ -72,10 +56,6 @@ OPERATORS = [
         description="Traduce el perfil abstracto en reglas numéricas de filtrado.",
         tool_name="create_quant_strategy",
 
-        # Precondición DEFENSIVA: hay perfil Y (no hay estrategia O la estrategia
-        # existente carece de parámetros clave — caso de fallback/defaults vacíos).
-        # Esto captura el caso donde create_quant_strategy devolvió defaults
-        # por un fallo de parsing (sector=null, rationale con "Failed to parse").
         precondition="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -251,12 +231,6 @@ OPERATORS = [
     # ---------------------------------------------------------
     # OP 5: Análisis / Métricas (Populate Data)               ⚡
     # ---------------------------------------------------------
-    # PARALELO con OP4: ambos se desbloquean tras OP3.
-    # No depende de OP4 ni viceversa.
-    #
-    # Lee:   todos los fin:Company del WorkingSet
-    # Escribe: fin:MarketMetric → vinculado a Company
-    # ---------------------------------------------------------
     OperatorSpec(
         id="AnalyzeUniverse",
         description="Calcula métricas detalladas para el universo seleccionado.",
@@ -311,16 +285,6 @@ OPERATORS = [
 
     # ---------------------------------------------------------
     # OP 6: Articulación / Tesis Final                        🔓
-    # ---------------------------------------------------------
-    # RELAJADA: no exige métricas obligatoriamente.
-    # Basta con que haya Companies en el WS y al menos algún
-    # dato de enriquecimiento (métricas O noticias).
-    # Esto permite generar tesis incluso si la web search o el
-    # cálculo de métricas fallan parcialmente.
-    #
-    # Lee:   contexto completo materializado (perfil, estrategia,
-    #        empresas, métricas, noticias) — lo que haya disponible.
-    # Escribe: fin:InvestmentThesis con status "Finalized" → sesión
     # ---------------------------------------------------------
     OperatorSpec(
         id="ResolveFocusEntity",
@@ -632,11 +596,6 @@ OPERATORS = [
         description="Genera el documento final de tesis de inversión.",
         tool_name="materialize_and_generate_thesis",
 
-        # Precondición RELAJADA: hay empresas en el WS con al menos
-        # algún dato de enriquecimiento (métrica O noticia) Y no hay
-        # tesis finalizada aún.
-        # La herramienta materialize_and_generate_thesis ya maneja
-        # gracefully los datos faltantes con fallbacks internos.
         precondition="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -679,6 +638,3 @@ OPERATORS = [
         )
     )
 ]
-
-
-

@@ -1,4 +1,9 @@
-﻿from .goals import (
+﻿"""
+Módulo de Conocimiento Simbólico.
+Exporta esquemas, operadores, objetivos y utilidades de mapeo de intenciones para el motor de razonamiento.
+"""
+
+from .goals import (
     ANSWER_STATUS_DELIVERED,
     ANSWER_STATUS_DRAFT,
     DEFAULT_GOAL_ID,
