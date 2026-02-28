@@ -3,29 +3,37 @@
 @prefix user: <http://fin-agent.org/user/> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-ex:Session_research_3 a ex:Session ;
-    ex:hasAnswer ex:AgentResponse_8244ca8b_db842642 ;
-    ex:hasDeliberativeContext ex:DeliberativeContext_research_3 ;
-    ex:hasUser user:Alex ;
-    ex:lastUserMessage "Estoy pensando en invertir en Apple. Es buena idea?" .
-
 ex:AgentResponse_8244ca8b_db842642 a ns1:AgentResponse ;
-    ns1:answerContent """Invertir en Apple puede ser una buena idea, pero es fundamental considerar varios factores antes de tomar una decisión:
-
-1. **Rendimiento Financiero**: Apple ha demostrado un sólido rendimiento financiero en los últimos años, con un crecimiento constante en ingresos y ganancias. Es recomendable revisar sus informes trimestrales y anuales para evaluar su salud financiera.
-
-2. **Innovación y Productos**: La compañía es reconocida por su capacidad de innovación y el lanzamiento de productos exitosos. Es importante considerar su pipeline de productos futuros y cómo estos podrían impactar sus ingresos.
-
-3. **Valoración de la Acción**: Analiza si las acciones de Apple están sobrevaloradas o subvaloradas en comparación con su rendimiento histórico y el de sus competidores.
-
-4. **Condiciones del Mercado**: El contexto económico y del mercado puede influir en el rendimiento de las acciones. Factores como tasas de interés, inflación y tendencias en el sector tecnológico son cruciales.
-
-5. **Diversificación**: Evalúa cómo encaja Apple en tu cartera de inversiones. Es recomendable no concentrar todas tus inversiones en una sola acción para mitigar riesgos.
-
-6. **Horizonte de Inversión**: Define si tu inversión es a corto, mediano o largo plazo, ya que esto puede influir en tu decisión.
-
+    ns1:answerContent """Invertir en Apple puede ser una buena idea, pero es fundamental considerar varios factores antes de tomar una decisión:\r
+\r
+1. **Rendimiento Financiero**: Apple ha demostrado un sólido rendimiento financiero en los últimos años, con un crecimiento constante en ingresos y ganancias. Es recomendable revisar sus informes trimestrales y anuales para evaluar su salud financiera.\r
+\r
+2. **Innovación y Productos**: La compañía es reconocida por su capacidad de innovación y el lanzamiento de productos exitosos. Es importante considerar su pipeline de productos futuros y cómo estos podrían impactar sus ingresos.\r
+\r
+3. **Valoración de la Acción**: Analiza si las acciones de Apple están sobrevaloradas o subvaloradas en comparación con su rendimiento histórico y el de sus competidores.\r
+\r
+4. **Condiciones del Mercado**: El contexto económico y del mercado puede influir en el rendimiento de las acciones. Factores como tasas de interés, inflación y tendencias en el sector tecnológico son cruciales.\r
+\r
+5. **Diversificación**: Evalúa cómo encaja Apple en tu cartera de inversiones. Es recomendable no concentrar todas tus inversiones en una sola acción para mitigar riesgos.\r
+\r
+6. **Horizonte de Inversión**: Define si tu inversión es a corto, mediano o largo plazo, ya que esto puede influir en tu decisión.\r
+\r
 Recuerda que toda inversión conlleva riesgos. Es aconsejable realizar un análisis exhaustivo o consultar con un asesor financiero antes de tomar decisiones."""^^xsd:string ;
     ns1:answerStatus "Delivered"^^xsd:string ;
     ns1:createdAt "2026-02-28T11:23:15.258475+00:00"^^xsd:dateTime ;
     ns1:responseType "DirectAnswer"^^xsd:string .
+
+ex:Session_research_3 a ex:Session ;
+    ex:hasDeliberativeContext ex:DeliberativeContext_research_3 ;
+    ex:hasProfile ex:InvestorProfile_grounding ;
+    ex:hasUser user:Alex ;
+    ex:lastUserMessage "Quiero invertir en tecnológicas con riesgo medio a 5 años." ;
+    ex:latestProfileRun ex:ProfileRun_grounding .
+
+ex:ProfileRun_grounding a ex:ProfileRun ;
+    ex:producedProfile ex:InvestorProfile_grounding .
+
+ex:InvestorProfile_grounding a ns1:InvestorProfile ;
+    ex:preferredSector "Tech" ;
+    ns1:riskLevel "Medium" .
 

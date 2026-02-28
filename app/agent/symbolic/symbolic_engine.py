@@ -12,9 +12,10 @@ from app.agent.common.memory.state import Action, AgentState, StepResult
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.agent.symbolic.namespaces import EX, FIN, USER
 from app.agent.symbolic.knowledge_model import GOAL_SPECS, map_intent_to_goal
+from app.agent.symbolic.planning import FallbackPolicy, HeuristicPolicy, LLMPolicy
 from app.agent.symbolic.semantic_exec import SemanticExecutor
 from app.agent.symbolic.semantic_extractor import SemanticExtractor
-from app.agent.symbolic.symbolic_planner import SymbolicPlanner
+from app.agent.symbolic.planning.planner import SymbolicPlanner
 from app.agent.symbolic.workbench import WorkbenchAPI, WorkbenchSnapshotBuilder
 from app.schemas.events import AnswerFinal, ErrorEvent, StatusUpdate, ToolEnd, ToolStart
 from app.tools.neural.context import ToolContext
@@ -72,13 +73,22 @@ class SymbolicEngine:
                 target="world",
             )
 
-        planner = SymbolicPlanner(belief_base)
-
-        extractor = None
+        heuristic_policy = HeuristicPolicy()
+        planning_policy = heuristic_policy
+        llm_client = None
         if _HAS_LLM_CLIENT:
             try:
-                llm = LLMClient(provider="openai", model="gpt-4o-mini", temperature=0)
-                extractor = SemanticExtractor(llm_client=llm)
+                llm_client = LLMClient(provider="openai", model="gpt-4o-mini", temperature=0)
+                planning_policy = FallbackPolicy(LLMPolicy(llm_client=llm_client), heuristic_policy)
+            except Exception as exc:
+                logger.warning("Could not create planning LLM policy, using heuristic only: %s", exc)
+
+        planner = SymbolicPlanner(belief_base, policy=planning_policy)
+
+        extractor = None
+        if llm_client is not None:
+            try:
+                extractor = SemanticExtractor(llm_client=llm_client)
             except Exception as exc:
                 logger.warning("Could not create SemanticExtractor: %s", exc)
 
@@ -130,7 +140,7 @@ class SymbolicEngine:
             yield StatusUpdate(status=f"Planificando paso {steps}...", step=steps).to_event().to_sse()
 
             execution_history = self._build_execution_history(state)
-            plan_result = planner.plan(
+            plan_result = await planner.aplan(
                 workbench_snapshot=state.workbench_snapshot,
                 execution_history=execution_history,
             )
@@ -145,6 +155,11 @@ class SymbolicEngine:
                     "SymbolicPlanner",
                     {
                         "kind": plan_result.kind,
+                        "policy_name": plan_result.policy_name,
+                        "decision": plan_result.decision,
+                        "fallback_used": plan_result.fallback_used,
+                        "candidate_ops": valid_ops_ids,
+                        "target_goal_id": plan_result.target_goal_id,
                         "selected_operator": selected_op_id,
                         "valid_operators": valid_ops_ids,
                         "reasoning": plan_result.why,

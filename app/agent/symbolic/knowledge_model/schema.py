@@ -91,6 +91,12 @@ class OperatorSpec(BaseModel):
     staging_on_fail: bool = True
     """If True, failed validation/extraction sends data to workbench instead of aborting."""
 
+    expected_effects: List[str] = Field(default_factory=list)
+    """Optional textual effects to help learned/LLM policies choose better actions."""
+
+    tags: List[str] = Field(default_factory=list)
+    """Optional lightweight labels for planning policies."""
+
 class GoalSpec(BaseModel):
     """Especificación declarativa de un objetivo, su condición de éxito y heurísticas de planificación."""
     id: str
