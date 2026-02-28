@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from dataclasses import dataclass, field
 import logging
@@ -6,7 +6,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.ontology import GOALS, GOAL_SPECS, OPERATORS, GoalSpec, OperatorSpec
+from app.agent.symbolic.knowledge_model import GOALS, GOAL_SPECS, OPERATORS, GoalSpec, OperatorSpec
 
 logger = logging.getLogger(__name__)
 

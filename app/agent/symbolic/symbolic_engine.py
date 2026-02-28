@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import asyncio
 import logging
@@ -11,7 +11,7 @@ from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.state import Action, AgentState, StepResult
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.agent.symbolic.namespaces import EX, FIN, USER
-from app.agent.symbolic.ontology import GOAL_SPECS, map_intent_to_goal
+from app.agent.symbolic.knowledge_model import GOAL_SPECS, map_intent_to_goal
 from app.agent.symbolic.semantic_exec import SemanticExecutor
 from app.agent.symbolic.semantic_extractor import SemanticExtractor
 from app.agent.symbolic.symbolic_planner import SymbolicPlanner
