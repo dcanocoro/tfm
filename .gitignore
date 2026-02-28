@@ -11,3 +11,7 @@ Scripts
 Include
 *.pyc
 log.db
+
+data/memory
+data
+data/

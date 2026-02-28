@@ -146,7 +146,55 @@ _THESIS_GENERATED_CONDITION = """
     }
 """
 
+_ANSWER_DELIVERED_CONDITION = """
+    PREFIX fin: <http://fin-agent.org/ontology/>
+    PREFIX ex: <http://fin-agent.org/memory/>
+    ASK {
+        ?s a ex:Session ;
+           ex:hasAnswer ?a .
+        ?a a fin:AgentResponse ;
+           fin:answerStatus ?status .
+        FILTER(STR(?status) = "Delivered")
+    }
+"""
+
+_COMPANY_OVERVIEW_DELIVERED_CONDITION = """
+    PREFIX fin: <http://fin-agent.org/ontology/>
+    PREFIX ex: <http://fin-agent.org/memory/>
+    ASK {
+        ?s a ex:Session ;
+           ex:hasAnswer ?a .
+        ?a a fin:AgentResponse ;
+           fin:answerStatus ?status ;
+           fin:responseType ?responseType .
+        FILTER(STR(?status) = "Delivered")
+        FILTER(STR(?responseType) = "CompanyOverview")
+    }
+"""
+
+ANSWER_STATUS_DRAFT = "Draft"
+ANSWER_STATUS_DELIVERED = "Delivered"
+
+RESPONSE_TYPE_DIRECT_ANSWER = "DirectAnswer"
+RESPONSE_TYPE_COMPANY_OVERVIEW = "CompanyOverview"
+RESPONSE_TYPE_BRIEF = "Brief"
+RESPONSE_TYPE_COMPARISON = "Comparison"
+RESPONSE_TYPE_CHECKLIST = "Checklist"
+
 GOAL_SPECS: Dict[str, GoalSpec] = {
+    "AnswerUser": GoalSpec(
+        id="AnswerUser",
+        description="Producir una respuesta final entregada al usuario.",
+        condition=_ANSWER_DELIVERED_CONDITION,
+        intent_types=["AnswerUser", "GeneralQuery", "GeneralQuestion"],
+        operator_bias=[
+            "AnswerDirectly",
+            "WebSearchGeneral",
+            "Synthesize",
+            "FinalizeAnswer",
+            "AskClarifyingQuestion",
+        ],
+    ),
     "ThesisGenerated": GoalSpec(
         id="ThesisGenerated",
         description="Existe una tesis de inversion finalizada en la sesion actual.",
@@ -166,28 +214,14 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
     "ExplainCompany": GoalSpec(
         id="ExplainCompany",
         description="Disponer de datos suficientes para explicar una empresa concreta.",
-        condition="ASK { FILTER(false) }",
-        condition_template="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
-            PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-            ASK {
-                ?c a fin:Company ; fin:ticker ?t .
-                FILTER(UCASE(STR(?t)) = UCASE("{ticker}"))
-                {
-                    ?m a fin:MarketMetric ; fin:aboutEntity ?c .
-                } UNION {
-                    ?n a fin:NewsItem ; fin:aboutEntity ?c .
-                } UNION {
-                    ?c rdfs:comment ?desc .
-                }
-            }
-        """,
-        intent_types=["ExplainTicker", "CompanyQuery"],
+        condition=_COMPANY_OVERVIEW_DELIVERED_CONDITION,
+        intent_types=["ExplainTicker", "CompanyQuery", "ExplainCompany", "CompanyOverview"],
         operator_bias=[
             "ResolveFocusEntity",
             "WebSearchCompany",
             "AnalyzeUniverse",
-            "GenerateThesis",
+            "Synthesize",
+            "FinalizeAnswer",
             "AskClarifyingQuestion",
         ],
     ),
@@ -268,7 +302,7 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
     ),
 }
 
-DEFAULT_GOAL_ID = "ThesisGenerated"
+DEFAULT_GOAL_ID = "AnswerUser"
 
 # Legacy GOALS maintained as fallback (deprecated).
 GOALS = [
@@ -281,8 +315,10 @@ GOALS = [
 
 def map_intent_to_goal(intent: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     """Maps extracted intent to a GoalSpec id + params."""
-    intent_type = (intent or {}).get("intent_type") or DEFAULT_GOAL_ID
-    intent_type = str(intent_type)
+    intent = intent or {}
+    raw_intent_type = intent.get("intent_type") or DEFAULT_GOAL_ID
+    intent_type = str(raw_intent_type)
+    normalized_intent_type = re.sub(r"[\s_-]+", "", intent_type).lower()
     params: Dict[str, Any] = {}
 
     if intent.get("ticker"):
@@ -294,8 +330,30 @@ def map_intent_to_goal(intent: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         if match:
             params["ticker"] = match.group(0).upper()
 
+    alias_map = {
+        "thesisgenerated": "ThesisGenerated",
+        "generatethesis": "ThesisGenerated",
+        "fullanalysis": "ThesisGenerated",
+        "explainticker": "ExplainCompany",
+        "companyquery": "ExplainCompany",
+        "explaincompany": "ExplainCompany",
+        "companyoverview": "ExplainCompany",
+        "updateprofile": "UpdateProfile",
+        "adjustrisk": "UpdateProfile",
+        "answeruser": "AnswerUser",
+        "generalquery": "AnswerUser",
+        "generalquestion": "AnswerUser",
+    }
+    mapped_goal = alias_map.get(normalized_intent_type)
+    if mapped_goal:
+        return mapped_goal, params
+
     for goal_id, spec in GOAL_SPECS.items():
-        if intent_type in spec.intent_types:
+        normalized_aliases = {
+            re.sub(r"[\s_-]+", "", str(alias)).lower()
+            for alias in spec.intent_types
+        }
+        if normalized_intent_type in normalized_aliases:
             return goal_id, params
 
     return DEFAULT_GOAL_ID, params
@@ -670,6 +728,216 @@ OPERATORS = [
                 LiftingRule(json_path="description", ontology_predicate="rdfs:comment"),
             ]
         )
+    ),
+
+    OperatorSpec(
+        id="AnswerDirectly",
+        description="Genera un borrador de respuesta directa usando el mensaje del usuario.",
+        tool_name="answer_directly",
+        precondition="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {
+                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g .
+                ?g fin:goalState ?state .
+                FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+                FILTER NOT EXISTS {
+                    ?d a fin:AgentResponse ; fin:answerStatus ?draftStatus .
+                    FILTER(STR(?draftStatus) = "Draft")
+                }
+            }
+        """,
+        argument_query="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            SELECT ?msg ?summary ?goal_type WHERE {
+                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g .
+                ?g fin:goalType ?goal_type ;
+                   fin:goalState ?state .
+                FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+                OPTIONAL {
+                    ?ctx fin:conversationIntent ?i .
+                    ?i ex:summary ?summary .
+                }
+            } LIMIT 1
+        """,
+        inputs=[
+            InputBinding(query_variable="msg", arg_name="user_text", strategy="FIRST"),
+            InputBinding(query_variable="summary", arg_name="intent_summary", strategy="COALESCE"),
+            InputBinding(query_variable="goal_type", arg_name="goal_type", strategy="FIRST"),
+        ],
+        output_template=GraphTemplate(
+            root_class="fin:AgentResponse",
+            attributes=[
+                LiftingRule(json_path="content", ontology_predicate="fin:answerContent"),
+                LiftingRule(json_path="status", ontology_predicate="fin:answerStatus"),
+                LiftingRule(json_path="response_type", ontology_predicate="fin:responseType"),
+            ],
+        ),
+        merge_policy="workbench",
+    ),
+
+    OperatorSpec(
+        id="WebSearchGeneral",
+        description="Recupera informacion externa general para enriquecer la respuesta.",
+        tool_name="web_search_general",
+        precondition="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {
+                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g .
+                ?g fin:goalState ?state .
+                FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+                FILTER NOT EXISTS {
+                    ?a a fin:AgentResponse ; fin:answerStatus ?status .
+                    FILTER(STR(?status) = "Delivered")
+                }
+            }
+        """,
+        argument_query="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            SELECT ?msg ?summary WHERE {
+                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
+                OPTIONAL {
+                    ?ctx fin:conversationIntent ?i .
+                    ?i ex:summary ?summary .
+                }
+            } LIMIT 1
+        """,
+        inputs=[
+            InputBinding(query_variable="msg", arg_name="query", strategy="FIRST"),
+            InputBinding(query_variable="summary", arg_name="intent_summary", strategy="COALESCE"),
+        ],
+        output_template=GraphTemplate(
+            root_class="fin:NewsItem",
+            id_fields=["url", "title"],
+            id_strategy="stable",
+            attributes=[
+                LiftingRule(json_path="title", ontology_predicate="rdfs:label"),
+                LiftingRule(json_path="url", ontology_predicate="fin:sourceUrl"),
+                LiftingRule(json_path="content", ontology_predicate="rdfs:comment"),
+                LiftingRule(json_path="score", ontology_predicate="fin:confidence", data_type="decimal"),
+                LiftingRule(json_path="query", ontology_predicate="ex:summary"),
+            ],
+        ),
+        merge_policy="workbench",
+    ),
+
+    OperatorSpec(
+        id="Synthesize",
+        description="Sintetiza borradores y evidencia disponible en un nuevo borrador estructurado.",
+        tool_name="synthesize_answer",
+        precondition="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {
+                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g .
+                ?g fin:goalState ?state .
+                FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+                {
+                    ?d a fin:AgentResponse ; fin:answerStatus ?draftStatus .
+                    FILTER(STR(?draftStatus) = "Draft")
+                } UNION {
+                    ?n a fin:NewsItem .
+                }
+                FILTER NOT EXISTS {
+                    ?a a fin:AgentResponse ; fin:answerStatus ?status .
+                    FILTER(STR(?status) = "Delivered")
+                }
+            }
+        """,
+        argument_query="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+            SELECT ?msg ?goal_type ?draft_content ?response_type ?evidence_json WHERE {
+                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g .
+                ?g fin:goalType ?goal_type ;
+                   fin:goalState ?state .
+                FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+                OPTIONAL {
+                    ?d a fin:AgentResponse ;
+                       fin:answerStatus ?draftStatus ;
+                       fin:answerContent ?draft_content ;
+                       fin:responseType ?response_type .
+                    FILTER(STR(?draftStatus) = "Draft")
+                }
+                OPTIONAL {
+                    SELECT (GROUP_CONCAT(CONCAT(COALESCE(STR(?title), ""), " ", COALESCE(STR(?url), ""), " ", COALESCE(STR(?content), "")); separator=" || ") AS ?evidence_json)
+                    WHERE {
+                        ?news a fin:NewsItem .
+                        OPTIONAL { ?news rdfs:label ?title }
+                        OPTIONAL { ?news fin:sourceUrl ?url }
+                        OPTIONAL { ?news rdfs:comment ?content }
+                    }
+                }
+            } LIMIT 1
+        """,
+        inputs=[
+            InputBinding(query_variable="msg", arg_name="user_text", strategy="FIRST"),
+            InputBinding(query_variable="goal_type", arg_name="goal_type", strategy="FIRST"),
+            InputBinding(query_variable="draft_content", arg_name="draft_content", strategy="COALESCE"),
+            InputBinding(query_variable="response_type", arg_name="response_type", strategy="COALESCE"),
+            InputBinding(query_variable="evidence_json", arg_name="evidence_json", strategy="COALESCE"),
+        ],
+        output_template=GraphTemplate(
+            root_class="fin:AgentResponse",
+            attributes=[
+                LiftingRule(json_path="content", ontology_predicate="fin:answerContent"),
+                LiftingRule(json_path="status", ontology_predicate="fin:answerStatus"),
+                LiftingRule(json_path="response_type", ontology_predicate="fin:responseType"),
+            ],
+        ),
+        merge_policy="workbench",
+    ),
+
+    OperatorSpec(
+        id="FinalizeAnswer",
+        description="Produce el artefacto terminal de respuesta y lo vincula a la sesion.",
+        tool_name="finalize_answer",
+        precondition="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {
+                ?d a fin:AgentResponse ; fin:answerStatus ?draftStatus .
+                FILTER(STR(?draftStatus) = "Draft")
+                FILTER NOT EXISTS {
+                    ?s a ex:Session ; ex:hasAnswer ?a .
+                    ?a a fin:AgentResponse ; fin:answerStatus ?status .
+                    FILTER(STR(?status) = "Delivered")
+                }
+            }
+        """,
+        argument_query="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            SELECT ?draft_content ?response_type WHERE {
+                ?d a fin:AgentResponse ;
+                   fin:answerStatus ?draftStatus ;
+                   fin:answerContent ?draft_content .
+                OPTIONAL { ?d fin:responseType ?response_type }
+                FILTER(STR(?draftStatus) = "Draft")
+            } LIMIT 1
+        """,
+        inputs=[
+            InputBinding(query_variable="draft_content", arg_name="draft_content", strategy="FIRST"),
+            InputBinding(query_variable="response_type", arg_name="response_type", strategy="COALESCE"),
+        ],
+        output_template=GraphTemplate(
+            root_class="fin:AgentResponse",
+            session_link_predicate="ex:hasAnswer",
+            attributes=[
+                LiftingRule(json_path="content", ontology_predicate="fin:answerContent"),
+                LiftingRule(json_path="status", ontology_predicate="fin:answerStatus"),
+                LiftingRule(json_path="response_type", ontology_predicate="fin:responseType"),
+            ],
+        ),
+        merge_policy="world",
     ),
 
     OperatorSpec(

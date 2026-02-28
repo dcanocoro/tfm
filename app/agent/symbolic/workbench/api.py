@@ -73,7 +73,8 @@ class WorkbenchAPI:
         summary = intent_dict.get("summary") or intent_dict.get("topic") or "General Inquiry"
         g.add((intent_uri, EX.summary, Literal(summary)))
 
-        intent_type = intent_dict.get("intent_type") or "GenerateThesis"
+        normalized_intent = intent_dict.get("normalized_intent_type")
+        intent_type = normalized_intent or intent_dict.get("intent_type") or "AnswerUser"
         g.add((intent_uri, EX.intentType, Literal(intent_type)))
 
         risk = intent_dict.get("risk_level")

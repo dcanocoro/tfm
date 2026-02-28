@@ -14,6 +14,7 @@ class ConversationIntent(BaseModel):
     risk_level: Optional[str] = None
     sectors: List[str] = Field(default_factory=list)
     intent_type: Optional[str] = None
+    normalized_intent_type: Optional[str] = None
     ticker: Optional[str] = None
 
 class WorkbenchSnapshot(BaseModel):
@@ -27,3 +28,6 @@ class WorkbenchSnapshot(BaseModel):
     gaps: List[str] = Field(default_factory=list)
     candidates: List[str] = Field(default_factory=list)
     policy_state: Optional[str] = None
+    has_final_answer: bool = False
+    active_response_type: Optional[str] = None
+    active_draft_exists: bool = False

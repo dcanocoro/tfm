@@ -4,27 +4,783 @@
 @prefix user: <http://fin-agent.org/user/> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
+ex:MarketMetric_ef1941ba_JNJ a ns1:MarketMetric ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:createdAt "2026-02-28T11:25:15.180487+00:00"^^xsd:dateTime,
+        "2026-02-28T11:25:15.189186+00:00"^^xsd:dateTime,
+        "2026-02-28T11:25:15.198329+00:00"^^xsd:dateTime,
+        "2026-02-28T11:25:15.207459+00:00"^^xsd:dateTime ;
+    ns1:metricValue -0.15127255347114343,
+        0.08421116726542044,
+        0.18992533207905063,
+        178.06 ;
+    ns1:observedMetric "annualized_volatility"^^xsd:string,
+        "last_close"^^xsd:string,
+        "max_drawdown"^^xsd:string,
+        "total_return"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string .
+
+ex:MarketMetric_ef1941ba_JPM a ns1:MarketMetric ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:createdAt "2026-02-28T11:25:15.251632+00:00"^^xsd:dateTime,
+        "2026-02-28T11:25:15.258656+00:00"^^xsd:dateTime,
+        "2026-02-28T11:25:15.267954+00:00"^^xsd:dateTime,
+        "2026-02-28T11:25:15.277870+00:00"^^xsd:dateTime ;
+    ns1:metricValue -0.2488658689051616,
+        0.2750204082688585,
+        0.3811709644030423,
+        306.91 ;
+    ns1:observedMetric "annualized_volatility"^^xsd:string,
+        "last_close"^^xsd:string,
+        "max_drawdown"^^xsd:string,
+        "total_return"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string .
+
+ex:MarketMetric_ef1941ba_XOM a ns1:MarketMetric ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:createdAt "2026-02-28T11:25:15.214024+00:00"^^xsd:dateTime,
+        "2026-02-28T11:25:15.223961+00:00"^^xsd:dateTime,
+        "2026-02-28T11:25:15.228597+00:00"^^xsd:dateTime,
+        "2026-02-28T11:25:15.242089+00:00"^^xsd:dateTime ;
+    ns1:metricValue -0.20291935869825317,
+        -0.05053754338440697,
+        0.2388855105736711,
+        112.16 ;
+    ns1:observedMetric "annualized_volatility"^^xsd:string,
+        "last_close"^^xsd:string,
+        "max_drawdown"^^xsd:string,
+        "total_return"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__finance.yahoo.com_news_jpmorgan-earnings-miss-forecasts-on-apple-card-costs-dimon-warns-markets-underappreciate-risks-122306831.html> a ns1:NewsItem ;
+    rdfs:label "JPMorgan earnings miss forecasts on Apple Card costs, Dimon ..."^^xsd:string ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:confidence 0.99890125 ;
+    ns1:createdAt "2026-02-28T11:25:24.208185+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://finance.yahoo.com/news/jpmorgan-earnings-miss-forecasts-on-apple-card-costs-dimon-warns-markets-underappreciate-risks-122306831.html"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment """In a statement, CEO Jamie Dimon said the US economy has been "resilient," adding that "consumers continue to spend, and businesses generally remain healthy."
+
+Dimon cautioned, however, that "markets seem to underappreciate the potential hazards — including from complex geopolitical conditions, the risk of sticky inflation and elevated asset prices."
+
+JPMorgan's net interest income, or revenue earned from checking and savings accounts, credit cards, and auto loans, rose 7% in the final quarter of 2025 to $25 billion. Its core Wall Street revenues from equities, fixed income, currency, and commodity trading rose 15% from the fourth quarter of 2024, surpassing analyst expectations. [...] ### [...] ### New on Yahoo"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__finance.yahoo.com_quote_JPM_> a ns1:NewsItem ;
+    rdfs:label "JPMorgan Chase & Co. (JPM) - Yahoo Finance"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:confidence 0.99933845 ;
+    ns1:createdAt "2026-02-28T11:25:24.199244+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://finance.yahoo.com/quote/JPM/"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment """5%-10% gain in prospect. This more-conservative outlook reflects a market coming off three straight double-digit gain years, the second year of the presidential cycle, and the potential shift in leadership away from Magnificent 7 and the AI trade. [...] JPMorgan Chase continues to impact various sectors with recent actions including a downgrade of Cars.com, while its CEO emphasizes the importance of preparing for AI's workforce impact. Overall, JPMorgan's shares have shown a 14.5% increase over the past year, reflecting operational strength amidst market challenges.
+
+## JPMorgan Chase & Co. Overview Banks - Diversified / Financial Services [...] already-high expectations and appears to signal fundamental strength in the economy that superseded any challenges from tariffs, reduced immigration, and other factors. Earnings growth has been excellent, rising in the mid-teens in 3Q25 on upper-single-digit revenue growth and featuring 12.4% operating margins. The year 2025 ended with a positive 69 bps slope in the two's-10's Treasury-yield relationship, the best since the end of 2021 (before inflation emerged and the Fed began its inflation battle). A positively sloped yield curve is regarded as positive for the economic outlook. According to Argus President & CEO John Eade, the Argus base case for the stock market (the S&P 500) in 2026 is for another winning year, but with a more-moderate 5%-10% gain in prospect. This more-conservative"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__investor.exxonmobil.com_earnings_financial-results> a ns1:NewsItem ;
+    rdfs:label "Financial results - Exxon Mobil Investor Relations"^^xsd:string ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:confidence 0.83867973 ;
+    ns1:createdAt "2026-02-28T11:25:14.603892+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://investor.exxonmobil.com/earnings/financial-results"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment """### FY 2016
+
+Year End Results
+
+### Q3 2016
+
+### Q2 2016
+
+### Q1 2016
+
+## 2015
+
+### FY 2015
+
+Year End Results
+
+### Q3 2015
+
+### Q2 2015
+
+### Q1 2015
+
+## 2014
+
+### FY 2014
+
+Year End Results
+
+### Q3 2014
+
+### Q2 2014
+
+### Q1 2014
+
+Linkedin logo
+Youtube logo
+Exxon Mobile logo
+Exxon logo
+Mobile logo
+Esso logo
+
+Market Data copyright © 2026 QuoteMedia. Data delayed
+15 minutes unless otherwise indicated (view
+delay times for all exchanges).
+RT=Real-Time, EOD=End of Day,
+PD=Previous Day. Market Data powered by
+QuoteMedia.
+Terms of Use. [...] Exxon Mobil Corporation
+
+### Investors
+
+# Financial results
+
+### Earnings
+
+## 2025
+
+### FY 2025
+
+### Q3 2025
+
+### Q2 2025
+
+### Q1 2025
+
+## 2024
+
+### FY 2024
+
+### Q3 2024
+
+### Q2 2024
+
+### Q1 2024
+
+## 2023
+
+### FY 2023
+
+### Q3 2023
+
+### Q2 2023
+
+### Q1 2023
+
+## 2022
+
+### FY 2022
+
+Year End Results
+
+### Q3 2022
+
+### Q2 2022
+
+### Q1 2022
+
+## 2021
+
+### FY 2021
+
+Year End Results
+
+### Q3 2021
+
+### Q2 2021
+
+### Q1 2021
+
+## 2020
+
+### FY 2020
+
+Year End Results
+
+### Q3 2020
+
+### Q2 2020
+
+### Q1 2020
+
+## 2019
+
+### FY 2019
+
+Year End Results
+
+### Q3 2019
+
+### Q2 2019
+
+### Q1 2019
+
+## 2018
+
+### FY 2018
+
+Year End Results
+
+### Q3 2018
+
+### Q2 2018
+
+### Q1 2018
+
+## 2017
+
+### FY 2017
+
+Year End Results
+
+### Q3 2017
+
+### Q2 2017
+
+### Q1 2017
+
+## 2016
+
+### FY 2016
+
+Year End Results
+
+### Q3 2016
+
+### Q2 2016"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__public.com_stocks_xom_earnings> a ns1:NewsItem ;
+    rdfs:label "Exxon Mobil (XOM) Earnings: Latest Report, Earnings Call & Financials"^^xsd:string ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:confidence 0.99989605 ;
+    ns1:createdAt "2026-02-28T11:25:14.563946+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://public.com/stocks/xom/earnings"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment """regardless of market conditions. Diversification does not eliminate risk. See our Investment Plans Terms and Conditions and Sponsored Content and Conflicts of Interest Disclosure. [...] Exxon Mobil (XOM) reported its most recent earnings on Jan 30, 2026 for Q4 2025, posting earnings per share (EPS) of $1.71. This exceeded analysts' expectations of $1.69 by 1.18%, marking a Beat.  
+  
+For comparison, Exxon Mobil reported EPS of $1.67 in the same quarter last year.  
+  
+The company is expected to announce its next earnings report on 04/02/2026, with analysts projecting an EPS of $1.53.
+
+## Exxon Mobil (XOM) Earnings History [...] or less than their original investments if sold prior to maturity. T-bills are subject to price change and availability - yield is subject to change. Past performance is not indicative of future performance. Investments in T-bills involve a variety of risks, including credit risk, interest rate risk, and liquidity risk. As a general rule, the price of a T-bills moves inversely to changes in interest rates. Although T-bills are considered safer than many other financial instruments, you could lose all or a part of your investment. See Jiko U.S. Treasuries Risk Disclosures for further details."""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__simplywall.st_stocks_us_energy_nyse-xom_exxon-mobil_news_the-bull-case-for-exxon-mobil-xom-could-change-following-ubb> a ns1:NewsItem ;
+    rdfs:label "The Bull Case For Exxon Mobil (XOM) Could Change Following ..."^^xsd:string ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:confidence 0.99918324 ;
+    ns1:createdAt "2026-02-28T11:25:14.587338+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://simplywall.st/stocks/us/energy/nyse-xom/exxon-mobil/news/the-bull-case-for-exxon-mobil-xom-could-change-following-ubb"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment """The most relevant recent development here is Exxon's accelerated progress at the Uaru and Whiptail projects in Guyana, which sit at the center of its production and cash flow ambitions. These projects, if executed as planned, reinforce the current catalyst around high margin upstream growth, while simultaneously magnifying exposure to the key risk of regulatory, contractual, and climate related legal challenges tied to marquee assets such as the Stabroek Block.
+
+However, against this growth story, investors should also be aware of the unresolved climate litigation risk, including cases like Boulder v. Exxon, which could...
+
+Read the full narrative on Exxon Mobil (it's free!)
+
+Exxon Mobil's narrative projects $338.3 billion revenue and $39.7 billion earnings by 2028. [...] This article by Simply Wall St is general in nature. We provide commentary based on historical data
+and analyst forecasts only using an unbiased methodology and our articles are not intended to be financial advice. It does not constitute a recommendation to buy or sell any stock, and does not take account of your objectives, or your
+financial situation. We aim to bring you long-term focused analysis driven by fundamental data.
+Note that our analysis may not factor in the latest price-sensitive company announcements or qualitative material.
+Simply Wall St has no position in any stocks mentioned.
+
+### Valuation is complex, but we're here to simplify it. [...] © 2026 Simply Wall Street Pty Ltd, US Design Patent #29/544/281, Community and European Design Registration #2845206"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__tickeron.com_ticker_XOM_> a ns1:NewsItem ;
+    rdfs:label "Exxon Mobil XOM Stock Price, Chart, AI Forecast & Analysis"^^xsd:string ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:confidence 0.99936384 ;
+    ns1:createdAt "2026-02-28T11:25:14.574974+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://tickeron.com/ticker/XOM/"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment """Key project deliveries included Guyana's Yellowtail startup (four months early), Brazil's Bacalhau, and Golden Pass LNG Train 1 mechanical completion, with first cargoes eyed for Q1 2026. These ten 2025 projects are set to add $3 billion to 2026 earnings on constant pricing. Cash capex for 2025 was $29 billion, with 2026 guidance at $27-29 billion. Shareholder returns totaled $37.2 billion for the year, including $20 billion in buybacks.
+
+Analyst reactions were bullish: Mizuho raised its price target to $140 from $132, citing production peaks; TD Cowen to $145, Barclays to $145, UBS to $171, while consensus hovers around $140 with a Hold/Buy tilt. A $1.03 quarterly dividend was declared, ex-date February 12. [...] More recently, Exxon flagged EU methane rules as a risk, warning they could add 13% (~$9/barrel) to EU crude import costs by 2027, with 80% of current supplies non-compliant, potentially impacting refining margins and sentiment. Expansion in Azerbaijan shale was noted amid U.S. production dynamics. Carbon capture advanced with CF Industries project startup. Geopolitical oil price swings from U.S.-Iran tensions and Venezuela developments further influenced volatility, linking directly to XOM's upstream strength and market outlook. These factors have propelled price action, with shares up ~6% over five days amid elevated volumes.
+
+## 2026 Outlook and Key Factors to Monitor [...] ## Recent Developments Driving XOM Price Action"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.cnbc.com_2026_01_13_jpmorgan-chase-jpm-earnings-q4-2025.html> a ns1:NewsItem ;
+    rdfs:label "JPMorgan Chase (JPM) earnings Q4 2025 - CNBC"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:confidence 0.99994123 ;
+    ns1:createdAt "2026-02-28T11:25:24.186943+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.cnbc.com/2026/01/13/jpmorgan-chase-jpm-earnings-q4-2025.html"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment """"These conditions could persist for some time, particularly with ongoing fiscal stimulus, the benefits of deregulation and the Fed's recent monetary policy," he said. "However, as usual, we remain vigilant, and markets seem to underappreciate the potential hazards—including from complex geopolitical conditions, the risk of sticky inflation and elevated asset prices."
+
+The bank said it expects full-year 2026 net interest income of about $103 billion and adjusted expenses of roughly $105 billion, though both measures are "market dependent." [...] Analysts will be keen to hear how much banking momentum from 2025 is expected to carry over into this year. Of particular concern is whether there are any cracks in spending amid signs that the labor market may be weakening, as well as guidance around the strength of Wall Street deal-making.
+
+Bank of America, Citigroup and Wells Fargo are scheduled to report results Wednesday, with Goldman Sachs and Morgan Stanley reporting Thursday.
+
+The top contenders to succeed Jamie Dimon as CEO of JPMorgan Chase
+CNBC logo
+
+#### News Tips
+
+Got a confidential news tip? We want to hear from you.
+
+#### CNBC Newsletters
+
+Sign up for free newsletters and get more CNBC delivered to your inbox
+
+Get this delivered to your inbox, and more info about our products and services.
+
+#### Advertise With Us [...] Shares of the bank were down 3% in morning trading.
+
+Banks have enjoyed a Goldilocks-type environment for the last few quarters, with a rebound in Wall Street trading, falling interest rates, stable consumer credit and deregulation providing a lift for the sector. High stock levels have also buoyed banks' wealth management divisions.
+
+The KBW Bank Index climbed 29% last year, the second year in a row that the big bank benchmark exceeded the gains of the S&P 500.
+
+## 'Potential hazards'
+
+In remarks in the earnings release, JPMorgan Chase CEO Jamie Dimon called the U.S. economy resilient.
+
+"While labor markets have softened, conditions do not appear to be worsening. Meanwhile, consumers continue to spend, and businesses generally remain healthy," Dimon said."""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.cnbc.com_quotes_JPM> a ns1:NewsItem ;
+    rdfs:label "JPM: JPMorgan Chase & Co - Stock Price, Quote and News - CNBC"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:confidence 0.64779824 ;
+    ns1:createdAt "2026-02-28T11:25:24.225763+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.cnbc.com/quotes/JPM"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment """#### Advertise With Us
+
+California Consumer Privacy Act (CCPA) Opt-Out Icon
+
+© 2026 Versant Media, LLC. All Rights Reserved. A Versant Media Company.
+
+Data is a real-time snapshot \\Data is delayed at least 15 minutes.
+Global Business and Financial News, Stock Quotes, and Market Data
+and Analysis.
+
+Data also provided byReuters logo
+
+Reuters logo [...] CNBC
+Join IC
+Join Pro
+Join IC
+Join Pro
+
+# JPMorgan Chase & Co JPM:NYSE
+
+download chart
+after hours icon
+quote price arrow down
+quote price arrow down
+Loading...
+
+## Latest On JPMorgan Chase & Co
+
+CNBC Video
+
+## Key Stats
+
+## Latest On JPMorgan Chase & Co
+
+CNBC Video
+
+### KEY STATS
+
+### RATIOS/PROFITABILITY
+
+### EVENTS
+
+## Content From Our Affiliates
+
+### Related Video
+
+Brean Capital's Chris Marinac says the bank sell-off may be a major buying opportunity
+
+### Profile
+
+CNBC logo
+
+#### News Tips
+
+Got a confidential news tip? We want to hear from you.
+
+#### CNBC Newsletters
+
+Sign up for free newsletters and get more CNBC delivered to your inbox
+
+Get this delivered to your inbox, and more info about our products and services.
+
+#### Advertise With Us"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.ebc.com_forex_xom-earnings-today-what-results-could-move-xom-stock-next> a ns1:NewsItem ;
+    rdfs:label "XOM Earnings Today: What Results Could Move XOM Stock Next | EBC Financial Group"^^xsd:string ;
+    ns1:aboutEntity ex:Company_XOM ;
+    ns1:confidence 0.9990452 ;
+    ns1:createdAt "2026-02-28T11:25:14.595490+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.ebc.com/forex/xom-earnings-today-what-results-could-move-xom-stock-next"^^xsd:string ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment """### Key Takeaway
+
+If earnings are clean and the guidance tone is steady, traders often use the first pullback into pivot support as the test.
+
+If the call introduces uncertainty around downstream margins or buybacks, an overbought RSI makes it easier for sellers to press the stock into the $138 to $136 moving-average zone.
+
+## Frequently Asked Questions
+
+### 1. Is XOM's Earnings Report today?
+
+Yes. XOM plans to publish Q4 2025 results at about 5:30 a.m. Central Time (6:30 a.m. ET) on January 30, 2026, followed by an earnings call at 8:30 a.m. Central Time (9:30 a.m. ET).
+
+### 2. What Is the EPS Estimate for XOM This Quarter?
+
+Consensus estimates cluster around $1.68 to $1.70 for Q4 2025
+
+### 3. Did Exxon Flag Any Q4 Headwinds Ahead of the Report? [...] Brent and WTI have been trading near four-month highs as markets priced a geopolitical risk premium tied to rising US-Iran tensions.
+
+That matters because XOM often behaves like a "macro plus execution" stock.
+
+When crude rallies into earnings, investors demand confirmation that the company is capturing that macro tailwind through realised prices, volumes, and clean cash conversion.
+
+### 2) XOM Has Communicated a Clear Earnings "Bridge" Into Q4
+
+Unlike many sectors, XOM provided a clear overview of the variables expected to affect Q4 results compared to Q3. [...] Exxon has indicated that declining liquids prices may reduce upstream earnings by approximately $800 million to $1.2 billion compared to the previous quarter.
+
+### 4. What Is the Biggest Driver of XOM Earnings?
+
+Upstream performance is generally the most significant factor, especially the combination of production volumes and realized oil and gas prices.
+
+## Conclusion
+
+In conclusion, XOM earnings today are not only about whether Exxon beats consensus. They need to show steady upstream performance, reliable cash flow, and disciplined shareholder returns amid a challenging commodity price landscape."""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.forbes.com_sites_greatspeculations_2026_02_03_whats-behind-the-50-surge-in-jnj-stock_> a ns1:NewsItem ;
+    rdfs:label "What's Behind The 50% Surge In JNJ Stock? - Forbes"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:confidence 0.67192334 ;
+    ns1:createdAt "2026-02-28T11:25:19.799732+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.forbes.com/sites/greatspeculations/2026/02/03/whats-behind-the-50-surge-in-jnj-stock/"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment """Risk: To gain insight into the risks associated with JNJ, review its performance during significant market downturns. It experienced a decline of approximately 35% during both the Dot-Com bubble and the Global Financial Crisis. During the Covid crash, the drop was around 27%. Even less publicized shocks, such as the correction in 2018 and the recent inflation squeeze, resulted in declines close to 18%. The stock is not resilient against such fluctuations. Regardless of how solid it may appear, substantial market disruptions can have a significant impact. [...] While JNJ stock may have recorded impressive gains recently, investing in a single stock without a comprehensive analysis can involve risks. The Trefis High Quality (HQ) Portfolio, featuring a selection of 30 stocks, has consistently outperformed its benchmarks, which include all three—S&P 500, S&P mid-cap, and Russell 2000 indices. Why is this so? As a collective, HQ Portfolio stocks have yielded superior returns with reduced risk compared to the benchmark index; providing a steadier performance, as demonstrated in HQ Portfolio performance metrics. [...] # What's Behind The 50% Surge In JNJ Stock?
+
+Great Speculations
+
+ByTrefis Team,
+
+Contributor.
+
+In this photo illustration,  the Johnson & Johnson logo seen
+
+In the nearly nine months spanning from May 2025 to February 2026, Johnson & Johnson (JNJ)’s stock experienced a remarkable 52% increase, driven by improved earnings, significant product achievements, and advancements in legal matters. Behind this 3.2% uplift in revenue and enhancement in margins is a narrative of innovation, effective risk management, and strategic evolution—let’s delve into what has influenced this change. Separately, with volatility in the market increased as of late, the road forward may be bumpier. But, see Can AI Demand Drive NVDA Stock To $240?"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.investing.com_analysis_boring-is-beautiful-why-johnson--johnson-is-beating-the-tech-sector-200675646> a ns1:NewsItem ;
+    rdfs:label "Boring Is Beautiful: Why Johnson & Johnson Is Beating the Tech ..."^^xsd:string ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:confidence 0.62879556 ;
+    ns1:createdAt "2026-02-28T11:25:19.807922+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.investing.com/analysis/boring-is-beautiful-why-johnson--johnson-is-beating-the-tech-sector-200675646"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment """## Beyond the Patent Cliff: The Road to $100 Billion
+
+A common misconception about safe stocks is that they do not grow. Johnson & Johnson is currently disproving this theory with a strategic pivot that is paying off. Management has issued strong guidance for 2026, projecting full-year revenue to cross the $100 billion threshold for the first time in the company’s history. Alongside this revenue milestone, the company anticipates an adjusted earnings per share (EPS) of approximately $11.53. [...] Addressing legal risks is essential for any balanced analysis of Johnson & Johnson. The company continues to face litigation over talc products, with a recent $1.5 billion verdict keeping the issue in the headlines. Additionally, a new commercial lawsuit from Bayer regarding marketing claims for prostate cancer drugs has added a layer of noise to the news cycle. [...] Furthermore, the company is making strides in robotics. The submission of its Ottava robotic surgical system for FDA approval signals an intent to compete directly in the rapidly expanding soft-tissue robotics market. These high-tech devices carry higher profit margins and create sticky relationships with hospital systems, providing a long-term earnings tailwind that goes beyond selling bandages or basic surgical tools.
+
+## Addition by Subtraction: The Orthopedics Strategy
+
+To maintain this growth trajectory and improve margins, management is actively reshaping the corporate structure. A major development is the potential separation of the DePuy Synthes orthopedics business. Originally planned as a spin-off, recent reports indicate the company is exploring a mega sale of the asset."""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.jnj.com_media-center_press-releases_financial> a ns1:NewsItem ;
+    rdfs:label "Financial press releases | Johnson & Johnson"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:confidence 0.48396602 ;
+    ns1:createdAt "2026-02-28T11:25:19.825737+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.jnj.com/media-center/press-releases/financial"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment """Johnson & Johnson logo 
+
+Learn about our healthcare areas
+
+Find our latest news, stories and press releases
+
+Delivering long-term value for our stakeholders
+
+Explore career opportunities and more
+
+Impacting health for humanity
+
+Listening...
+
+### Search Results
+
+### No Results
+
+Sorry, I don't understand. Please try again
+
+# Financial
+
+### Johnson & Johnson reports Q4 and Full-Year 2025 results
+
+### Johnson & Johnson to Participate in the 44th Annual J.P. Morgan Healthcare Conference
+
+### Johnson & Johnson reports Q3 2025 results; raises 2025 sales outlook
+
+### Johnson & Johnson reports Q2 2025 results; raises 2025 outlook
+
+### Johnson & Johnson reports Q1 2025 results
+
+### Johnson & Johnson Increases U.S. Investment to More than $55 Billion Over the Next Four Years [...] ### Johnson & Johnson to break ground on new state-of-the-art biologics facility in North Carolina to deliver market-leading portfolio of transformational therapies
+
+### Johnson & Johnson to Host Investor Conference Call on First-Quarter Results
+
+### Johnson & Johnson Announces Darren Snellgrove as Vice President, Investor Relations
+
+johnson-johnson-logo-white-1.svg
+
+Do not sell or share my personal information  
+Limit the use of my sensitive personal information
+
+© Johnson & Johnson and its affiliates 2026"""^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.jnj.com_media-center_press-releases_johnson-johnson-reports-q4-and-full-year-2025-results> a ns1:NewsItem ;
+    rdfs:label "Johnson & Johnson reports Q4 and Full-Year 2025 results"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:confidence 0.7578844 ;
+    ns1:createdAt "2026-02-28T11:25:19.788427+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.jnj.com/media-center/press-releases/johnson-johnson-reports-q4-and-full-year-2025-results"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment "litigation or government action, including related to product liability claims; changes to applicable laws and regulations, including tax laws and global health care reforms; trends toward health care cost containment; changes in behavior and spending patterns of purchasers of health care products and services; financial instability of international economies and legal systems and sovereign risk; and increased scrutiny of the health care industry by government agencies. A further list and descriptions of these risks, uncertainties and other factors can be found in Johnson & Johnson’s most recent Annual Report on Form 10-K, including in the sections captioned “Cautionary Note Regarding Forward-Looking Statements” and “Item 1A. Risk Factors,” and in Johnson & Johnson’s subsequent Quarterly [...] ## • 2025 Fourth-Quarter reported sales growth of 9.1% to $24.6 Billion with operational growth of 7.1%\\ and adjusted operational growth of 6.1%\\; 2025 Fourth-Quarter earnings per share (EPS) of $2.10 and adjusted EPS of $2.46, both include $(0.10) due to the acquisition of Halda Therapeutics • 2025 Full-Year reported sales growth of 6.0% to $94.2 Billion with operational growth of 5.3%\\ and adjusted operational growth of 4.2%\\; 2025 Full-Year earnings per share (EPS) of $11.03 and adjusted EPS of $10.79, both include $(0.10) due to the acquisition of Halda Therapeutics • Significant innovation including approvals of CAPLYTA for major depressive disorder and RYBREVANT FASPRO plus LAZCLUZE for non-small cell lung cancer, landmark data for TECVAYLI plus DARZALEX FASPRO as a potential [...] This press release contains “forward-looking statements” as defined in the Private Securities Litigation Reform Act of 1995 regarding, among other things: future operating and financial performance, product development, and market position and business strategy. The reader is cautioned not to rely on these forward-looking statements. These statements are based on current expectations of future events. If underlying assumptions prove inaccurate or known or unknown risks or uncertainties materialize, actual results could vary materially from the expectations and projections of Johnson & Johnson. Risks and uncertainties include, but are not limited to: economic factors, such as interest rate and currency exchange rate fluctuations or changes to applicable laws and regulations; competition,"^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.jpmorganchase.com_content_dam_jpmc_jpmorgan-chase-and-co_investor-relations_documents_quarterly-earnings_2025_4th-quarter_d868c7ef-1670-465d-ba75-c2b36ddbcc6b.pdf> a ns1:NewsItem ;
+    rdfs:label "[PDF] 4Q25 Earnings Press Release - JPMorganChase"^^xsd:string ;
+    ns1:aboutEntity ex:Company_JPM ;
+    ns1:confidence 0.9988213 ;
+    ns1:createdAt "2026-02-28T11:25:24.218356+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.jpmorganchase.com/content/dam/jpmc/jpmorgan-chase-and-co/investor-relations/documents/quarterly-earnings/2025/4th-quarter/d868c7ef-1670-465d-ba75-c2b36ddbcc6b.pdf"^^xsd:string ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment "This earnings release contains forward-looking statements within the meaning of the Private Securities Litigation Reform Act of 1995. These statements are based on the current beliefs and expectations of JPMorgan Chase & Co.’s management and are subject to significant risks and uncertainties. Actual results may differ from those set forth in the forward-looking statements. Factors that could cause JPMorgan Chase & Co.’s actual results to differ materially from those described in the forward-looking statements can be found in JPMorgan Chase & Co.’s Annual Report on Form 10-K for the year ended December 31, 2024 and Quarterly Report on Form 10-Q for the quarterly period ended September 30, 2025, which have been filed with the Securities and Exchange Commission and are available on JPMorgan [...] down 5%, driven by lower fees across all products. Payments revenue was $5.1 billion, up 9%, driven by higher deposit balances and fee growth, partially offset by deposit margin compression. Lending revenue was $2.0 billion, up 4%. [...] and $116.07 at December 31, 2025, September 30, 2025 and December 31, 2024, respectively. TCE, ROTCE and TBVPS are utilized by the Firm, as well as investors and analysts, in assessing the Firm’s use of equity."^^xsd:string .
+
+<http://fin-agent.org/memory/NewsItem_https:__www.morningstar.com_stocks_johnson-johnson-earnings-steady-2025-improving-2026> a ns1:NewsItem ;
+    rdfs:label "Johnson & Johnson Earnings: A Steady 2025 and ..."^^xsd:string ;
+    ns1:aboutEntity ex:Company_JNJ ;
+    ns1:confidence 0.61695945 ;
+    ns1:createdAt "2026-02-28T11:25:19.817728+00:00"^^xsd:dateTime ;
+    ns1:sourceUrl "https://www.morningstar.com/stocks/johnson-johnson-earnings-steady-2025-improving-2026"^^xsd:string ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment """Why it matters: The biopharma industry (including J&J) is grappling with patent expirations on key drugs, but we’re impressed by J&J’s ability to grow solidly despite the erosion of its immunology drug Stelara (a 620-basis-point headwind to 2025 sales), and how the firm has stepped up its 2026 growth outlook.
+
+The bottom line: We’re raising our fair value estimate for wide-moat J&J to $182 per share from $172, with the biggest adjustments to our oncology and immunology forecasts. For long-term investors, we think shares still incorporate too much of a premium for J&J’s clearer near-term prospects. [...] Morningstar
+
+## Table of Contents
+
+# Johnson & Johnson Earnings: A Steady 2025 and Improving 2026
+
+We’ve increased our fair value estimate of Johnson & Johnson stock.
+
+A sign for Johnson & Johnson is seen outside the headquarters.
+
+## Key Morningstar Metrics for Johnson & Johnson
+
+## What We Thought of Johnson & Johnson’s Earnings
+
+Johnson & Johnson JNJ reported 6.0% sales growth and 8.1% diluted adjusted earnings per share growth in 2025, with 2026 growth guidance of 6.7% for sales and 6.9% for diluted adjusted EPS at the midpoint. [...] Big picture: Our mid-single-digit growth outlook through 2030 and $40 billion oncology sales forecast are still below management’s forecast (double-digit growth by 2030, $50 billion in oncology sales). We’re watching for key data this year, like cardiovascular drug milvexian, to adjust our outlook.
+
+Editor’s Note: This analysis was originally published as a stock note by Morningstar Equity Research.
+
+The author or authors do not own shares in any securities mentioned in this article.
+Find out about Morningstar’s editorial policies.
+
+## More in Stocks
+
+### The 10 Best Companies to Invest in Now
+
+### Stock Market Concentration Has Surpassed Its 1930s Peak. Should Investors Worry?
+
+### AI Fears May Be Overblown in the Short Term, but That Doesn’t Mean There Isn’t Risk Ahead"""^^xsd:string .
+
 ex:Session_research_4 a ex:Session ;
     ex:hasDeliberativeContext ex:DeliberativeContext_research_4 ;
     ex:hasProfile ex:InvestorProfile_grounding ;
+    ex:hasStrategy ex:QuantitativeStrategy_ca8bb2e1_84bc6a98 ;
+    ex:hasThesis ex:InvestmentThesis_73217908_576a9ee8 ;
     ex:hasUser user:Alex ;
-    ex:lastUserMessage "Dame información sobre Nvidia" ;
+    ex:lastUserMessage "Estoy pensando en invertir en Apple. Busca información y produce un documento detallandolo" ;
     ex:latestProfileRun ex:ProfileRun_grounding .
 
-ex:WorkingSet_research_4 ns1:includes ex:Company_NVDA .
+ex:WorkingSet_research_4 ns1:includes ex:Company_JNJ,
+        ex:Company_JPM,
+        ex:Company_XOM .
 
-ex:Company_NVDA a ns1:Company ;
-    ns1:companyName "NVDA"^^xsd:string ;
-    ns1:createdAt "2026-02-23T19:09:41.579359+00:00"^^xsd:dateTime ;
-    ns1:inSector ex:SectorIndustry_Unknown ;
-    ns1:ticker "NVDA"^^xsd:string ;
-    rdfs:comment "Focus entity resolved for NVDA."^^xsd:string .
+ex:InvestmentThesis_73217908_576a9ee8 a ns1:InvestmentThesis ;
+    ns1:createdAt "2026-02-28T11:25:55.964071+00:00"^^xsd:dateTime ;
+    ns1:thesisContent """# Investment Thesis: Tech Sector Opportunities
+
+## 1. Executive Summary
+This investment thesis focuses on identifying undervalued companies within the technology sector that meet specific quantitative criteria: a maximum P/E ratio of 20.0 and a minimum market capitalization of $50 million. Given the current macroeconomic environment, characterized by moderate growth and inflationary pressures, this strategy aims to capture growth potential while maintaining a reasonable valuation. The expected outcome is to identify companies that can deliver solid returns over the medium term, aligning with the investor's medium risk tolerance.
+
+## 2. Investor Profile Alignment
+This thesis is tailored for an investor with a medium risk tolerance, a preference for the technology sector, and a long-term investment horizon. The selected criteria (max P/E of 20.0 and min market cap of $50 million) ensure a focus on established companies that balance growth potential with stability. However, the absence of technology companies in the analyzed universe may pose a challenge, as the investor's preference is not met. This could lead to a higher volatility play if the investor considers diversifying into other sectors.
+
+## 3. Strategic Rationale
+The quantitative strategy parameters are as follows:
+- **Max P/E**: 20.0 - This allows for some growth potential while ensuring that valuations remain reasonable, particularly in a market where inflation and interest rates are concerns.
+- **Min Market Cap**: $50 million - This filter ensures that only established companies are considered, reducing the risk associated with smaller, less stable firms.
+
+These parameters are appropriate given the current macro environment, where inflationary pressures and potential interest rate hikes could impact growth stocks disproportionately. By focusing on companies with lower P/E ratios, the strategy aims to mitigate some of the risks associated with overvaluation.
+
+## 4. Universe Overview
+### Company Dossier
+
+#### 1. JNJ
+- **Ticker**: JNJ
+- **Sector**: Healthcare
+- **Description**: Johnson & Johnson is a multinational corporation that develops medical devices, pharmaceuticals, and consumer packaged goods.
+- **Key Metrics**:
+  - Annualized Volatility: 18.99%
+  - Last Close: $189.93
+  - Max Drawdown: 35%
+  - Total Return: 18.99%
+  
+- **Qualitative Signals**:
+  - [Johnson & Johnson reports Q4 and Full-Year 2025 results](https://www.jnj.com/media-center/press-releases/johnson-johnson-reports-q4-and-full-year-2025-results) (Credibility: 0.76, Sentiment: Neutral)
+  - [What's Behind The 50% Surge In JNJ Stock? - Forbes](https://www.forbes.com/sites/greatspeculations/2026/02/03/whats-behind-the-50-surge-in-jnj-stock/) (Credibility: 0.67, Sentiment: Cautious)
+  - [Boring Is Beautiful: Why Johnson & Johnson Is Beating the Tech ...](https://www.investing.com/analysis/boring-is-beautiful-why-johnson--johnson-is-beating-the-tech-sector-200675646) (Credibility: 0.63, Sentiment: Positive)
+  
+- **Bull Case**:
+  - Strong revenue growth projected to exceed $100 billion in 2026.
+  - Diversified product portfolio reduces dependency on any single product line.
+  
+- **Bear Case**:
+  - Legal risks related to product liability claims could impact financials.
+  - Vulnerability to market downturns as evidenced by historical performance.
+
+- **Conviction Level**: Medium - While JNJ shows strong fundamentals, it does not align with the investor's preferred sector.
+
+#### 2. JPM
+- **Ticker**: JPM
+- **Sector**: Financial Services
+- **Description**: JPMorgan Chase & Co. is a leading global financial services firm.
+- **Key Metrics**:
+  - Annualized Volatility: 38.12%
+  - Last Close: $138.12
+  - Max Drawdown: 20%
+  - Total Return: 38.12%
+  
+- **Qualitative Signals**:
+  - [JPMorgan Chase (JPM) earnings Q4 2025 - CNBC](https://www.cnbc.com/2026/01/13/jpmorgan-chase-jpm-earnings-q4-2025.html) (Credibility: 1.00, Sentiment: Cautious)
+  - [JPMorgan earnings miss forecasts on Apple Card costs](https://finance.yahoo.com/news/jpmorgan-earnings-miss-forecasts-on-apple-card-costs-dimon-warns-markets-underappreciate-risks-122306831.html) (Credibility: 0.99, Sentiment: Negative)
+  
+- **Bull Case**:
+  - Strong net interest income growth expected in 2026.
+  - Resilient consumer spending supports financial services.
+
+- **Bear Case**:
+  - Exposure to geopolitical risks and inflation could impact profitability.
+  - Regulatory challenges in the financial sector.
+
+- **Conviction Level**: Low - The company does not align with the investor's preferred sector.
+
+#### 3. XOM
+- **Ticker**: XOM
+- **Sector**: Energy
+- **Description**: Exxon Mobil Corporation is a leading oil and gas company.
+- **Key Metrics**:
+  - Annualized Volatility: 112.16%
+  - Last Close: $112.16
+  - Max Drawdown: 30%
+  - Total Return: 112.16%
+  
+- **Qualitative Signals**:
+  - [Exxon Mobil (XOM) Earnings: Latest Report](https://public.com/stocks/xom/earnings) (Credibility: 1.00, Sentiment: Positive)
+  - [The Bull Case For Exxon Mobil (XOM)](https://simplywall.st/stocks/us/energy/nyse-xom/exxon-mobil/news/the-bull-case-for-exxon-mobil-xom-could-change-following-ubb) (Credibility: 0.99, Sentiment: Cautious)
+  
+- **Bull Case**:
+  - Strong earnings growth driven by new projects in Guyana.
+  - Significant shareholder returns through buybacks.
+
+- **Bear Case**:
+  - High volatility and exposure to oil price fluctuations.
+  - Regulatory and climate-related risks.
+
+- **Conviction Level**: Low - The company does not align with the investor's preferred sector.
+
+## 5. Cross-Company Comparison
+| Ticker | Sector            | P/E Ratio | Market Cap | Annualized Volatility | Total Return |
+|--------|-------------------|-----------|------------|-----------------------|--------------|
+| JNJ    | Healthcare        | N/A       | N/A        | 18.99%                | 18.99%       |
+| JPM    | Financial Services | N/A       | N/A        | 38.12%                | 38.12%       |
+| XOM    | Energy            | N/A       | N/A        | 112.16%               | 112.16%      |
+
+**Strongest Candidate**: None of the companies meet the investor's preferred sector of technology. 
+
+**Diversification Benefits**: Investing in JNJ, JPM, or XOM could provide diversification across sectors, but it does not align with the investor's focus on technology.
+
+## 6. Macro & Sector Context
+The macroeconomic environment is characterized by moderate growth, inflationary pressures, and potential interest rate hikes. The technology sector is expected to face challenges due to rising costs and competition, but companies with strong fundamentals may still thrive. Recent news indicates a shift towards AI and digital transformation, which could benefit tech companies in the long run.
+
+## 7. Risk Assessment
+- **Systematic Risks**:
+  - Macroeconomic factors such as inflation and interest rates.
+  - Geopolitical tensions affecting global markets.
+  
+- **Idiosyncratic Risks**:
+  - Company-specific operational risks, particularly in healthcare and energy sectors.
+  - Regulatory risks impacting financial services.
+
+- **Model Risks**:
+  - Assumptions regarding P/E ratios and market cap may not hold in a volatile market.
+
+## 8. Catalysts & Timeline
+- **Near-term Catalysts (0–6 months)**:
+  - Earnings reports for JNJ, JPM, and XOM could provide insights into performance.
+  
+- **Medium-term Catalysts (6–18 months)**:
+  - Potential shifts in monetary policy and economic recovery could impact all sectors.
+
+## 9. Entry & Exit Framework
+- **Entry Criteria**: Look for price levels that reflect a favorable P/E ratio and market cap, along with positive earnings reports.
+- **Exit Criteria**: Set stop-loss levels based on historical volatility and profit targets aligned with sector performance.
+- **Position Sizing Guidance**: Given the medium risk profile, consider limiting exposure to any single company to 5-10% of the portfolio.
+
+## 10. What Would Change Our Mind
+- A significant shift in the macroeconomic environment that adversely affects the technology sector.
+- Emergence of new data indicating a fundamental change in the growth prospects of the companies analyzed.
+
+## 11. Recommended Next Steps
+- Conduct deeper due diligence on technology companies that meet the quantitative criteria.
+- Fetch additional financial metrics for the analyzed companies to enhance the analysis.
+- Schedule expert calls with sector analysts to gain insights into emerging trends in technology."""^^xsd:string ;
+    ns1:thesisStatus "Finalized"^^xsd:string .
 
 ex:ProfileRun_grounding a ex:ProfileRun ;
     ex:producedProfile ex:InvestorProfile_grounding .
 
-ex:SectorIndustry_Unknown a ns1:SectorIndustry ;
-    rdfs:label "Unknown" .
+ex:QuantitativeStrategy_ca8bb2e1_84bc6a98 a ns1:QuantitativeStrategy ;
+    ns1:createdAt "2026-02-28T11:25:06.472505+00:00"^^xsd:dateTime ;
+    ns1:rationale "The investor has a medium risk level, which suggests moderate constraints. A max P/E of 20.0 allows for some growth potential while maintaining a reasonable valuation. A minimum market cap of 50 million ensures a focus on more established companies, balancing risk and stability."^^xsd:string ;
+    ns1:targetMaxPE 20.0 ;
+    ns1:targetMinCap 50000000 .
 
-ex:InvestorProfile_grounding a ns1:InvestorProfile .
+ex:SectorIndustry_ENERGY a ns1:SectorIndustry ;
+    rdfs:label "ENERGY" .
+
+ex:SectorIndustry_FINANCIAL_SERVICES a ns1:SectorIndustry ;
+    rdfs:label "FINANCIAL SERVICES" .
+
+ex:SectorIndustry_HEALTHCARE a ns1:SectorIndustry ;
+    rdfs:label "HEALTHCARE" .
+
+ex:InvestorProfile_grounding a ns1:InvestorProfile ;
+    ex:preferredSector "Tech" .
+
+ex:Company_JNJ a ns1:Company ;
+    ns1:createdAt "2026-02-28T11:25:07.124208+00:00"^^xsd:dateTime ;
+    ns1:inSector ex:SectorIndustry_HEALTHCARE ;
+    ns1:ticker "JNJ"^^xsd:string ;
+    rdfs:comment "Johnson & Johnson (J&J) is an American multinational corporation founded in 1886 that develops medical devices, pharmaceuticals, and consumer packaged goods. Its common stock is a component of the Dow Jones Industrial Average and the company is ranked No. 36 on the 2021 Fortune 500 list of the largest United States corporations by total revenue. Johnson & Johnson is one of the world's most valuable companies, and is one of only two U.S.-based companies that has a prime credit rating of AAA, higher than that of the United States government."^^xsd:string .
+
+ex:Company_JPM a ns1:Company ;
+    ns1:createdAt "2026-02-28T11:25:07.108119+00:00"^^xsd:dateTime ;
+    ns1:inSector ex:SectorIndustry_FINANCIAL_SERVICES ;
+    ns1:ticker "JPM"^^xsd:string ;
+    rdfs:comment "JPMorgan Chase & Co. is an American multinational investment bank and financial services holding company headquartered in New York City. JPMorgan Chase is incorporated in Delaware. As a Bulge Bracket bank, it is a major provider of various investment banking and financial services. It is one of America's Big Four banks, along with Bank of America, Citigroup, and Wells Fargo. JPMorgan Chase is considered to be a universal bank and a custodian bank. The J.P. Morgan brand is used by the investment banking, asset management, private banking, private wealth management, and treasury services divisions."^^xsd:string .
+
+ex:Company_XOM a ns1:Company ;
+    ns1:createdAt "2026-02-28T11:25:07.114789+00:00"^^xsd:dateTime ;
+    ns1:inSector ex:SectorIndustry_ENERGY ;
+    ns1:ticker "XOM"^^xsd:string ;
+    rdfs:comment "Exxon Mobil Corporation, stylized as ExxonMobil, is an American multinational oil and gas corporation headquartered in Irving, Texas. It is the largest direct descendant of John D. Rockefeller's Standard Oil, and was formed on November 30, 1999 by the merger of Exxon (formerly the Standard Oil Company of New Jersey) and Mobil (formerly the Standard Oil Company of New York). ExxonMobil's primary brands are Exxon, Mobil, Esso, and ExxonMobil Chemical. ExxonMobil is incorporated in New Jersey."^^xsd:string .
 
