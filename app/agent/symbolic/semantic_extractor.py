@@ -1,15 +1,15 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import json
 import logging
 from typing import Any, Dict, List, Optional
 
-from app.agent.symbolic.ontology import OperatorSpec
+from app.agent.symbolic.knowledge_model import OperatorSpec
 from app.agent.symbolic.validation import get_path, validate_canonical
 
 logger = logging.getLogger(__name__)
 
-# Max characters of raw input to send to LLM (≈ 3k tokens)
+# Max characters of raw input to send to LLM (â‰ˆ 3k tokens)
 _MAX_INPUT_CHARS = 12_000
 
 
@@ -54,29 +54,25 @@ class SemanticExtractor:
         if mode in ("hybrid", "llm"):
             parsed = self._try_json_parse(raw_result_str)
 
-            # For hybrid: if it parsed AND passes required_fields → use it
+            # For hybrid: if it parsed AND passes required_fields â†’ use it
             if mode == "hybrid" and parsed is not None:
                 vr = validate_canonical(parsed, operator.output_template)
                 if vr.ok:
-                    logger.info("Hybrid mode: raw output parsed as valid JSON — skipping LLM.")
+                    logger.info("Hybrid mode: raw output parsed as valid JSON â€” skipping LLM.")
                     return parsed
 
-            # For pure LLM mode or hybrid that failed validation, always call LLM
-            # But first: if it's pure "llm" mode and parsed ok, still send to LLM
-            # because the raw output might be text that happened to JSON-parse
-            # but doesn't match the schema at all.
             if mode == "hybrid" and parsed is None:
-                logger.info("Hybrid mode: JSON parse failed — escalating to LLM extraction.")
+                logger.info("Hybrid mode: JSON parse failed â€” escalating to LLM extraction.")
             elif mode == "llm":
                 logger.info("LLM extraction mode: calling LLM for structured extraction.")
 
             return await self._llm_extract(raw_result_str, operator)
 
-        logger.warning("Unknown extraction_mode '%s' — falling back to JSON parse.", mode)
+        logger.warning("Unknown extraction_mode '%s' â€” falling back to JSON parse.", mode)
         return self._try_json_parse(raw_result_str)
 
     # ------------------------------------------------------------------
-    # Internal — JSON parse
+    # Internal â€” JSON parse
     # ------------------------------------------------------------------
 
     @staticmethod
@@ -91,7 +87,7 @@ class SemanticExtractor:
             return None
 
     # ------------------------------------------------------------------
-    # Internal — LLM extraction
+    # Internal â€” LLM extraction
     # ------------------------------------------------------------------
 
     async def _llm_extract(
@@ -129,7 +125,7 @@ class SemanticExtractor:
         return None
 
     # ------------------------------------------------------------------
-    # Internal — prompt construction
+    # Internal â€” prompt construction
     # ------------------------------------------------------------------
 
     @staticmethod
@@ -138,11 +134,11 @@ class SemanticExtractor:
             "You are a structured data extractor. Your ONLY job is to read unstructured text "
             "and return a valid JSON object or array matching the requested schema.\n\n"
             "Rules:\n"
-            "1. Return ONLY valid JSON — no markdown fences, no commentary.\n"
+            "1. Return ONLY valid JSON â€” no markdown fences, no commentary.\n"
             "2. Do NOT invent URLs, dates, or numbers. If a value is missing, use null.\n"
             "3. If no relevant information can be extracted, return an empty array [].\n"
-            "4. Confidence should reflect how strongly the source supports the claim (0.0–1.0).\n"
-            "5. Keep evidence_excerpt short (1–2 sentences max).\n"
+            "4. Confidence should reflect how strongly the source supports the claim (0.0â€“1.0).\n"
+            "5. Keep evidence_excerpt short (1â€“2 sentences max).\n"
         )
 
     def _build_prompt(self, raw_text: str, operator: OperatorSpec) -> str:

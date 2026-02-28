@@ -1,5 +1,5 @@
-"""
-validation.py — Minimal Canonical Data Validation
+﻿"""
+validation.py â€” Minimal Canonical Data Validation
 ===================================================
 Pure utility functions for validating canonical JSON data against
 ``GraphTemplate`` requirements before lifting to RDF.
@@ -13,7 +13,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from app.agent.symbolic.ontology import GraphTemplate
+from app.agent.symbolic.knowledge_model import GraphTemplate
 
 logger = logging.getLogger(__name__)
 
@@ -67,9 +67,9 @@ def validate_canonical(
 
     Checks
     ------
-    1. ``required_fields`` — each dot-path must be non-None in every item.
-    2. ``min_confidence`` — if set and a ``confidence`` field exists, its value
-       must be ≥ the threshold.
+    1. ``required_fields`` â€” each dot-path must be non-None in every item.
+    2. ``min_confidence`` â€” if set and a ``confidence`` field exists, its value
+       must be â‰¥ the threshold.
 
     Parameters
     ----------

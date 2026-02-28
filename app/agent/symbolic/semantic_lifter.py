@@ -1,4 +1,4 @@
-
+﻿
 import json
 import logging
 import uuid
@@ -10,13 +10,13 @@ from rdflib.namespace import XSD, RDFS
 
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.symbolic.namespaces import EX, FIN, USER
-from app.agent.symbolic.ontology import CrossReferenceRule, GraphTemplate, LiftingRule
+from app.agent.symbolic.knowledge_model import CrossReferenceRule, GraphTemplate, LiftingRule
 
 logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Module-level helpers (pure functions — no I/O, no side effects)
+# Module-level helpers (pure functions no I/O, no side effects)
 # ---------------------------------------------------------------------------
 
 def _to_uri(qname: str) -> URIRef:
@@ -51,7 +51,7 @@ def _cast_literal(value: Any, data_type: str) -> Literal:
         return Literal(str(value), datatype=XSD.string)
     except (ValueError, TypeError) as exc:
         logger.warning(
-            "Cast failed for value=%r dtype=%s: %s — falling back to xsd:string",
+            "Cast failed for value=%r dtype=%s: %s â€” falling back to xsd:string",
             value, data_type, exc,
         )
         return Literal(str(value))
@@ -62,7 +62,7 @@ def _cast_literal(value: Any, data_type: str) -> Literal:
 # ---------------------------------------------------------------------------
 
 class SemanticLifter:
-    """Semantic Lifting Engine: canonical JSON → RDF Graph.
+    """Semantic Lifting Engine: canonical JSON â†’ RDF Graph.
 
     Lifting steps (``_build_entity``)
     ----------------------------------
@@ -79,14 +79,14 @@ class SemanticLifter:
         self.belief_base = belief_base
 
     # ------------------------------------------------------------------
-    # Phase A — Normalize
+    # Phase A â€” Normalize
     # ------------------------------------------------------------------
 
     def normalize(self, raw_str: str) -> Any:
         """Converts raw tool output to canonical Python objects.
 
         Strategy:
-          1. Try JSON parse → returns a ``dict`` or ``list``.
+          1. Try JSON parse â†’ returns a ``dict`` or ``list``.
           2. Fall back to ``{"content": raw_str}``.
         """
         try:
@@ -95,7 +95,7 @@ class SemanticLifter:
             return {"content": raw_str}
 
     # ------------------------------------------------------------------
-    # Phase B — Lift
+    # Phase B â€” Lift
     # ------------------------------------------------------------------
 
     def lift(
@@ -127,7 +127,7 @@ class SemanticLifter:
         return g
 
     # ------------------------------------------------------------------
-    # Internal — URI minting
+    # Internal â€” URI minting
     # ------------------------------------------------------------------
 
     def _mint_uri(self, item: Dict, template: GraphTemplate, run_id: str) -> URIRef:
@@ -154,7 +154,7 @@ class SemanticLifter:
         return EX[f"{class_name}_{run_id}_{uuid.uuid4().hex[:8]}"]
 
     # ------------------------------------------------------------------
-    # Internal — recursive entity builder
+    # Internal â€” recursive entity builder
     # ------------------------------------------------------------------
 
     def _build_entity(
@@ -170,14 +170,14 @@ class SemanticLifter:
 
         Follows the seven-step lifting pipeline described in the class docstring.
         """
-        # Step 1 — rdf:type
+        # Step 1 â€” rdf:type
         g.add((entity_uri, RDF.type, _to_uri(template.root_class)))
 
-        # Step 2 — parent link (nested objects only)
+        # Step 2 â€” parent link (nested objects only)
         if parent_uri is not None and template.parent_relation_predicate:
             g.add((parent_uri, _to_uri(template.parent_relation_predicate), entity_uri))
 
-        # Step 3 — attribute mapping
+        # Step 3 â€” attribute mapping
         # ``mapped`` collects {ontology_predicate: raw_value} for cross-ref lookup.
         mapped: Dict[str, Any] = {}
         for rule in template.attributes:
@@ -196,7 +196,7 @@ class SemanticLifter:
                     g.add((entity_uri, _to_uri(rule.ontology_predicate), _cast_literal(raw_val, rule.data_type)))
                 mapped[rule.ontology_predicate] = raw_val
 
-        # Step 4 — cross-reference resolution
+        # Step 4 â€” cross-reference resolution
         for xref in template.cross_references:
             trigger_val = mapped.get(xref.source_predicate)
             if trigger_val is None:
@@ -219,12 +219,12 @@ class SemanticLifter:
                     xref.lookup_class, xref.lookup_predicate, trigger_val,
                 )
 
-        # Step 5 — session anchoring
+        # Step 5 â€” session anchoring
         if template.session_link_predicate:
             session_uri = self.belief_base.get_session_uri()
             g.add((session_uri, _to_uri(template.session_link_predicate), entity_uri))
 
-        # Step 6 — WorkingSet linking
+        # Step 6 â€” WorkingSet linking
         if template.workingset_link:
             ws_uri = self._resolve_workingset_uri()
             if ws_uri:
@@ -235,7 +235,7 @@ class SemanticLifter:
                     "workingset_link=True but no active WorkingSet found for entity <%s>", entity_uri
                 )
 
-        # Step 7 — nested objects (recursive)
+        # Step 7 â€” nested objects (recursive)
         for json_key, nested_tpl in template.nested_objects.items():
             nested_data = item.get(json_key)
             if nested_data is None:
@@ -248,7 +248,7 @@ class SemanticLifter:
                 self._build_entity(g, nested_uri, nested_item, nested_tpl, run_id, parent_uri=entity_uri)
 
     # ------------------------------------------------------------------
-    # Internal — BeliefBase lookups (read-only)
+    # Internal â€” BeliefBase lookups (read-only)
     # ------------------------------------------------------------------
 
     def _resolve_cross_reference(
@@ -264,7 +264,7 @@ class SemanticLifter:
         class_uri = str(_to_uri(lookup_class))
         pred_uri = str(_to_uri(lookup_predicate))
         
-        # FIX: Extraemos el valor a ?val y forzamos la conversión a string 
+        # FIX: Extraemos el valor a ?val y forzamos la conversiÃ³n a string 
         # para que siempre haga match, sin importar si es plain literal o xsd:string
         query = f"""
             SELECT ?entity WHERE {{
@@ -282,7 +282,7 @@ class SemanticLifter:
         """Returns the URI of the WorkingSet linked to the current session.
 
         Queries the union graph so it works regardless of which sub-graph
-        holds the session → context → workingset chain.
+        holds the session â†’ context â†’ workingset chain.
         """
         session_uri = self.belief_base.get_session_uri()
         query = f"""
@@ -299,7 +299,7 @@ class SemanticLifter:
         return None
 
     # ------------------------------------------------------------------
-    # Internal — auto-provenance
+    # Internal â€” auto-provenance
     # ------------------------------------------------------------------
 
     @staticmethod
@@ -311,9 +311,9 @@ class SemanticLifter:
     ) -> None:
         """Adds minimal provenance triples to an entity.
 
-        * ``fin:createdAt`` — current UTC timestamp.
-        * ``fin:confidence`` — if present in *item* and not already asserted.
-        * ``fin:isSynthetic`` — ``True`` when extraction_mode != 'none'.
+        * ``fin:createdAt`` â€” current UTC timestamp.
+        * ``fin:confidence`` â€” if present in *item* and not already asserted.
+        * ``fin:isSynthetic`` â€” ``True`` when extraction_mode != 'none'.
         """
         # createdAt
         now_iso = datetime.now(timezone.utc).isoformat()
