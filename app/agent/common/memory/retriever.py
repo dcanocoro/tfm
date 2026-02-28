@@ -81,7 +81,7 @@ class SemanticRetriever:
             "Return valid JSON only.\n"
             "Format:\n"
             "{\n"
-            "  \"intent_type\": \"GenerateThesis\" | \"FullAnalysis\" | \"ExplainTicker\" | \"CompanyQuery\" | \"UpdateProfile\" | \"AdjustRisk\",\n"
+            "  \"intent_type\": \"AnswerUser\" | \"GenerateThesis\" | \"FullAnalysis\" | \"ExplainTicker\" | \"CompanyQuery\" | \"UpdateProfile\" | \"AdjustRisk\",\n"
             "  \"summary\": string,\n"
             "  \"risk_level\": \"High\" | \"Medium\" | \"Low\" | null,\n"
             "  \"sectors\": [\"Tech\", \"Healthcare\", ...],\n"
@@ -89,7 +89,7 @@ class SemanticRetriever:
             "  \"ticker\": string | null\n"
             "}\n"
             "Rules:\n"
-            "- If uncertain about intent_type, use \"GenerateThesis\".\n"
+            "- If uncertain about intent_type, use \"AnswerUser\".\n"
             "- If a ticker/symbol is present, set ticker in uppercase.\n"
             f"User Text: {user_text}"
         )
@@ -104,7 +104,7 @@ class SemanticRetriever:
             content = self._clean_sparql(content) # Reusing clean method for JSON too
             import json
             data = json.loads(content)
-            data.setdefault("intent_type", "GenerateThesis")
+            data.setdefault("intent_type", "AnswerUser")
             data.setdefault("summary", user_text.strip()[:200] or "General inquiry")
             data.setdefault("sectors", [])
             if data.get("ticker"):
@@ -120,7 +120,7 @@ class SemanticRetriever:
                     ticker = token
                     break
             return {
-                "intent_type": "GenerateThesis",
+                "intent_type": "AnswerUser",
                 "summary": user_text.strip()[:200] or "General inquiry",
                 "risk_level": None,
                 "sectors": [],

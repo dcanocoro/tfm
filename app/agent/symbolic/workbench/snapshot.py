@@ -21,6 +21,8 @@ class WorkbenchSnapshotBuilder:
 
         snapshot.active_goals = self._fetch_active_goals(context_uri)
         snapshot.intent = self._fetch_intent(context_uri)
+        snapshot.active_draft_exists = self._has_draft_response()
+        snapshot.has_final_answer, snapshot.active_response_type = self._fetch_final_answer_state()
         return snapshot
 
     def _get_context_uri(self) -> Optional[str]:
@@ -100,5 +102,34 @@ class WorkbenchSnapshotBuilder:
             summary=row.get("summary") or "",
             risk_level=row.get("risk"),
             intent_type=row.get("intent_type"),
+            normalized_intent_type=row.get("intent_type"),
             ticker=row.get("ticker"),
         )
+
+    def _has_draft_response(self) -> bool:
+        query = """
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        ASK {
+            ?a a fin:AgentResponse ;
+               fin:answerStatus ?status .
+            FILTER(STR(?status) = "Draft")
+        }
+        """
+        return self.belief_base.ask(query, target="workbench")
+
+    def _fetch_final_answer_state(self) -> tuple[bool, Optional[str]]:
+        query = """
+        PREFIX ex: <http://fin-agent.org/memory/>
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        SELECT ?response_type WHERE {
+            ?s a ex:Session ; ex:hasAnswer ?a .
+            ?a a fin:AgentResponse ;
+               fin:answerStatus ?status .
+            OPTIONAL { ?a fin:responseType ?response_type }
+            FILTER(STR(?status) = "Delivered")
+        } LIMIT 1
+        """
+        rows = self.belief_base.select(query, target="world")
+        if not rows:
+            return False, None
+        return True, rows[0].get("response_type")

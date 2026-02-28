@@ -2,46 +2,64 @@
 @prefix ns1: <http://fin-agent.org/ontology/> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
+ex:AgentResponse_48849dc9_265e6924 a ns1:AgentResponse ;
+    ns1:answerContent """Invertir en Apple puede ser una buena idea, pero es fundamental considerar varios factores antes de tomar una decisión:
+
+1. **Rendimiento Financiero**: Apple ha demostrado un sólido rendimiento financiero en los últimos años, con un crecimiento constante en ingresos y ganancias. Es recomendable revisar sus informes trimestrales y anuales para evaluar su salud financiera.
+
+2. **Innovación y Productos**: La compañía es reconocida por su capacidad de innovación y el lanzamiento de productos exitosos. Es importante considerar su pipeline de productos futuros y cómo estos podrían impactar sus ingresos.
+
+3. **Valoración de la Acción**: Analiza si las acciones de Apple están sobrevaloradas o subvaloradas en comparación con su rendimiento histórico y el de sus competidores.
+
+4. **Condiciones del Mercado**: El contexto económico y del mercado puede influir en el rendimiento de las acciones. Factores como tasas de interés, inflación y tendencias en el sector tecnológico son cruciales.
+
+5. **Diversificación**: Evalúa cómo encaja Apple en tu cartera de inversiones. Es recomendable no concentrar todas tus inversiones en una sola acción para mitigar riesgos.
+
+6. **Horizonte de Inversión**: Define si tu inversión es a corto, mediano o largo plazo, ya que esto puede influir en tu decisión.
+
+Recuerda que toda inversión conlleva riesgos. Es aconsejable realizar un análisis exhaustivo o consultar con un asesor financiero antes de tomar decisiones."""^^xsd:string ;
+    ns1:answerStatus "Draft"^^xsd:string ;
+    ns1:createdAt "2026-02-28T11:23:14.751678+00:00"^^xsd:dateTime ;
+    ns1:responseType "DirectAnswer"^^xsd:string .
+
+ex:AgentResponse_83dea1a0_bca20644 a ns1:AgentResponse ;
+    ns1:answerContent """Invertir en Apple puede ser una buena idea, pero depende de varios factores que debes considerar:
+
+1. **Rendimiento Financiero**: Apple ha mostrado un sólido rendimiento financiero en los últimos años, con ingresos y ganancias en constante crecimiento. Revisa sus informes trimestrales y anuales para evaluar su salud financiera.
+
+2. **Innovación y Productos**: Apple es conocida por su innovación y su capacidad para lanzar productos exitosos. Considera su pipeline de productos futuros y cómo podrían impactar sus ingresos.
+
+3. **Valoración de la Acción**: Analiza si las acciones de Apple están sobrevaloradas o subvaloradas en comparación con su rendimiento histórico y el de sus competidores.
+
+4. **Condiciones del Mercado**: El contexto económico y del mercado puede influir en el rendimiento de las acciones. Factores como tasas de interés, inflación y tendencias del sector tecnológico son importantes.
+
+5. **Diversificación**: Considera cómo encaja Apple en tu cartera de inversiones. Es recomendable no concentrar todas tus inversiones en una sola acción.
+
+6. **Horizonte de Inversión**: Define si tu inversión es a corto, mediano o largo plazo, ya que esto puede influir en tu decisión.
+
+Recuerda que toda inversión conlleva riesgos y es importante hacer un análisis exhaustivo o consultar con un asesor financiero antes de tomar decisiones."""^^xsd:string ;
+    ns1:answerStatus "Draft"^^xsd:string ;
+    ns1:createdAt "2026-02-28T11:23:09.130997+00:00"^^xsd:dateTime ;
+    ns1:responseType "DirectAnswer"^^xsd:string .
+
 ex:DeliberativeContext_research_3 a ns1:DeliberativeContext ;
-    ex:createdAt "2026-02-23T18:54:24.010214+00:00"^^xsd:dateTime ;
-    ns1:activeGoals ex:ActiveGoal_research_3_14d9f2c1,
-        ex:ActiveGoal_research_3_57df7f3d,
-        ex:ActiveGoal_research_3_6b7b34a6,
-        ex:ActiveGoal_research_3_806e735e,
-        ex:ActiveGoal_research_3_b7042f49 ;
-    ns1:conversationIntent ex:ConversationIntent_research_3_fb75877f ;
+    ex:createdAt "2026-02-28T11:23:00.865126+00:00"^^xsd:dateTime ;
+    ns1:activeGoals ex:ActiveGoal_research_3_0e9eec0b ;
+    ns1:conversationIntent ex:ConversationIntent_research_3_27902098 ;
     ns1:workingSet ex:WorkingSet_research_3 .
 
-ex:ActiveGoal_research_3_14d9f2c1 a ns1:ActiveGoal ;
+ex:ActiveGoal_research_3_0e9eec0b a ns1:ActiveGoal ;
+    ex:focusTicker "AAPL" ;
+    ex:paramsJSON "{\"ticker\": \"AAPL\"}" ;
     ns1:goalState "Satisfied" ;
-    ns1:goalType "EnrichmentReady" ;
-    ns1:priority 0.6 .
-
-ex:ActiveGoal_research_3_57df7f3d a ns1:ActiveGoal ;
-    ns1:goalState "Satisfied" ;
-    ns1:goalType "StrategyReady" ;
-    ns1:priority 0.8 .
-
-ex:ActiveGoal_research_3_6b7b34a6 a ns1:ActiveGoal ;
-    ns1:goalState "Satisfied" ;
-    ns1:goalType "ThesisGenerated" ;
+    ns1:goalType "AnswerUser" ;
     ns1:priority 1.0 .
 
-ex:ActiveGoal_research_3_806e735e a ns1:ActiveGoal ;
-    ns1:goalState "Satisfied" ;
-    ns1:goalType "UniverseReady" ;
-    ns1:priority 0.7 .
-
-ex:ActiveGoal_research_3_b7042f49 a ns1:ActiveGoal ;
-    ns1:goalState "Satisfied" ;
-    ns1:goalType "ProfileReady" ;
-    ns1:priority 0.9 .
-
-ex:ConversationIntent_research_3_fb75877f a ns1:ConversationIntent ;
-    ex:intentType "GenerateThesis" ;
+ex:ConversationIntent_research_3_27902098 a ns1:ConversationIntent ;
+    ex:focusTicker "AAPL" ;
+    ex:intentType "AnswerUser" ;
     ex:interestedInSector "Tech" ;
-    ex:riskLevel "Medium" ;
-    ex:summary "Quiero invertir en empresas del sector tecnológico con un perfil de riesgo medio a un plazo de 5 años." .
+    ex:summary "El usuario está considerando invertir en Apple y busca una evaluación sobre si es una buena idea." .
 
 ex:WorkingSet_research_3 a ns1:WorkingSet .
 

@@ -31,7 +31,20 @@ PRIORITY_MAP = {
     "WebSearchCompany": 75,
     "AnalyzeUniverse": 70,
     "GenerateThesis": 60,
+    "AnswerDirectly": 68,
+    "WebSearchGeneral": 62,
+    "Synthesize": 72,
+    "FinalizeAnswer": 66,
     "AskClarifyingQuestion": 10,
+}
+
+COST_PENALTY_MAP = {
+    "AnswerDirectly": 0,
+    "Synthesize": 2,
+    "FinalizeAnswer": 1,
+    "WebSearchGeneral": 4,
+    "WebSearchCompany": 4,
+    "GenerateThesis": 6,
 }
 
 
@@ -41,57 +54,53 @@ class SymbolicPlanner:
         self.operators = OPERATORS
         self.goals = GOALS
 
-    def plan(self, workbench_snapshot: Optional[Dict[str, Any]] = None) -> SymbolicPlanResult:
+    def plan(
+        self,
+        workbench_snapshot: Optional[Dict[str, Any]] = None,
+        execution_history: Optional[List[str]] = None,
+    ) -> SymbolicPlanResult:
+        history = execution_history or []
         active_goal, active_spec = self._get_active_goal(workbench_snapshot)
         goal_uri_by_type = self._goal_uri_map(workbench_snapshot)
         target_goal_id = None
         target_spec = None
         target_params: Dict[str, Any] = {}
 
-        # Step A: goal checks (goal-driven).
         if active_goal and active_spec:
             target_goal_id, target_spec, target_params = self._resolve_target_goal(
                 active_goal,
                 active_spec,
                 goal_uri_by_type,
             )
-
             if not target_goal_id or not target_spec:
+                answer = self._read_terminal_answer(active_goal.get("goal_type"), target_params)
                 return SymbolicPlanResult(
                     kind="finish",
-                    answer="Analysis complete. Active goal satisfied.",
-                    why=f"Goal '{active_goal.get('goal_type')}' and its subgoals are satisfied.",
+                    answer=answer or "Goal satisfied.",
+                    why=f"Goal '{active_goal.get('goal_type')}' and subgoals are satisfied.",
                 )
-
         else:
-            # Legacy fallback behavior if there are no active goals.
             all_goals_met = True
-            missing_goals = []
             for goal in self.goals:
-                is_met = self.belief_base.ask(goal["condition"])
-                if not is_met:
+                if not self.belief_base.ask(goal["condition"]):
                     all_goals_met = False
-                    missing_goals.append(goal["id"])
-
+                    break
             if all_goals_met:
+                answer = self._read_terminal_answer("ThesisGenerated", {})
                 return SymbolicPlanResult(
                     kind="finish",
-                    answer="Analysis complete. All goals satisfied.",
+                    answer=answer or "Analysis complete.",
                     why="All legacy goals returned True.",
                 )
-        
-        # Step B: generate candidates.
-        valid_operators: List[OperatorSpec] = []
-        for op in self.operators:
-            if self.belief_base.ask(op.precondition):
-                valid_operators.append(op)
 
+        valid_operators = [op for op in self.operators if self.belief_base.ask(op.precondition)]
         if not valid_operators:
             if target_goal_id:
+                self._set_goal_state(self._goal_uri_for(target_goal_id, active_goal, goal_uri_by_type), "Blocked")
                 return SymbolicPlanResult(
                     kind="ask_user",
                     answer=self._clarifying_question(target_goal_id, target_params),
-                    why=f"No executable operators available for active goal '{target_goal_id}'.",
+                    why=f"No executable operators for goal '{target_goal_id}'. Marked as Blocked.",
                 )
             return SymbolicPlanResult(
                 kind="fail",
@@ -99,31 +108,46 @@ class SymbolicPlanner:
                 why="No operator precondition met.",
             )
 
-        # Step C: goal-conditioned scoring.
         bias = set(target_spec.operator_bias if target_spec else [])
+        candidate_operators = valid_operators
         if target_goal_id and bias:
-            if not any(op.id in bias for op in valid_operators):
+            candidate_operators = [op for op in valid_operators if op.id in bias]
+            if not candidate_operators:
+                self._set_goal_state(self._goal_uri_for(target_goal_id, active_goal, goal_uri_by_type), "Blocked")
                 return SymbolicPlanResult(
                     kind="ask_user",
                     answer=self._clarifying_question(target_goal_id, target_params),
-                    why=f"Planner is blocked for goal '{target_goal_id}': no candidates in operator_bias.",
+                    why=f"Planner blocked for goal '{target_goal_id}': no feasible operator in operator_bias.",
                 )
 
-        def score(op: OperatorSpec) -> Tuple[int, str]:
-            base = PRIORITY_MAP.get(op.id, 0)
-            bonus = 1000 if op.id in bias else 0
-            return base + bonus, op.id
+        non_clarifying = [op for op in candidate_operators if op.id != "AskClarifyingQuestion"]
+        if non_clarifying:
+            candidate_operators = non_clarifying
 
-        valid_operators.sort(key=score, reverse=True)
-        selected_op = valid_operators[0]
+        def repetition_penalty(op_id: str) -> int:
+            recent = history[-6:]
+            return sum(1 for executed in recent if executed == op_id) * 7
+
+        def score(op: OperatorSpec) -> Tuple[int, int, str]:
+            base = PRIORITY_MAP.get(op.id, 0)
+            bias_bonus = 18 if op.id in bias else 0
+            rep_penalty = repetition_penalty(op.id)
+            cost_penalty = COST_PENALTY_MAP.get(op.id, 0)
+            total = base + bias_bonus - rep_penalty - cost_penalty
+            return total, base, op.id
+
+        candidate_operators.sort(key=score, reverse=True)
+        selected_op = candidate_operators[0]
+        if target_goal_id:
+            self._set_goal_state(self._goal_uri_for(target_goal_id, active_goal, goal_uri_by_type), "InProgress")
 
         return SymbolicPlanResult(
             kind="action",
             selected_operator=selected_op,
-            valid_operators=valid_operators,
+            valid_operators=candidate_operators,
             why=(
                 f"Selected '{selected_op.id}' with score={score(selected_op)[0]} "
-                f"from {len(valid_operators)} candidates"
+                f"from {len(candidate_operators)} feasible candidates"
             ),
         )
 
@@ -132,7 +156,7 @@ class SymbolicPlanner:
             return None, None
 
         goals = workbench_snapshot.get("active_goals") or []
-        filtered = [g for g in goals if (g.get("state") or "Open") in {"Open", "InProgress"}]
+        filtered = [g for g in goals if (g.get("state") or "Open") in {"Open", "InProgress", "Blocked"}]
         if not filtered:
             return None, None
 
@@ -151,6 +175,16 @@ class SymbolicPlanner:
                 goal_map[goal_type] = goal_uri
         return goal_map
 
+    def _goal_uri_for(
+        self,
+        goal_id: str,
+        active_goal: Optional[Dict[str, Any]],
+        goal_uri_by_type: Dict[str, str],
+    ) -> Optional[str]:
+        if active_goal and active_goal.get("goal_type") == goal_id:
+            return active_goal.get("uri")
+        return goal_uri_by_type.get(goal_id)
+
     def _resolve_target_goal(
         self,
         active_goal: Dict[str, Any],
@@ -165,9 +199,9 @@ class SymbolicPlanner:
                 continue
             if self._is_goal_satisfied(sub_spec, params):
                 self._set_goal_state(goal_uri_by_type.get(subgoal_id), "Satisfied")
-                self._set_goal_state(active_goal.get("uri"), "InProgress")
                 continue
             self._set_goal_state(goal_uri_by_type.get(subgoal_id), "Open")
+            self._set_goal_state(active_goal.get("uri"), "InProgress")
             return subgoal_id, sub_spec, params
 
         if self._is_goal_satisfied(active_spec, params):
@@ -211,6 +245,44 @@ class SymbolicPlanner:
             )
         except Exception as exc:
             logger.warning("Could not update goal state for %s: %s", goal_uri, exc)
+
+    def _read_terminal_answer(self, goal_id: Optional[str], params: Dict[str, Any]) -> Optional[str]:
+        if goal_id in {"AnswerUser", "ExplainCompany"}:
+            rows = self.belief_base.select(
+                """
+                PREFIX fin: <http://fin-agent.org/ontology/>
+                PREFIX ex: <http://fin-agent.org/memory/>
+                SELECT ?content WHERE {
+                    ?s a ex:Session ; ex:hasAnswer ?a .
+                    ?a a fin:AgentResponse ;
+                       fin:answerStatus ?status ;
+                       fin:answerContent ?content .
+                    FILTER(STR(?status) = "Delivered")
+                } LIMIT 1
+                """,
+                target="world",
+            )
+            if rows:
+                return rows[0].get("content")
+
+        if goal_id == "ThesisGenerated":
+            rows = self.belief_base.select(
+                """
+                PREFIX fin: <http://fin-agent.org/ontology/>
+                PREFIX ex: <http://fin-agent.org/memory/>
+                SELECT ?content WHERE {
+                    ?s a ex:Session ; ex:hasThesis ?t .
+                    ?t a fin:InvestmentThesis ;
+                       fin:thesisStatus ?status ;
+                       fin:thesisContent ?content .
+                    FILTER(STR(?status) = "Finalized")
+                } LIMIT 1
+                """,
+                target="world",
+            )
+            if rows:
+                return rows[0].get("content")
+        return None
 
     def _clarifying_question(self, goal_id: str, params: Dict[str, Any]) -> str:
         if goal_id == "ExplainCompany" and not params.get("ticker"):

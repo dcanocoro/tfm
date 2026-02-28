@@ -157,6 +157,7 @@ fin:Argument a owl:Class ;
     rdfs:comment "Estructura lógica que agrupa Claims." .
 
 fin:InvestmentThesis a owl:Class .
+fin:AgentResponse a owl:Class .
 
 ### Source Properties ###
 fin:sourceType a owl:DatatypeProperty ;
@@ -211,6 +212,20 @@ fin:usesObservation a owl:ObjectProperty ;
 fin:thesisStatus a owl:DatatypeProperty ;
     rdfs:domain fin:InvestmentThesis ;
     rdfs:comment "Enum: Draft, Finalized, Archived." ;
+    rdfs:range xsd:string .
+
+fin:answerStatus a owl:DatatypeProperty ;
+    rdfs:domain fin:AgentResponse ;
+    rdfs:comment "Enum: Draft, Delivered, Archived." ;
+    rdfs:range xsd:string .
+
+fin:answerContent a owl:DatatypeProperty ;
+    rdfs:domain fin:AgentResponse ;
+    rdfs:range xsd:string .
+
+fin:responseType a owl:DatatypeProperty ;
+    rdfs:domain fin:AgentResponse ;
+    rdfs:comment "Enum: DirectAnswer, CompanyOverview, Brief, Comparison, Checklist." ;
     rdfs:range xsd:string .
 
 fin:hasArgument a owl:ObjectProperty ;

@@ -24,6 +24,7 @@ import app.tools.symbolic.thesis as tool_thesis
 import app.tools.symbolic.screening as tool_screening
 import app.tools.symbolic.web_search as tool_web_search
 import app.tools.symbolic.goal_ops as tool_goal_ops
+import app.tools.symbolic.response_ops as tool_response_ops
 
 TOOL_REGISTRY: Dict[str, Callable] = {
     "generate_answer": tool_answer.generate_answer,
@@ -42,6 +43,10 @@ TOOL_REGISTRY: Dict[str, Callable] = {
     "web_search_company": tool_web_search.web_search_company,
     "resolve_focus_entity": tool_goal_ops.resolve_focus_entity,
     "ask_clarifying_question": tool_goal_ops.ask_clarifying_question,
+    "answer_directly": tool_response_ops.answer_directly,
+    "web_search_general": tool_response_ops.web_search_general,
+    "synthesize_answer": tool_response_ops.synthesize_answer,
+    "finalize_answer": tool_response_ops.finalize_answer,
 }
 
 

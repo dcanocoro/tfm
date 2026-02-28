@@ -56,6 +56,10 @@ class SymbolicEngine:
             "PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:latestThesisRun ?o }",
             target="world",
         )
+        belief_base.update(
+            "PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:hasAnswer ?o }",
+            target="world",
+        )
 
         if state.input:
             safe_input = state.input.replace('"', '\\"').replace("\n", " ")
@@ -90,22 +94,28 @@ class SymbolicEngine:
         intent_data = await asyncio.to_thread(self.retriever.extract_initial_intent, state.input, recorder)
         if not intent_data:
             intent_data = {
-                "intent_type": "GenerateThesis",
+                "intent_type": "AnswerUser",
                 "summary": state.input[:200] if state.input else "General inquiry",
                 "sectors": [],
                 "risk_level": None,
             }
-        intent_data.setdefault("intent_type", "GenerateThesis")
+        goal_id, goal_params = map_intent_to_goal(intent_data)
+        intent_data.setdefault("intent_type", "AnswerUser")
+        intent_data["normalized_intent_type"] = goal_id
         wb_api.set_conversation_intent(intent_data)
 
-        goal_id, goal_params = map_intent_to_goal(intent_data)
         goals_to_activate = self._expand_goal_activation(goal_id, goal_params)
         wb_api.replace_active_goals(goals_to_activate)
         state.intent = intent_data
 
-        # Optional grounding profile write (keep backward compatibility).
-        has_profile = belief_base.ask("PREFIX ex: <http://fin-agent.org/memory/> ASK { ?u ex:hasProfile ?p }")
-        if not has_profile:
+        should_ground_finance = self._should_run_financial_grounding(goal_id, intent_data)
+        has_profile = belief_base.ask(
+            """
+            PREFIX ex: <http://fin-agent.org/memory/>
+            ASK { ?s a ex:Session ; ex:hasProfile ?p }
+            """
+        )
+        if should_ground_finance and not has_profile:
             yield StatusUpdate(status="Grounding: Extrayendo perfil de riesgo...", step=0).to_event().to_sse()
             self._merge_profile_from_intent(belief_base, intent_data)
 
@@ -119,7 +129,11 @@ class SymbolicEngine:
             steps += 1
             yield StatusUpdate(status=f"Planificando paso {steps}...", step=steps).to_event().to_sse()
 
-            plan_result = planner.plan(workbench_snapshot=state.workbench_snapshot)
+            execution_history = self._build_execution_history(state)
+            plan_result = planner.plan(
+                workbench_snapshot=state.workbench_snapshot,
+                execution_history=execution_history,
+            )
 
             selected_op_id = plan_result.selected_operator.id if plan_result.selected_operator else "None"
             valid_ops_ids = [op.id for op in plan_result.valid_operators]
@@ -208,6 +222,22 @@ class SymbolicEngine:
             priority = max(0.1, 0.9 - (idx * 0.1))
             goals.append((subgoal_id, priority, params or {}))
         return goals
+
+    def _build_execution_history(self, state: AgentState) -> List[str]:
+        history: List[str] = []
+        for step in state.ledger:
+            operator_id = (step.action.tool_args or {}).get("operator")
+            if operator_id:
+                history.append(str(operator_id))
+            elif step.action.tool_name:
+                history.append(str(step.action.tool_name))
+        return history
+
+    def _should_run_financial_grounding(self, goal_id: str, intent_data: Dict[str, Any]) -> bool:
+        if goal_id in {"ThesisGenerated", "UpdateProfile", "ProfileReady", "StrategyReady", "UniverseReady", "EnrichmentReady"}:
+            return True
+        intent_type = str(intent_data.get("intent_type") or "").lower()
+        return intent_type in {"generatethesis", "fullanalysis", "updateprofile", "adjustrisk"}
 
     def _merge_profile_from_intent(self, belief_base: BeliefBase, intent_data: Dict[str, Any]) -> None:
         g = Graph()
