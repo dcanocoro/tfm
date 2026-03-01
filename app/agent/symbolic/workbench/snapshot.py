@@ -3,7 +3,13 @@ import json
 import logging
 
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.workbench.models import ActiveGoal, GoalActivationMeta, WorkbenchSnapshot
+from app.agent.symbolic.workbench.models import (
+    ActiveArtifact,
+    ActiveGoal,
+    ArtifactSectionState,
+    GoalActivationMeta,
+    WorkbenchSnapshot,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +30,7 @@ class WorkbenchSnapshotBuilder:
         snapshot.latest_user_message = self._fetch_latest_user_message(context_uri)
         snapshot.active_draft_exists = self._has_draft_response()
         snapshot.has_final_answer, snapshot.active_response_type = self._fetch_final_answer_state()
+        snapshot.active_artifact = self._fetch_active_artifact(context_uri)
         return snapshot
 
     def _get_context_uri(self) -> Optional[str]:
@@ -153,3 +160,66 @@ class WorkbenchSnapshotBuilder:
         if not rows:
             return False, None
         return True, rows[0].get("response_type")
+
+    def _fetch_active_artifact(self, context_uri: str) -> Optional[ActiveArtifact]:
+        query = f"""
+        PREFIX ex: <http://fin-agent.org/memory/>
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        SELECT ?art ?type_id ?completion ?max_depth ?sec ?sec_id ?sec_label ?sec_required ?sec_status
+        WHERE {{
+            OPTIONAL {{
+                <{context_uri}> fin:activeArtifact ?art .
+                ?art ex:artifactTypeId ?type_id .
+                OPTIONAL {{ ?art ex:completionCondition ?completion }}
+                OPTIONAL {{ ?art ex:maxDepthHint ?max_depth }}
+                OPTIONAL {{
+                    ?art ex:hasSection ?sec .
+                    ?sec ex:sectionId ?sec_id ;
+                         ex:sectionLabel ?sec_label ;
+                         ex:sectionRequired ?sec_required ;
+                         ex:sectionStatus ?sec_status .
+                }}
+            }}
+        }}
+        """
+        rows = self.belief_base.select(query, target="workbench")
+        if not rows:
+            return None
+
+        seed = rows[0]
+        artifact_uri = seed.get("art")
+        artifact_type = seed.get("type_id")
+        if not artifact_uri or not artifact_type:
+            return None
+
+        sections: List[ArtifactSectionState] = []
+        seen: set[str] = set()
+        for row in rows:
+            sec_id = row.get("sec_id")
+            if not sec_id or sec_id in seen:
+                continue
+            required_raw = str(row.get("sec_required") or "false").strip().lower()
+            sections.append(
+                ArtifactSectionState(
+                    id=sec_id,
+                    label=row.get("sec_label") or sec_id,
+                    required=required_raw in {"1", "true", "yes"},
+                    status=row.get("sec_status") or "pending",
+                )
+            )
+            seen.add(sec_id)
+
+        max_depth_value = None
+        if seed.get("max_depth") is not None:
+            try:
+                max_depth_value = int(float(seed["max_depth"]))
+            except Exception:
+                max_depth_value = None
+
+        return ActiveArtifact(
+            uri=artifact_uri,
+            artifact_type_id=artifact_type,
+            completion_condition=seed.get("completion"),
+            max_depth_hint=max_depth_value,
+            sections=sections,
+        )

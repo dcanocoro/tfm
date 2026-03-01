@@ -7,7 +7,15 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.knowledge_model import GOALS, GOAL_SPECS, OPERATORS, GoalSpec, OperatorSpec
+from app.agent.symbolic.knowledge_model import (
+    ARTIFACT_SPECS,
+    GOALS,
+    GOAL_SPECS,
+    OPERATORS,
+    ArtifactSpec,
+    GoalSpec,
+    OperatorSpec,
+)
 from app.agent.symbolic.planning import HeuristicPolicy, PlannerPolicy, PolicyDecision
 
 logger = logging.getLogger(__name__)
@@ -21,6 +29,10 @@ class PlannerContext:
     active_goal: Optional[Dict[str, Any]]
     active_spec: Optional[GoalSpec]
     goal_uri_by_type: Dict[str, str]
+    active_artifact: Optional[Dict[str, Any]] = None
+    active_artifact_spec: Optional[ArtifactSpec] = None
+    artifact_complete: bool = False
+    artifact_max_depth_hint: int = 0
     intent_type: Optional[str] = None
     has_draft_answer: bool = False
     has_final_answer: bool = False
@@ -174,6 +186,17 @@ class SymbolicPlanner:
             "execution_history": ctx.execution_history,
             "intent_type": ctx.intent_type,
             "operator_bias": list(target.spec.operator_bias) if target else [],
+            "artifact_id": ctx.active_artifact_spec.id if ctx.active_artifact_spec else None,
+            "artifact_sections": [
+                {
+                    "id": sec.get("id"),
+                    "required": bool(sec.get("required")),
+                    "status": sec.get("status"),
+                }
+                for sec in (ctx.active_artifact or {}).get("sections", [])
+            ],
+            "artifact_complete": ctx.artifact_complete,
+            "max_depth_hint": ctx.artifact_max_depth_hint,
             "has_draft_answer": ctx.has_draft_answer,
             "has_final_answer": ctx.has_final_answer,
         }
@@ -198,6 +221,7 @@ class SymbolicPlanner:
     ) -> PlannerContext:
         """Construye el contexto de planificación a partir del snapshot del workbench."""
         active_goal, active_spec = self._get_active_goal(workbench_snapshot)
+        active_artifact, active_artifact_spec = self._active_artifact_payload(workbench_snapshot)
         intent_type = None
         if workbench_snapshot:
             intent_type = (
@@ -210,6 +234,10 @@ class SymbolicPlanner:
             active_goal=active_goal,
             active_spec=active_spec,
             goal_uri_by_type=self._goal_uri_map(workbench_snapshot),
+            active_artifact=active_artifact,
+            active_artifact_spec=active_artifact_spec,
+            artifact_complete=self._is_artifact_complete(active_artifact, active_artifact_spec),
+            artifact_max_depth_hint=self._artifact_max_depth_hint(active_artifact, active_artifact_spec),
             intent_type=intent_type,
             has_draft_answer=self._has_answer_status("Draft"),
             has_final_answer=self._has_answer_status("Delivered"),
@@ -273,9 +301,20 @@ class SymbolicPlanner:
             if not candidate_operators:
                 return []
 
+        if ctx.active_artifact_spec and ctx.active_artifact_spec.operator_bias:
+            artifact_bias = set(ctx.active_artifact_spec.operator_bias)
+            scoped = [op for op in candidate_operators if op.id in artifact_bias]
+            if scoped:
+                candidate_operators = scoped
+
         non_clarifying = [op for op in candidate_operators if op.id != "AskClarifyingQuestion"]
         if non_clarifying:
             candidate_operators = non_clarifying
+
+        if self._is_depth_exhausted(ctx):
+            finalizers = [op for op in candidate_operators if op.id in {"FinalizeAnswer", "GenerateThesis"}]
+            if finalizers:
+                candidate_operators = finalizers
 
         recent = ctx.execution_history[-self.loop_guard_window :]
         loop_safe = [
@@ -419,6 +458,15 @@ class SymbolicPlanner:
         return self._read_terminal_answer(target.goal_id, target.params) or "Goal satisfied."
 
     def _can_finish(self, target: Optional[TargetGoal]) -> bool:
+        enforce_artifact = (not target) or (
+            target is not None
+            and target.parent_goal_id is None
+            and target.goal_id in {"AnswerUser", "ExplainCompany", "ThesisGenerated"}
+        )
+        if enforce_artifact:
+            artifact_spec = self._active_artifact_spec_from_belief()
+            if artifact_spec and not self.belief_base.ask(artifact_spec.completion_condition):
+                return False
         if target:
             if self._is_goal_satisfied(target.spec, target.params):
                 return True
@@ -469,6 +517,71 @@ class SymbolicPlanner:
             if goal_type and goal_uri:
                 goal_map[goal_type] = goal_uri
         return goal_map
+
+    def _active_artifact_payload(
+        self,
+        workbench_snapshot: Optional[Dict[str, Any]],
+    ) -> Tuple[Optional[Dict[str, Any]], Optional[ArtifactSpec]]:
+        if not workbench_snapshot:
+            return None, None
+        artifact = workbench_snapshot.get("active_artifact")
+        if not artifact:
+            return None, None
+        artifact_type_id = artifact.get("artifact_type_id")
+        spec = ARTIFACT_SPECS.get(artifact_type_id) if artifact_type_id else None
+        return artifact, spec
+
+    def _is_artifact_complete(
+        self,
+        active_artifact: Optional[Dict[str, Any]],
+        active_spec: Optional[ArtifactSpec],
+    ) -> bool:
+        if active_spec and self.belief_base.ask(active_spec.completion_condition):
+            return True
+        if not active_artifact:
+            return False
+        sections = active_artifact.get("sections") or []
+        required_sections = [s for s in sections if bool(s.get("required"))]
+        if not required_sections:
+            return False
+        return all((s.get("status") or "").lower() in {"filled", "complete", "done"} for s in required_sections)
+
+    def _artifact_max_depth_hint(
+        self,
+        active_artifact: Optional[Dict[str, Any]],
+        active_spec: Optional[ArtifactSpec],
+    ) -> int:
+        if active_artifact and active_artifact.get("max_depth_hint") is not None:
+            try:
+                return int(active_artifact.get("max_depth_hint") or 0)
+            except Exception:
+                return 0
+        if active_spec:
+            return int(active_spec.max_depth_hint)
+        return 0
+
+    def _is_depth_exhausted(self, ctx: PlannerContext) -> bool:
+        if ctx.artifact_max_depth_hint <= 0:
+            return False
+        return len(ctx.execution_history) >= ctx.artifact_max_depth_hint
+
+    def _active_artifact_spec_from_belief(self) -> Optional[ArtifactSpec]:
+        rows = self.belief_base.select(
+            """
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            SELECT ?artifact_type WHERE {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeArtifact ?art .
+                ?art ex:artifactTypeId ?artifact_type .
+            } LIMIT 1
+            """,
+            target="workbench",
+        )
+        if not rows:
+            return None
+        artifact_type = rows[0].get("artifact_type")
+        return ARTIFACT_SPECS.get(artifact_type) if artifact_type else None
 
     def _is_goal_satisfied(self, spec: GoalSpec, params: Dict[str, Any]) -> bool:
         query = spec.condition_template or spec.condition

@@ -11,7 +11,7 @@ from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.state import Action, AgentState, StepResult
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.agent.symbolic.namespaces import EX, FIN, USER
-from app.agent.symbolic.knowledge_model import GOAL_SPECS, GoalActivation
+from app.agent.symbolic.knowledge_model import GOAL_SPECS, GoalActivation, resolve_artifact_spec
 from app.agent.symbolic.planning import FallbackPolicy, HeuristicPolicy, LLMPolicy
 from app.agent.symbolic.semantic_exec import SemanticExecutor
 from app.agent.symbolic.semantic_extractor import SemanticExtractor
@@ -111,6 +111,8 @@ class SymbolicEngine:
                 user_summary=(state.input or "")[:200],
                 confidence=0.5,
             )
+        resolved_artifact = resolve_artifact_spec(activation.goal_id, activation.artifact_type)
+        activation.artifact_type = resolved_artifact.id
 
         # 9. Update Goals in Workbench
         wb_api.set_goal_activation(activation)

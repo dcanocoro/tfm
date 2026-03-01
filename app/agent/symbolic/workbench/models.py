@@ -16,6 +16,22 @@ class GoalActivationMeta(BaseModel):
     ambiguous: bool = False
     confidence: Optional[float] = None
 
+
+class ArtifactSectionState(BaseModel):
+    id: str
+    label: str
+    required: bool = True
+    status: str = "pending"
+
+
+class ActiveArtifact(BaseModel):
+    uri: Optional[str] = None
+    artifact_type_id: str
+    completion_condition: Optional[str] = None
+    max_depth_hint: Optional[int] = None
+    sections: List[ArtifactSectionState] = Field(default_factory=list)
+
+
 class WorkbenchSnapshot(BaseModel):
     """
     Represents a compact view of the agent's current deliberative state.
@@ -31,3 +47,4 @@ class WorkbenchSnapshot(BaseModel):
     has_final_answer: bool = False
     active_response_type: Optional[str] = None
     active_draft_exists: bool = False
+    active_artifact: Optional[ActiveArtifact] = None

@@ -367,7 +367,7 @@ OPERATORS = [
         argument_query="""
             PREFIX ex: <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>
-            SELECT ?msg ?goal_type ?params_json ?activation_summary WHERE {
+            SELECT ?msg ?goal_type ?params_json ?activation_summary ?artifact_type ?sections_spec WHERE {
                 ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
                 ?ctx fin:activeGoals ?g ;
                      ex:latestUserMessage ?m .
@@ -377,6 +377,25 @@ OPERATORS = [
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
                 OPTIONAL { ?g ex:paramsJSON ?params_json }
                 OPTIONAL { ?ctx ex:activationSummary ?activation_summary }
+                OPTIONAL {
+                    ?ctx fin:activeArtifact ?art .
+                    ?art ex:artifactTypeId ?artifact_type .
+                    OPTIONAL {
+                        SELECT (GROUP_CONCAT(
+                            CONCAT(?sec_id, "::", ?sec_label, "::", STR(?sec_required), "::", ?sec_status);
+                            separator=" || "
+                        ) AS ?sections_spec)
+                        WHERE {
+                            ?s2 a ex:Session ; ex:hasDeliberativeContext ?ctx2 .
+                            ?ctx2 fin:activeArtifact ?art2 .
+                            ?art2 ex:hasSection ?sec .
+                            ?sec ex:sectionId ?sec_id ;
+                                 ex:sectionLabel ?sec_label ;
+                                 ex:sectionRequired ?sec_required ;
+                                 ex:sectionStatus ?sec_status .
+                        }
+                    }
+                }
             } LIMIT 1
         """,
         inputs=[
@@ -384,6 +403,8 @@ OPERATORS = [
             InputBinding(query_variable="goal_type", arg_name="goal_type", strategy="FIRST"),
             InputBinding(query_variable="params_json", arg_name="goal_params_json", strategy="COALESCE"),
             InputBinding(query_variable="activation_summary", arg_name="activation_summary", strategy="COALESCE"),
+            InputBinding(query_variable="artifact_type", arg_name="artifact_type", strategy="COALESCE"),
+            InputBinding(query_variable="sections_spec", arg_name="sections_spec", strategy="COALESCE"),
         ],
         output_template=GraphTemplate(
             root_class="fin:AgentResponse",
@@ -397,8 +418,11 @@ OPERATORS = [
     ),
 
     OperatorSpec(
-        id="WebSearchGeneral",
-        description="Recupera informacion externa general para enriquecer la respuesta.",
+        id="ResearchTopic",
+        description=(
+            "Busca informacion externa general sobre el tema del usuario "
+            "y la proyecta como evidencia inicial."
+        ),
         tool_name="web_search_general",
         precondition="""
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -408,8 +432,60 @@ OPERATORS = [
                 ?ctx fin:activeGoals ?g ;
                      ex:latestUserMessage ?m .
                 ?m ex:text ?msg .
-                ?g fin:goalState ?state .
+                ?g fin:goalType ?goalType ;
+                   fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+                FILTER(STR(?goalType) = "AnswerUser")
+                FILTER NOT EXISTS { ?n a fin:NewsItem . }
+            }
+        """,
+        argument_query="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            SELECT ?msg ?summary WHERE {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:latestUserMessage ?m .
+                ?m ex:text ?msg .
+                OPTIONAL { ?ctx ex:activationSummary ?summary }
+            } LIMIT 1
+        """,
+        inputs=[
+            InputBinding(query_variable="msg", arg_name="query", strategy="FIRST"),
+            InputBinding(query_variable="summary", arg_name="intent_summary", strategy="COALESCE"),
+        ],
+        output_template=GraphTemplate(
+            root_class="fin:NewsItem",
+            id_fields=["url", "title"],
+            id_strategy="stable",
+            attributes=[
+                LiftingRule(json_path="title", ontology_predicate="rdfs:label"),
+                LiftingRule(json_path="url", ontology_predicate="fin:sourceUrl"),
+                LiftingRule(json_path="content", ontology_predicate="rdfs:comment"),
+                LiftingRule(json_path="score", ontology_predicate="fin:confidence", data_type="decimal"),
+                LiftingRule(json_path="query", ontology_predicate="ex:summary"),
+            ],
+        ),
+        merge_policy="workbench",
+        expected_effects=[
+            "Produces NewsItem nodes with external evidence in workbench.",
+            "Enables Synthesize to incorporate external data into drafts.",
+        ],
+        tags=["enrichment", "general", "web"],
+    ),
+
+    OperatorSpec(
+        id="WebSearchGeneral",
+        description="Segunda ronda de busqueda general para refinar un borrador existente.",
+        tool_name="web_search_general",
+        precondition="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:latestUserMessage ?m .
+                ?m ex:text ?msg .
+                ?d a fin:AgentResponse ; fin:answerStatus "Draft" .
+                ?n a fin:NewsItem .
                 FILTER NOT EXISTS {
                     ?a a fin:AgentResponse ; fin:answerStatus ?status .
                     FILTER(STR(?status) = "Delivered")
@@ -453,6 +529,78 @@ OPERATORS = [
     ),
 
     OperatorSpec(
+        id="DeepResearchTopic",
+        description=(
+            "Realiza una busqueda web focalizada para cubrir secciones faltantes "
+            "del artefacto en construccion."
+        ),
+        tool_name="web_search_focused",
+        precondition="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?d a fin:AgentResponse ; fin:answerStatus "Draft" .
+                ?ctx fin:activeArtifact ?art .
+                ?art ex:hasSection ?sec .
+                ?sec ex:sectionStatus "pending" ;
+                     ex:sectionRequired true .
+                FILTER NOT EXISTS {
+                    ?a a fin:AgentResponse ; fin:answerStatus ?finalStatus .
+                    FILTER(STR(?finalStatus) = "Delivered")
+                }
+            }
+        """,
+        argument_query="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            SELECT ?msg ?draft_content ?pending_sections WHERE {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:latestUserMessage ?m .
+                ?m ex:text ?msg .
+                OPTIONAL {
+                    ?d a fin:AgentResponse ;
+                       fin:answerStatus "Draft" ;
+                       fin:answerContent ?draft_content .
+                }
+                OPTIONAL {
+                    SELECT (GROUP_CONCAT(?sec_label; separator=", ") AS ?pending_sections)
+                    WHERE {
+                        ?s2 a ex:Session ; ex:hasDeliberativeContext ?ctx2 .
+                        ?ctx2 fin:activeArtifact ?art2 .
+                        ?art2 ex:hasSection ?sec .
+                        ?sec ex:sectionStatus "pending" ;
+                             ex:sectionRequired true ;
+                             ex:sectionLabel ?sec_label .
+                    }
+                }
+            } LIMIT 1
+        """,
+        inputs=[
+            InputBinding(query_variable="msg", arg_name="user_text", strategy="FIRST"),
+            InputBinding(query_variable="draft_content", arg_name="draft_content", strategy="COALESCE"),
+            InputBinding(query_variable="pending_sections", arg_name="pending_sections", strategy="COALESCE"),
+        ],
+        output_template=GraphTemplate(
+            root_class="fin:NewsItem",
+            id_fields=["url", "title"],
+            id_strategy="stable",
+            attributes=[
+                LiftingRule(json_path="title", ontology_predicate="rdfs:label"),
+                LiftingRule(json_path="url", ontology_predicate="fin:sourceUrl"),
+                LiftingRule(json_path="content", ontology_predicate="rdfs:comment"),
+                LiftingRule(json_path="score", ontology_predicate="fin:confidence", data_type="decimal"),
+            ],
+        ),
+        merge_policy="workbench",
+        expected_effects=[
+            "Adds focused evidence to fill gaps in pending artifact sections.",
+            "Enables Synthesize to complete remaining sections.",
+        ],
+        tags=["enrichment", "general", "web", "refinement"],
+    ),
+
+    OperatorSpec(
         id="Synthesize",
         description="Sintetiza borradores y evidencia disponible en un nuevo borrador estructurado.",
         tool_name="synthesize_answer",
@@ -482,7 +630,7 @@ OPERATORS = [
             PREFIX ex: <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-            SELECT ?msg ?goal_type ?params_json ?draft_content ?response_type ?evidence_json WHERE {
+            SELECT ?msg ?goal_type ?params_json ?draft_content ?response_type ?evidence_json ?artifact_type ?sections_spec WHERE {
                 ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
                 ?ctx ex:latestUserMessage ?m .
                 ?m ex:text ?msg .
@@ -507,6 +655,25 @@ OPERATORS = [
                         OPTIONAL { ?news rdfs:comment ?content }
                     }
                 }
+                OPTIONAL {
+                    ?ctx fin:activeArtifact ?art .
+                    ?art ex:artifactTypeId ?artifact_type .
+                    OPTIONAL {
+                        SELECT (GROUP_CONCAT(
+                            CONCAT(?sec_id, "::", ?sec_label, "::", STR(?sec_required), "::", ?sec_status);
+                            separator=" || "
+                        ) AS ?sections_spec)
+                        WHERE {
+                            ?s3 a ex:Session ; ex:hasDeliberativeContext ?ctx3 .
+                            ?ctx3 fin:activeArtifact ?art3 .
+                            ?art3 ex:hasSection ?sec .
+                            ?sec ex:sectionId ?sec_id ;
+                                 ex:sectionLabel ?sec_label ;
+                                 ex:sectionRequired ?sec_required ;
+                                 ex:sectionStatus ?sec_status .
+                        }
+                    }
+                }
             } LIMIT 1
         """,
         inputs=[
@@ -516,6 +683,8 @@ OPERATORS = [
             InputBinding(query_variable="draft_content", arg_name="draft_content", strategy="COALESCE"),
             InputBinding(query_variable="response_type", arg_name="response_type", strategy="COALESCE"),
             InputBinding(query_variable="evidence_json", arg_name="evidence_json", strategy="COALESCE"),
+            InputBinding(query_variable="artifact_type", arg_name="artifact_type", strategy="COALESCE"),
+            InputBinding(query_variable="sections_spec", arg_name="sections_spec", strategy="COALESCE"),
         ],
         output_template=GraphTemplate(
             root_class="fin:AgentResponse",
@@ -524,8 +693,104 @@ OPERATORS = [
                 LiftingRule(json_path="status", ontology_predicate="fin:answerStatus"),
                 LiftingRule(json_path="response_type", ontology_predicate="fin:responseType"),
             ],
+            nested_objects={
+                "sections_updated": GraphTemplate(
+                    root_class="ex:ArtifactSection",
+                    id_fields=["id"],
+                    id_strategy="stable",
+                    attributes=[
+                        LiftingRule(json_path="id", ontology_predicate="ex:sectionId"),
+                        LiftingRule(json_path="status", ontology_predicate="ex:sectionStatus")
+                    ]
+                )
+            }
         ),
         merge_policy="workbench",
+    ),
+
+    OperatorSpec(
+        id="StructureResponse",
+        description=(
+            "Reestructura un borrador existente segun el schema del artifact type activo. "
+            "Organiza el contenido en secciones e identifica gaps."
+        ),
+        tool_name="structure_response",
+        precondition="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {
+                ?d a fin:AgentResponse ;
+                   fin:answerStatus ?status ;
+                   fin:answerContent ?content .
+                FILTER(STR(?status) = "Draft")
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeArtifact ?art .
+                ?art ex:hasSection ?sec .
+                FILTER NOT EXISTS {
+                    ?a a fin:AgentResponse ; fin:answerStatus ?finalStatus .
+                    FILTER(STR(?finalStatus) = "Delivered")
+                }
+            }
+        """,
+        argument_query="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            SELECT ?draft_content ?artifact_type ?sections_spec WHERE {
+                ?d a fin:AgentResponse ;
+                   fin:answerStatus ?draftStatus ;
+                   fin:answerContent ?draft_content .
+                FILTER(STR(?draftStatus) = "Draft")
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeArtifact ?art .
+                ?art ex:artifactTypeId ?artifact_type .
+                {
+                    SELECT (GROUP_CONCAT(
+                        CONCAT(?sec_id, "::", ?sec_label, "::", STR(?sec_required), "::", ?sec_status);
+                        separator=" || "
+                    ) AS ?sections_spec)
+                    WHERE {
+                        ?s2 a ex:Session ; ex:hasDeliberativeContext ?ctx2 .
+                        ?ctx2 fin:activeArtifact ?art2 .
+                        ?art2 ex:hasSection ?sec .
+                        ?sec ex:sectionId ?sec_id ;
+                             ex:sectionLabel ?sec_label ;
+                             ex:sectionRequired ?sec_required ;
+                             ex:sectionStatus ?sec_status .
+                    }
+                }
+            } LIMIT 1
+        """,
+        inputs=[
+            InputBinding(query_variable="draft_content", arg_name="draft_content", strategy="FIRST"),
+            InputBinding(query_variable="artifact_type", arg_name="artifact_type", strategy="FIRST"),
+            InputBinding(query_variable="sections_spec", arg_name="sections_spec", strategy="FIRST"),
+        ],
+        output_template=GraphTemplate(
+            root_class="fin:AgentResponse",
+            attributes=[
+                LiftingRule(json_path="content", ontology_predicate="fin:answerContent"),
+                LiftingRule(json_path="status", ontology_predicate="fin:answerStatus"),
+                LiftingRule(json_path="response_type", ontology_predicate="fin:responseType"),
+            ],
+            nested_objects={
+                "sections_updated": GraphTemplate(
+                    root_class="ex:ArtifactSection",
+                    id_fields=["id"],
+                    id_strategy="stable",
+                    attributes=[
+                        LiftingRule(json_path="id", ontology_predicate="ex:sectionId"),
+                        LiftingRule(json_path="status", ontology_predicate="ex:sectionStatus")
+                    ]
+                )
+            }
+        ),
+        merge_policy="workbench",
+        expected_effects=[
+            "Replaces unstructured draft with section-organized draft.",
+            "Updates artifact section statuses from pending to filled when possible.",
+            "Enables FinalizeAnswer to produce terminal artifact.",
+        ],
+        tags=["synthesis", "structure", "general"],
     ),
 
     OperatorSpec(
@@ -536,8 +801,20 @@ OPERATORS = [
             PREFIX ex: <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>
             ASK {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
                 ?d a fin:AgentResponse ; fin:answerStatus ?draftStatus .
                 FILTER(STR(?draftStatus) = "Draft")
+                OPTIONAL {
+                    ?ctx fin:activeArtifact ?art .
+                    ?art ex:hasSection ?reqSec .
+                    ?reqSec ex:sectionRequired true .
+                }
+                FILTER NOT EXISTS {
+                    ?ctx fin:activeArtifact ?art2 .
+                    ?art2 ex:hasSection ?sec .
+                    ?sec ex:sectionRequired true ;
+                         ex:sectionStatus "pending" .
+                }
                 FILTER NOT EXISTS {
                     ?s a ex:Session ; ex:hasAnswer ?a .
                     ?a a fin:AgentResponse ; fin:answerStatus ?status .
@@ -546,18 +823,25 @@ OPERATORS = [
             }
         """,
         argument_query="""
+            PREFIX ex: <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>
-            SELECT ?draft_content ?response_type WHERE {
+            SELECT ?draft_content ?response_type ?artifact_type WHERE {
                 ?d a fin:AgentResponse ;
                    fin:answerStatus ?draftStatus ;
                    fin:answerContent ?draft_content .
                 OPTIONAL { ?d fin:responseType ?response_type }
+                OPTIONAL {
+                    ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                    ?ctx fin:activeArtifact ?art .
+                    ?art ex:artifactTypeId ?artifact_type .
+                }
                 FILTER(STR(?draftStatus) = "Draft")
             } LIMIT 1
         """,
         inputs=[
             InputBinding(query_variable="draft_content", arg_name="draft_content", strategy="FIRST"),
             InputBinding(query_variable="response_type", arg_name="response_type", strategy="COALESCE"),
+            InputBinding(query_variable="artifact_type", arg_name="artifact_type", strategy="COALESCE"),
         ],
         output_template=GraphTemplate(
             root_class="fin:AgentResponse",

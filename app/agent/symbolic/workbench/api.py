@@ -8,7 +8,7 @@ from rdflib import Graph, Literal, RDF
 from rdflib.namespace import XSD
 
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.knowledge_model import GoalActivation
+from app.agent.symbolic.knowledge_model import GoalActivation, resolve_artifact_spec
 from app.agent.symbolic.namespaces import EX, FIN
 
 logger = logging.getLogger(__name__)
@@ -144,6 +144,7 @@ class WorkbenchAPI:
 
         self.belief_base.merge_graph(g, target="workbench")
         logger.info("Set goal activation metadata for session=%s goal=%s", self.session_id, activation.goal_id)
+        self.set_active_artifact(activation.goal_id, activation.artifact_type)
 
     def activate_goal(self, goal_type: str, priority: float = 1.0, params: Dict[str, Any] = None):
         """Backward-compatible wrapper for single-goal activation."""
@@ -206,3 +207,49 @@ class WorkbenchAPI:
     def set_focus(self, focus_uri_or_liteal: str):
         # Stub for future phase
         pass
+
+    def set_active_artifact(self, goal_id: str, artifact_type: str | None) -> None:
+        spec = resolve_artifact_spec(goal_id, artifact_type)
+        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
+        artifact_uri = EX[f"ActiveArtifact_{self.session_id}"]
+
+        self.belief_base.update(
+            f"""
+            PREFIX fin: <{FIN}>
+            PREFIX ex: <{EX}>
+            DELETE {{
+                <{context_uri}> fin:activeArtifact ?art .
+                ?art ?p ?o .
+                ?sec ?sp ?so .
+            }}
+            WHERE {{
+                OPTIONAL {{
+                    <{context_uri}> fin:activeArtifact ?art .
+                    OPTIONAL {{ ?art ?p ?o }}
+                    OPTIONAL {{ ?art ex:hasSection ?sec . ?sec ?sp ?so }}
+                }}
+            }}
+            """,
+            target="workbench",
+        )
+
+        g = Graph()
+        g.bind("ex", EX)
+        g.bind("fin", FIN)
+        g.add((context_uri, FIN.activeArtifact, artifact_uri))
+        g.add((artifact_uri, RDF.type, FIN.ActiveArtifact))
+        g.add((artifact_uri, EX.artifactTypeId, Literal(spec.id)))
+        g.add((artifact_uri, EX.completionCondition, Literal(spec.completion_condition)))
+        g.add((artifact_uri, EX.maxDepthHint, Literal(int(spec.max_depth_hint), datatype=XSD.integer)))
+
+        for section in spec.sections:
+            sec_uri = EX[f"ArtifactSection_{section.id}"]
+            g.add((artifact_uri, EX.hasSection, sec_uri))
+            g.add((sec_uri, RDF.type, EX.ArtifactSection))
+            g.add((sec_uri, EX.sectionId, Literal(section.id)))
+            g.add((sec_uri, EX.sectionLabel, Literal(section.label)))
+            g.add((sec_uri, EX.sectionRequired, Literal(bool(section.required), datatype=XSD.boolean)))
+            g.add((sec_uri, EX.sectionStatus, Literal("pending")))
+
+        self.belief_base.merge_graph(g, target="workbench")
+        logger.info("Set active artifact for session=%s artifact=%s", self.session_id, spec.id)

@@ -15,8 +15,11 @@ from .goals import (
     RESPONSE_TYPE_COMPANY_OVERVIEW,
     RESPONSE_TYPE_DIRECT_ANSWER,
 )
+from .artifacts import ARTIFACT_SPECS, DEFAULT_ARTIFACT_BY_GOAL, resolve_artifact_spec
 from .operators import OPERATORS
 from .schema import (
+    ArtifactSectionSpec,
+    ArtifactSpec,
     CrossReferenceRule,
     GoalActivation,
     GoalSpec,
@@ -27,10 +30,14 @@ from .schema import (
 )
 
 __all__ = [
+    "ARTIFACT_SPECS",
     "ANSWER_STATUS_DELIVERED",
     "ANSWER_STATUS_DRAFT",
+    "ArtifactSectionSpec",
+    "ArtifactSpec",
     "CrossReferenceRule",
     "DEFAULT_GOAL_ID",
+    "DEFAULT_ARTIFACT_BY_GOAL",
     "GOALS",
     "GOAL_SPECS",
     "GoalActivation",
@@ -45,4 +52,5 @@ __all__ = [
     "RESPONSE_TYPE_COMPARISON",
     "RESPONSE_TYPE_COMPANY_OVERVIEW",
     "RESPONSE_TYPE_DIRECT_ANSWER",
+    "resolve_artifact_spec",
 ]

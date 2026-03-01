@@ -276,6 +276,10 @@ fin:workingSet a owl:ObjectProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range fin:WorkingSet .
 
+fin:activeArtifact a owl:ObjectProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range fin:ActiveArtifact .
+
 ex:latestUserMessage a owl:ObjectProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range fin:UserMessage .
@@ -307,6 +311,34 @@ ex:activationAmbiguous a owl:DatatypeProperty ;
 ex:activationConfidence a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range xsd:decimal .
+
+ex:artifactTypeId a owl:DatatypeProperty ;
+    rdfs:domain fin:ActiveArtifact ;
+    rdfs:range xsd:string .
+
+ex:completionCondition a owl:DatatypeProperty ;
+    rdfs:domain fin:ActiveArtifact ;
+    rdfs:range xsd:string .
+
+ex:maxDepthHint a owl:DatatypeProperty ;
+    rdfs:domain fin:ActiveArtifact ;
+    rdfs:range xsd:integer .
+
+ex:hasSection a owl:ObjectProperty ;
+    rdfs:domain fin:ActiveArtifact ;
+    rdfs:range owl:Thing .
+
+ex:sectionId a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+ex:sectionLabel a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+ex:sectionRequired a owl:DatatypeProperty ;
+    rdfs:range xsd:boolean .
+
+ex:sectionStatus a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
 
 ### ActiveGoal Properties ###
 fin:goalType a owl:DatatypeProperty ;

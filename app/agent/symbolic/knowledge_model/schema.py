@@ -108,6 +108,27 @@ class GoalSpec(BaseModel):
     condition_template: Optional[str] = None
 
 
+class ArtifactSectionSpec(BaseModel):
+    """Declarative section definition for an output artifact."""
+    id: str
+    label: str
+    required: bool = True
+    description: Optional[str] = None
+
+
+class ArtifactSpec(BaseModel):
+    """Artifact contract used by planner/tools to shape and validate outputs."""
+    id: str
+    description: str
+    sections: List[ArtifactSectionSpec] = Field(default_factory=list)
+    completion_condition: str
+    max_depth_hint: int = 4
+    content_schema: Dict[str, Any] = Field(default_factory=dict)
+    response_type: Optional[str] = None
+    goal_types: List[str] = Field(default_factory=list)
+    operator_bias: List[str] = Field(default_factory=list)
+
+
 class GoalActivation(BaseModel):
     goal_id: str
     params: Dict[str, Any] = Field(default_factory=dict)

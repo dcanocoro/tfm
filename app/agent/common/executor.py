@@ -45,7 +45,9 @@ TOOL_REGISTRY: Dict[str, Callable] = {
     "ask_clarifying_question": tool_goal_ops.ask_clarifying_question,
     "answer_directly": tool_response_ops.answer_directly,
     "web_search_general": tool_response_ops.web_search_general,
+    "web_search_focused": tool_response_ops.web_search_focused,
     "synthesize_answer": tool_response_ops.synthesize_answer,
+    "structure_response": tool_response_ops.structure_response,
     "finalize_answer": tool_response_ops.finalize_answer,
 }
 
