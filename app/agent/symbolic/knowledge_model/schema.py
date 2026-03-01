@@ -106,3 +106,13 @@ class GoalSpec(BaseModel):
     operator_bias: List[str] = Field(default_factory=list)
     subgoals: List[str] = Field(default_factory=list)
     condition_template: Optional[str] = None
+
+
+class GoalActivation(BaseModel):
+    goal_id: str
+    params: Dict[str, Any] = Field(default_factory=dict)
+    artifact_type: Optional[str] = None
+    user_summary: str = ""
+    confidence: float = 1.0
+    ambiguous: bool = False
+    ambiguity_reason: Optional[str] = None

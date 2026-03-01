@@ -118,6 +118,17 @@ class SymbolicPlanner:
         # 2. Resolver objetivo target (Goal/Subgoal activo)
         target = self._resolve_target_goal(ctx.active_goal, ctx.active_spec, ctx.goal_uri_by_type)
 
+        # 2b. Guardrail de ambigüedad: preguntar al usuario antes de planificar acciones.
+        if target and bool((target.params or {}).get("ambiguous")):
+            decision = PolicyDecision(
+                kind="ask_user",
+                answer=self._clarifying_question(target.goal_id, target.params),
+                why=f"Goal '{target.goal_id}' marked as ambiguous during activation.",
+                policy_name="guardrail",
+            )
+            self._apply_goal_state_updates(target, decision)
+            return self._to_plan_result(decision, [], target)
+
         # 3. Verificar si el objetivo ya está satisfecho (Finish)
         if target and target.satisfied and self._can_finish(target):
             decision = PolicyDecision(
@@ -190,8 +201,8 @@ class SymbolicPlanner:
         intent_type = None
         if workbench_snapshot:
             intent_type = (
-                (workbench_snapshot.get("conversation_intent") or {}).get("normalized_intent_type")
-                or (workbench_snapshot.get("conversation_intent") or {}).get("intent_type")
+                (workbench_snapshot.get("activation") or {}).get("goal_id")
+                or (active_goal or {}).get("goal_type")
             )
         return PlannerContext(
             workbench_snapshot=workbench_snapshot,
@@ -533,6 +544,9 @@ class SymbolicPlanner:
         return None
 
     def _clarifying_question(self, goal_id: str, params: Dict[str, Any]) -> str:
+        ambiguity_reason = (params or {}).get("ambiguity_reason")
+        if ambiguity_reason:
+            return f"Necesito aclarar un punto antes de continuar: {ambiguity_reason}"
         if goal_id == "ExplainCompany" and not params.get("ticker"):
             return "Que ticker o empresa quieres que analice?"
         if goal_id in {"UpdateProfile", "ProfileReady"}:

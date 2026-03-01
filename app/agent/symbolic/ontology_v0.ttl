@@ -251,7 +251,6 @@ fin:InvestmentMandate a owl:Class .
 
 ### Classes ###
 fin:DeliberativeContext a owl:Class .
-fin:ConversationIntent a owl:Class .
 fin:ActiveGoal a owl:Class .
 fin:WorkingSet a owl:Class .
 fin:AttentionFocus a owl:Class .
@@ -259,6 +258,7 @@ fin:CandidateItem a owl:Class .
 fin:Hypothesis a owl:Class .
 fin:Gap a owl:Class .
 fin:Question a owl:Class .
+fin:UserMessage a owl:Class .
 fin:PolicyState a owl:Class .
 fin:ApprovalRequest a owl:Class .
 fin:ActiveArtifact a owl:Class .
@@ -276,9 +276,37 @@ fin:workingSet a owl:ObjectProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range fin:WorkingSet .
 
-fin:conversationIntent a owl:ObjectProperty ;
+ex:latestUserMessage a owl:ObjectProperty ;
     rdfs:domain fin:DeliberativeContext ;
-    rdfs:range fin:ConversationIntent .
+    rdfs:range fin:UserMessage .
+
+ex:text a owl:DatatypeProperty ;
+    rdfs:domain fin:UserMessage ;
+    rdfs:range xsd:string .
+
+ex:messageId a owl:DatatypeProperty ;
+    rdfs:domain fin:UserMessage ;
+    rdfs:range xsd:string .
+
+ex:activationGoalId a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:string .
+
+ex:activationSummary a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:string .
+
+ex:activationArtifactType a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:string .
+
+ex:activationAmbiguous a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:activationConfidence a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:decimal .
 
 ### ActiveGoal Properties ###
 fin:goalType a owl:DatatypeProperty ;

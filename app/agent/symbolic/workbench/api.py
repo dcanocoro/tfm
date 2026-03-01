@@ -2,12 +2,13 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 from rdflib import Graph, Literal, RDF
 from rdflib.namespace import XSD
 
 from app.agent.common.memory.belief import BeliefBase
+from app.agent.symbolic.knowledge_model import GoalActivation
 from app.agent.symbolic.namespaces import EX, FIN
 
 logger = logging.getLogger(__name__)
@@ -55,50 +56,94 @@ class WorkbenchAPI:
             self.belief_base.merge_graph(g_world, target="world")
             logger.info("Linked Session -> DeliberativeContext in World")
 
-    def set_conversation_intent(self, intent_dict: Dict[str, Any]):
-        """Creates/updates ConversationIntent in the workbench."""
-        if not intent_dict:
+    def set_latest_user_message(self, text: str) -> None:
+        if text is None:
             return
 
-        run_id = str(uuid.uuid4())[:8]
-        intent_uri = EX[f"ConversationIntent_{self.session_id}_{run_id}"]
         context_uri = EX[f"DeliberativeContext_{self.session_id}"]
+        msg_id = str(uuid.uuid4())[:8]
+        msg_uri = EX[f"UserMessage_{self.session_id}_{msg_id}"]
 
         g = Graph()
         g.bind("ex", EX)
         g.bind("fin", FIN)
-        g.add((intent_uri, RDF.type, FIN.ConversationIntent))
-        g.add((context_uri, FIN.conversationIntent, intent_uri))
-
-        summary = intent_dict.get("summary") or intent_dict.get("topic") or "General Inquiry"
-        g.add((intent_uri, EX.summary, Literal(summary)))
-
-        normalized_intent = intent_dict.get("normalized_intent_type")
-        intent_type = normalized_intent or intent_dict.get("intent_type") or "AnswerUser"
-        g.add((intent_uri, EX.intentType, Literal(intent_type)))
-
-        risk = intent_dict.get("risk_level")
-        if risk:
-            g.add((intent_uri, EX.riskLevel, Literal(risk)))
-
-        ticker = intent_dict.get("ticker")
-        if ticker:
-            g.add((intent_uri, EX.focusTicker, Literal(str(ticker).upper())))
-
-        for sector in intent_dict.get("sectors", []) or []:
-            g.add((intent_uri, EX.interestedInSector, Literal(sector)))
+        g.add((msg_uri, RDF.type, FIN.UserMessage))
+        g.add((msg_uri, EX.text, Literal(str(text))))
+        g.add((msg_uri, EX.messageId, Literal(msg_id)))
+        g.add((msg_uri, FIN.createdAt, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
 
         self.belief_base.update(
             f"""
-            PREFIX fin: <{FIN}>
-            DELETE {{ <{context_uri}> fin:conversationIntent ?i }}
-            WHERE {{ <{context_uri}> fin:conversationIntent ?i }}
+            PREFIX ex: <{EX}>
+            DELETE {{ <{context_uri}> ex:latestUserMessage ?m }}
+            WHERE  {{ OPTIONAL {{ <{context_uri}> ex:latestUserMessage ?m }} }}
             """,
             target="workbench",
         )
 
+        g.add((context_uri, EX.latestUserMessage, msg_uri))
         self.belief_base.merge_graph(g, target="workbench")
-        logger.info("Set ConversationIntent: %s", intent_uri)
+        logger.info("Set latest user message in workbench: %s", msg_uri)
+
+    def set_goal_activation(self, activation: GoalActivation) -> None:
+        if not activation:
+            return
+
+        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
+        self.belief_base.update(
+            f"""
+            PREFIX ex: <{EX}>
+            DELETE {{ <{context_uri}> ex:activationGoalId ?goal_id }}
+            WHERE  {{ OPTIONAL {{ <{context_uri}> ex:activationGoalId ?goal_id }} }}
+            """,
+            target="workbench",
+        )
+        self.belief_base.update(
+            f"""
+            PREFIX ex: <{EX}>
+            DELETE {{ <{context_uri}> ex:activationSummary ?summary }}
+            WHERE  {{ OPTIONAL {{ <{context_uri}> ex:activationSummary ?summary }} }}
+            """,
+            target="workbench",
+        )
+        self.belief_base.update(
+            f"""
+            PREFIX ex: <{EX}>
+            DELETE {{ <{context_uri}> ex:activationArtifactType ?artifact_type }}
+            WHERE  {{ OPTIONAL {{ <{context_uri}> ex:activationArtifactType ?artifact_type }} }}
+            """,
+            target="workbench",
+        )
+        self.belief_base.update(
+            f"""
+            PREFIX ex: <{EX}>
+            DELETE {{ <{context_uri}> ex:activationAmbiguous ?ambiguous }}
+            WHERE  {{ OPTIONAL {{ <{context_uri}> ex:activationAmbiguous ?ambiguous }} }}
+            """,
+            target="workbench",
+        )
+        self.belief_base.update(
+            f"""
+            PREFIX ex: <{EX}>
+            DELETE {{ <{context_uri}> ex:activationConfidence ?confidence }}
+            WHERE {{
+                OPTIONAL {{ <{context_uri}> ex:activationConfidence ?confidence }}
+            }}
+            """,
+            target="workbench",
+        )
+
+        g = Graph()
+        g.bind("ex", EX)
+        g.add((context_uri, EX.activationGoalId, Literal(activation.goal_id)))
+        g.add((context_uri, EX.activationSummary, Literal(activation.user_summary or "")))
+        g.add((context_uri, EX.activationAmbiguous, Literal(bool(activation.ambiguous), datatype=XSD.boolean)))
+        g.add((context_uri, EX.activationConfidence, Literal(float(activation.confidence), datatype=XSD.decimal)))
+        if activation.artifact_type:
+            g.add((context_uri, EX.activationArtifactType, Literal(activation.artifact_type)))
+
+        self.belief_base.merge_graph(g, target="workbench")
+        logger.info("Set goal activation metadata for session=%s goal=%s", self.session_id, activation.goal_id)
 
     def activate_goal(self, goal_type: str, priority: float = 1.0, params: Dict[str, Any] = None):
         """Backward-compatible wrapper for single-goal activation."""

@@ -11,7 +11,7 @@ from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.state import Action, AgentState, StepResult
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.agent.symbolic.namespaces import EX, FIN, USER
-from app.agent.symbolic.knowledge_model import GOAL_SPECS, map_intent_to_goal
+from app.agent.symbolic.knowledge_model import GOAL_SPECS, GoalActivation
 from app.agent.symbolic.planning import FallbackPolicy, HeuristicPolicy, LLMPolicy
 from app.agent.symbolic.semantic_exec import SemanticExecutor
 from app.agent.symbolic.semantic_extractor import SemanticExtractor
@@ -62,17 +62,6 @@ class SymbolicEngine:
             target="world",
         )
 
-        if state.input:
-            safe_input = state.input.replace('"', '\\"').replace("\n", " ")
-            belief_base.update(
-                f"""
-                PREFIX ex: <http://fin-agent.org/memory/>
-                DELETE {{ ?s ex:lastUserMessage ?msg }} WHERE {{ ?s a ex:Session ; ex:lastUserMessage ?msg }} ;
-                INSERT {{ ?s ex:lastUserMessage "{safe_input}" }} WHERE {{ ?s a ex:Session }}
-                """,
-                target="world",
-            )
-
         heuristic_policy = HeuristicPolicy()
         planning_policy = heuristic_policy
         llm_client = None
@@ -100,25 +89,40 @@ class SymbolicEngine:
 
         yield StatusUpdate(status="Simbolic Engine Started...", step=0).to_event().to_sse()
 
-        # Intent extraction runs on every turn.
-        intent_data = await asyncio.to_thread(self.retriever.extract_initial_intent, state.input, recorder)
-        if not intent_data:
-            intent_data = {
-                "intent_type": "AnswerUser",
-                "summary": state.input[:200] if state.input else "General inquiry",
-                "sectors": [],
-                "risk_level": None,
-            }
-        goal_id, goal_params = map_intent_to_goal(intent_data)
-        intent_data.setdefault("intent_type", "AnswerUser")
-        intent_data["normalized_intent_type"] = goal_id
-        wb_api.set_conversation_intent(intent_data)
+        if state.input:
+            wb_api.set_latest_user_message(state.input)
 
-        goals_to_activate = self._expand_goal_activation(goal_id, goal_params)
+        activation = await asyncio.to_thread(
+            self.retriever.activate_goal_from_input,
+            state.input,
+            recorder,
+        )
+        if not activation:
+            activation = GoalActivation(
+                goal_id="AnswerUser",
+                user_summary=(state.input or "")[:200],
+                confidence=0.5,
+            )
+
+        wb_api.set_goal_activation(activation)
+        goals_to_activate = self._expand_goal_activation(
+            activation.goal_id,
+            {
+                **(activation.params or {}),
+                **(
+                    {"ambiguity_reason": activation.ambiguity_reason}
+                    if activation.ambiguity_reason
+                    else {}
+                ),
+            },
+            activation.artifact_type,
+            activation.ambiguous,
+            activation.confidence,
+        )
         wb_api.replace_active_goals(goals_to_activate)
-        state.intent = intent_data
+        state.intent = activation.model_dump()
 
-        should_ground_finance = self._should_run_financial_grounding(goal_id, intent_data)
+        should_ground_finance = self._should_run_financial_grounding(activation.goal_id, activation.params)
         has_profile = belief_base.ask(
             """
             PREFIX ex: <http://fin-agent.org/memory/>
@@ -127,7 +131,7 @@ class SymbolicEngine:
         )
         if should_ground_finance and not has_profile:
             yield StatusUpdate(status="Grounding: Extrayendo perfil de riesgo...", step=0).to_event().to_sse()
-            self._merge_profile_from_intent(belief_base, intent_data)
+            self._merge_profile_from_intent(belief_base, activation.params)
 
         try:
             snapshot = wb_builder.build()
@@ -227,15 +231,28 @@ class SymbolicEngine:
 
         yield ErrorEvent(error="Max steps reached in Symbolic Engine").to_event().to_sse()
 
-    def _expand_goal_activation(self, goal_id: str, params: Dict[str, Any]) -> List[Tuple[str, float, Dict[str, Any]]]:
-        goals: List[Tuple[str, float, Dict[str, Any]]] = [(goal_id, 1.0, params or {})]
+    def _expand_goal_activation(
+        self,
+        goal_id: str,
+        params: Dict[str, Any],
+        artifact_type: str | None,
+        ambiguous: bool,
+        confidence: float,
+    ) -> List[Tuple[str, float, Dict[str, Any]]]:
+        enriched_params: Dict[str, Any] = dict(params or {})
+        if artifact_type:
+            enriched_params["artifact_type"] = artifact_type
+        enriched_params["ambiguous"] = bool(ambiguous)
+        enriched_params["confidence"] = float(confidence)
+
+        goals: List[Tuple[str, float, Dict[str, Any]]] = [(goal_id, 1.0, enriched_params)]
         spec = GOAL_SPECS.get(goal_id)
         if not spec:
             return goals
 
         for idx, subgoal_id in enumerate(spec.subgoals):
             priority = max(0.1, 0.9 - (idx * 0.1))
-            goals.append((subgoal_id, priority, params or {}))
+            goals.append((subgoal_id, priority, dict(enriched_params)))
         return goals
 
     def _build_execution_history(self, state: AgentState) -> List[str]:
@@ -248,13 +265,12 @@ class SymbolicEngine:
                 history.append(str(step.action.tool_name))
         return history
 
-    def _should_run_financial_grounding(self, goal_id: str, intent_data: Dict[str, Any]) -> bool:
+    def _should_run_financial_grounding(self, goal_id: str, activation_params: Dict[str, Any]) -> bool:
         if goal_id in {"ThesisGenerated", "UpdateProfile", "ProfileReady", "StrategyReady", "UniverseReady", "EnrichmentReady"}:
             return True
-        intent_type = str(intent_data.get("intent_type") or "").lower()
-        return intent_type in {"generatethesis", "fullanalysis", "updateprofile", "adjustrisk"}
+        return bool((activation_params or {}).get("risk_level") or (activation_params or {}).get("sectors"))
 
-    def _merge_profile_from_intent(self, belief_base: BeliefBase, intent_data: Dict[str, Any]) -> None:
+    def _merge_profile_from_intent(self, belief_base: BeliefBase, activation_params: Dict[str, Any]) -> None:
         g = Graph()
         g.bind("ex", EX)
         g.bind("fin", FIN)
@@ -271,11 +287,11 @@ class SymbolicEngine:
         g.add((pr, EX.producedProfile, prof))
         g.add((session_uri, EX.hasProfile, prof))
 
-        risk = intent_data.get("risk_level")
+        risk = activation_params.get("risk_level")
         if risk:
             g.add((prof, FIN.riskLevel, Literal(risk)))
 
-        for sector in intent_data.get("sectors", []) or []:
+        for sector in activation_params.get("sectors", []) or []:
             g.add((prof, EX.preferredSector, Literal(sector)))
 
         belief_base.merge_graph(g)

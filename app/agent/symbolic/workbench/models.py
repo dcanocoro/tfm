@@ -9,13 +9,12 @@ class ActiveGoal(BaseModel):
     state: str = "Open"
     params: Dict[str, Any] = Field(default_factory=dict)
 
-class ConversationIntent(BaseModel):
-    summary: str
-    risk_level: Optional[str] = None
-    sectors: List[str] = Field(default_factory=list)
-    intent_type: Optional[str] = None
-    normalized_intent_type: Optional[str] = None
-    ticker: Optional[str] = None
+class GoalActivationMeta(BaseModel):
+    goal_id: Optional[str] = None
+    summary: Optional[str] = None
+    artifact_type: Optional[str] = None
+    ambiguous: bool = False
+    confidence: Optional[float] = None
 
 class WorkbenchSnapshot(BaseModel):
     """
@@ -23,7 +22,8 @@ class WorkbenchSnapshot(BaseModel):
     Derived from the Workbench RDF graph.
     """
     active_goals: List[ActiveGoal] = Field(default_factory=list)
-    intent: Optional[ConversationIntent] = None
+    activation: Optional[GoalActivationMeta] = None
+    latest_user_message: Optional[str] = None
     focus: Optional[str] = None
     gaps: List[str] = Field(default_factory=list)
     candidates: List[str] = Field(default_factory=list)

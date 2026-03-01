@@ -15,9 +15,16 @@ from .goals import (
     RESPONSE_TYPE_COMPANY_OVERVIEW,
     RESPONSE_TYPE_DIRECT_ANSWER,
 )
-from .intent_mapping import map_intent_to_goal
 from .operators import OPERATORS
-from .schema import CrossReferenceRule, GoalSpec, GraphTemplate, InputBinding, LiftingRule, OperatorSpec
+from .schema import (
+    CrossReferenceRule,
+    GoalActivation,
+    GoalSpec,
+    GraphTemplate,
+    InputBinding,
+    LiftingRule,
+    OperatorSpec,
+)
 
 __all__ = [
     "ANSWER_STATUS_DELIVERED",
@@ -26,6 +33,7 @@ __all__ = [
     "DEFAULT_GOAL_ID",
     "GOALS",
     "GOAL_SPECS",
+    "GoalActivation",
     "GoalSpec",
     "GraphTemplate",
     "InputBinding",
@@ -37,5 +45,4 @@ __all__ = [
     "RESPONSE_TYPE_COMPARISON",
     "RESPONSE_TYPE_COMPANY_OVERVIEW",
     "RESPONSE_TYPE_DIRECT_ANSWER",
-    "map_intent_to_goal",
 ]

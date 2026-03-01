@@ -3,7 +3,7 @@ import json
 import logging
 
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.workbench.models import ActiveGoal, ConversationIntent, WorkbenchSnapshot
+from app.agent.symbolic.workbench.models import ActiveGoal, GoalActivationMeta, WorkbenchSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +20,8 @@ class WorkbenchSnapshotBuilder:
             return snapshot
 
         snapshot.active_goals = self._fetch_active_goals(context_uri)
-        snapshot.intent = self._fetch_intent(context_uri)
+        snapshot.activation = self._fetch_goal_activation(context_uri)
+        snapshot.latest_user_message = self._fetch_latest_user_message(context_uri)
         snapshot.active_draft_exists = self._has_draft_response()
         snapshot.has_final_answer, snapshot.active_response_type = self._fetch_final_answer_state()
         return snapshot
@@ -78,18 +79,16 @@ class WorkbenchSnapshotBuilder:
         goals.sort(key=lambda x: x.priority, reverse=True)
         return goals
 
-    def _fetch_intent(self, context_uri: str) -> Optional[ConversationIntent]:
+    def _fetch_goal_activation(self, context_uri: str) -> Optional[GoalActivationMeta]:
         query = f"""
         PREFIX ex: <http://fin-agent.org/memory/>
-        PREFIX fin: <http://fin-agent.org/ontology/>
-        SELECT ?summary ?risk ?intent_type ?ticker
+        SELECT ?goal_id ?summary ?artifact_type ?ambiguous ?confidence
         WHERE {{
-            <{context_uri}> a fin:DeliberativeContext ;
-                 fin:conversationIntent ?i .
-            OPTIONAL {{ ?i ex:summary ?summary }}
-            OPTIONAL {{ ?i ex:riskLevel ?risk }}
-            OPTIONAL {{ ?i ex:intentType ?intent_type }}
-            OPTIONAL {{ ?i ex:focusTicker ?ticker }}
+            OPTIONAL {{ <{context_uri}> ex:activationGoalId ?goal_id }}
+            OPTIONAL {{ <{context_uri}> ex:activationSummary ?summary }}
+            OPTIONAL {{ <{context_uri}> ex:activationArtifactType ?artifact_type }}
+            OPTIONAL {{ <{context_uri}> ex:activationAmbiguous ?ambiguous }}
+            OPTIONAL {{ <{context_uri}> ex:activationConfidence ?confidence }}
         }}
         LIMIT 1
         """
@@ -98,13 +97,34 @@ class WorkbenchSnapshotBuilder:
             return None
 
         row = rows[0]
-        return ConversationIntent(
-            summary=row.get("summary") or "",
-            risk_level=row.get("risk"),
-            intent_type=row.get("intent_type"),
-            normalized_intent_type=row.get("intent_type"),
-            ticker=row.get("ticker"),
+        confidence = row.get("confidence")
+        parsed_confidence = None
+        if confidence is not None:
+            try:
+                parsed_confidence = float(confidence)
+            except Exception:
+                parsed_confidence = None
+        ambiguous_raw = str(row.get("ambiguous") or "false").strip().lower()
+        return GoalActivationMeta(
+            goal_id=row.get("goal_id"),
+            summary=row.get("summary"),
+            artifact_type=row.get("artifact_type"),
+            ambiguous=ambiguous_raw in {"1", "true", "yes"},
+            confidence=parsed_confidence,
         )
+
+    def _fetch_latest_user_message(self, context_uri: str) -> Optional[str]:
+        query = f"""
+        PREFIX ex: <http://fin-agent.org/memory/>
+        SELECT ?text WHERE {{
+          <{context_uri}> ex:latestUserMessage ?m .
+          ?m ex:text ?text .
+        }} LIMIT 1
+        """
+        rows = self.belief_base.select(query, target="workbench")
+        if not rows:
+            return None
+        return rows[0].get("text")
 
     def _has_draft_response(self) -> bool:
         query = """

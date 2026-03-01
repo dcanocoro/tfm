@@ -18,7 +18,9 @@ OPERATORS = [
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?s a ex:Session ; ex:lastUserMessage ?msg .
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:latestUserMessage ?m .
+                ?m ex:text ?msg .
                 FILTER NOT EXISTS { ?s ex:hasProfile ?p }
             }
         """,
@@ -26,7 +28,11 @@ OPERATORS = [
         # Args: texto crudo del usuario
         argument_query="""
             PREFIX ex: <http://fin-agent.org/memory/>
-            SELECT ?msg WHERE { ?s a ex:Session ; ex:lastUserMessage ?msg . }
+            SELECT ?msg WHERE {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:latestUserMessage ?m .
+                ?m ex:text ?msg .
+            } LIMIT 1
         """,
         inputs=[
             InputBinding(query_variable="msg", arg_name="user_text", strategy="FIRST")
@@ -346,8 +352,10 @@ OPERATORS = [
             PREFIX ex: <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>
             ASK {
-                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
-                ?ctx fin:activeGoals ?g .
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g ;
+                     ex:latestUserMessage ?m .
+                ?m ex:text ?msg .
                 ?g fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
                 FILTER NOT EXISTS {
@@ -359,22 +367,23 @@ OPERATORS = [
         argument_query="""
             PREFIX ex: <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>
-            SELECT ?msg ?summary ?goal_type WHERE {
-                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
-                ?ctx fin:activeGoals ?g .
+            SELECT ?msg ?goal_type ?params_json ?activation_summary WHERE {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g ;
+                     ex:latestUserMessage ?m .
+                ?m ex:text ?msg .
                 ?g fin:goalType ?goal_type ;
                    fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
-                OPTIONAL {
-                    ?ctx fin:conversationIntent ?i .
-                    ?i ex:summary ?summary .
-                }
+                OPTIONAL { ?g ex:paramsJSON ?params_json }
+                OPTIONAL { ?ctx ex:activationSummary ?activation_summary }
             } LIMIT 1
         """,
         inputs=[
             InputBinding(query_variable="msg", arg_name="user_text", strategy="FIRST"),
-            InputBinding(query_variable="summary", arg_name="intent_summary", strategy="COALESCE"),
             InputBinding(query_variable="goal_type", arg_name="goal_type", strategy="FIRST"),
+            InputBinding(query_variable="params_json", arg_name="goal_params_json", strategy="COALESCE"),
+            InputBinding(query_variable="activation_summary", arg_name="activation_summary", strategy="COALESCE"),
         ],
         output_template=GraphTemplate(
             root_class="fin:AgentResponse",
@@ -395,8 +404,10 @@ OPERATORS = [
             PREFIX ex: <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>
             ASK {
-                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
-                ?ctx fin:activeGoals ?g .
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g ;
+                     ex:latestUserMessage ?m .
+                ?m ex:text ?msg .
                 ?g fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
                 FILTER NOT EXISTS {
@@ -408,17 +419,23 @@ OPERATORS = [
         argument_query="""
             PREFIX ex: <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>
-            SELECT ?msg ?summary WHERE {
-                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
+            SELECT ?msg ?activation_summary ?params_json WHERE {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:latestUserMessage ?m .
+                ?m ex:text ?msg .
+                OPTIONAL { ?ctx ex:activationSummary ?activation_summary }
                 OPTIONAL {
-                    ?ctx fin:conversationIntent ?i .
-                    ?i ex:summary ?summary .
+                    ?ctx fin:activeGoals ?g .
+                    ?g fin:goalState ?state ;
+                       ex:paramsJSON ?params_json .
+                    FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
                 }
             } LIMIT 1
         """,
         inputs=[
             InputBinding(query_variable="msg", arg_name="query", strategy="FIRST"),
-            InputBinding(query_variable="summary", arg_name="intent_summary", strategy="COALESCE"),
+            InputBinding(query_variable="activation_summary", arg_name="activation_summary", strategy="COALESCE"),
+            InputBinding(query_variable="params_json", arg_name="goal_params_json", strategy="COALESCE"),
         ],
         output_template=GraphTemplate(
             root_class="fin:NewsItem",
@@ -443,8 +460,10 @@ OPERATORS = [
             PREFIX ex: <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>
             ASK {
-                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
-                ?ctx fin:activeGoals ?g .
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx fin:activeGoals ?g ;
+                     ex:latestUserMessage ?m .
+                ?m ex:text ?msg .
                 ?g fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
                 {
@@ -463,12 +482,15 @@ OPERATORS = [
             PREFIX ex: <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-            SELECT ?msg ?goal_type ?draft_content ?response_type ?evidence_json WHERE {
-                ?s a ex:Session ; ex:lastUserMessage ?msg ; ex:hasDeliberativeContext ?ctx .
+            SELECT ?msg ?goal_type ?params_json ?draft_content ?response_type ?evidence_json WHERE {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:latestUserMessage ?m .
+                ?m ex:text ?msg .
                 ?ctx fin:activeGoals ?g .
                 ?g fin:goalType ?goal_type ;
                    fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+                OPTIONAL { ?g ex:paramsJSON ?params_json }
                 OPTIONAL {
                     ?d a fin:AgentResponse ;
                        fin:answerStatus ?draftStatus ;
@@ -490,6 +512,7 @@ OPERATORS = [
         inputs=[
             InputBinding(query_variable="msg", arg_name="user_text", strategy="FIRST"),
             InputBinding(query_variable="goal_type", arg_name="goal_type", strategy="FIRST"),
+            InputBinding(query_variable="params_json", arg_name="goal_params_json", strategy="COALESCE"),
             InputBinding(query_variable="draft_content", arg_name="draft_content", strategy="COALESCE"),
             InputBinding(query_variable="response_type", arg_name="response_type", strategy="COALESCE"),
             InputBinding(query_variable="evidence_json", arg_name="evidence_json", strategy="COALESCE"),
@@ -566,21 +589,22 @@ OPERATORS = [
         argument_query="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
-            SELECT ?goal_type ?summary WHERE {
+            SELECT ?goal_type ?msg ?activation_summary ?params_json WHERE {
                 ?s ex:hasDeliberativeContext ?ctx .
                 ?ctx fin:activeGoals ?g .
                 ?g fin:goalType ?goal_type ;
                    fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
-                OPTIONAL {
-                    ?ctx fin:conversationIntent ?i .
-                    ?i ex:summary ?summary .
-                }
+                OPTIONAL { ?ctx ex:latestUserMessage ?m . ?m ex:text ?msg . }
+                OPTIONAL { ?ctx ex:activationSummary ?activation_summary }
+                OPTIONAL { ?g ex:paramsJSON ?params_json }
             } LIMIT 1
         """,
         inputs=[
             InputBinding(query_variable="goal_type", arg_name="goal_type", strategy="FIRST"),
-            InputBinding(query_variable="summary", arg_name="intent_summary", strategy="COALESCE"),
+            InputBinding(query_variable="msg", arg_name="user_text", strategy="COALESCE"),
+            InputBinding(query_variable="activation_summary", arg_name="activation_summary", strategy="COALESCE"),
+            InputBinding(query_variable="params_json", arg_name="goal_params_json", strategy="COALESCE"),
         ],
         output_template=GraphTemplate(
             root_class="fin:Question",

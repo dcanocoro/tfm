@@ -1,7 +1,10 @@
 import logging
+import re
 from typing import Any, Optional, Dict
+
 from app.agent.common.memory.belief import BeliefBase
 from app.llm_client.llm_client import LLMClient
+from app.agent.symbolic.knowledge_model import GOAL_SPECS, GoalActivation
 
 logger = logging.getLogger(__name__)
 
@@ -70,63 +73,112 @@ class SemanticRetriever:
             logger.error(f"Retrieval failed: {e}")
             return f"Retrieval error: {e}"
 
-    def extract_initial_intent(self, user_text: str, recorder: Any = None) -> Dict[str, Any]:
+    def activate_goal_from_input(self, user_text: str, recorder: Any = None) -> GoalActivation:
         """
-        Grounding Phase: 
-        Uses LLM strictly to extract structured JSON data from natural language.
-        No reasoning, just extraction.
+        Grounding phase:
+        Interprets natural language into a typed GoalActivation payload.
         """
+        safe_text = (user_text or "").strip()
+        if not safe_text:
+            return GoalActivation(goal_id="AnswerUser", user_summary="", confidence=0.5)
+
+        goal_options = ", ".join(sorted(GOAL_SPECS.keys()))
         prompt = (
-            "You are a precise intent extractor for an investment assistant.\n"
+            "You are a precise goal activator for an investment assistant.\n"
             "Return valid JSON only.\n"
             "Format:\n"
             "{\n"
-            "  \"intent_type\": \"AnswerUser\" | \"GenerateThesis\" | \"FullAnalysis\" | \"ExplainTicker\" | \"CompanyQuery\" | \"UpdateProfile\" | \"AdjustRisk\",\n"
-            "  \"summary\": string,\n"
-            "  \"risk_level\": \"High\" | \"Medium\" | \"Low\" | null,\n"
-            "  \"sectors\": [\"Tech\", \"Healthcare\", ...],\n"
-            "  \"investment_amount\": number | null,\n"
-            "  \"ticker\": string | null\n"
+            f"  \"goal_id\": one of [{goal_options}],\n"
+            "  \"params\": object,\n"
+            "  \"artifact_type\": string | null,\n"
+            "  \"user_summary\": string,\n"
+            "  \"confidence\": number between 0 and 1,\n"
+            "  \"ambiguous\": boolean,\n"
+            "  \"ambiguity_reason\": string | null\n"
             "}\n"
             "Rules:\n"
-            "- If uncertain about intent_type, use \"AnswerUser\".\n"
-            "- If a ticker/symbol is present, set ticker in uppercase.\n"
-            f"User Text: {user_text}"
+            "- If uncertain, use goal_id='AnswerUser'.\n"
+            "- If a ticker/symbol is present, include params.ticker in uppercase.\n"
+            "- If user asks company explanation without ticker, set ambiguous=true.\n"
+            "- Keep params minimal and only include explicit user constraints.\n"
+            f"User Text: {safe_text}"
         )
-        
+
         try:
             messages = [{"role": "user", "content": prompt}]
             observer = recorder.log_event if recorder else None
             response = self.llm_client.chat(messages, observer=observer)
             content = response['message'].content
-            
-            # Basic cleanup
-            content = self._clean_sparql(content) # Reusing clean method for JSON too
+
+            content = self._clean_sparql(content)
             import json
             data = json.loads(content)
-            data.setdefault("intent_type", "AnswerUser")
-            data.setdefault("summary", user_text.strip()[:200] or "General inquiry")
-            data.setdefault("sectors", [])
-            if data.get("ticker"):
-                data["ticker"] = str(data["ticker"]).upper()
-            logger.info(f"Grounding Extraction: {data}")
-            return data
-            
+
+            activation = GoalActivation.model_validate(data)
+            activation.goal_id = self._normalize_goal_id(activation.goal_id)
+            activation.params = self._normalize_params(activation.params)
+            activation.user_summary = (activation.user_summary or safe_text)[:200]
+            activation.confidence = min(1.0, max(0.0, float(activation.confidence)))
+            logger.info("Goal activation extracted: %s", activation.model_dump())
+            return activation
+
         except Exception as e:
-            logger.error(f"Grounding failed: {e}")
-            ticker = None
-            for token in user_text.replace("?", " ").replace(",", " ").split():
-                if token.isalpha() and 1 <= len(token) <= 5 and token.upper() == token:
-                    ticker = token
-                    break
-            return {
-                "intent_type": "AnswerUser",
-                "summary": user_text.strip()[:200] or "General inquiry",
-                "risk_level": None,
-                "sectors": [],
-                "investment_amount": None,
-                "ticker": ticker,
-            }
+            logger.error("Goal activation extraction failed: %s", e)
+            return self._fallback_goal_activation(safe_text)
+
+    def _fallback_goal_activation(self, user_text: str) -> GoalActivation:
+        ticker = self._extract_ticker(user_text)
+        lowered = user_text.lower()
+        if ticker and any(token in lowered for token in ("explica", "explain", "empresa", "company")):
+            return GoalActivation(
+                goal_id="ExplainCompany",
+                params={"ticker": ticker},
+                artifact_type="CompanyOverview",
+                user_summary=user_text[:200],
+                confidence=0.6,
+            )
+        return GoalActivation(
+            goal_id="AnswerUser",
+            params={"ticker": ticker} if ticker else {},
+            user_summary=user_text[:200],
+            confidence=0.5,
+        )
+
+    def _extract_ticker(self, text: str) -> Optional[str]:
+        tokens = re.findall(r"\b[A-Z]{1,5}\b", text or "")
+        return tokens[0].upper() if tokens else None
+
+    def _normalize_goal_id(self, raw_goal_id: str) -> str:
+        normalized = re.sub(r"[\s_-]+", "", str(raw_goal_id or "")).lower()
+        alias_map = {
+            "thesisgenerated": "ThesisGenerated",
+            "generatethesis": "ThesisGenerated",
+            "fullanalysis": "ThesisGenerated",
+            "explainticker": "ExplainCompany",
+            "companyquery": "ExplainCompany",
+            "explaincompany": "ExplainCompany",
+            "companyoverview": "ExplainCompany",
+            "updateprofile": "UpdateProfile",
+            "adjustrisk": "UpdateProfile",
+            "answeruser": "AnswerUser",
+            "generalquery": "AnswerUser",
+            "generalquestion": "AnswerUser",
+            "profileready": "ProfileReady",
+            "strategyready": "StrategyReady",
+            "universeready": "UniverseReady",
+            "enrichmentready": "EnrichmentReady",
+        }
+        mapped = alias_map.get(normalized)
+        if mapped in GOAL_SPECS:
+            return mapped
+        return "AnswerUser"
+
+    def _normalize_params(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        normalized = dict(params or {})
+        ticker = normalized.get("ticker") or normalized.get("symbol")
+        if ticker:
+            normalized["ticker"] = str(ticker).upper()
+        return normalized
 
     def _clean_sparql(self, raw_text: str) -> str:
         """Removes markdown code blocks and whitespace."""

@@ -27,15 +27,26 @@ def _llm_generate(messages: list[dict[str, str]], ctx: Optional[ToolContext] = N
 
 def answer_directly(
     user_text: str,
-    intent_summary: Optional[str] = None,
     goal_type: Optional[str] = None,
+    goal_params_json: Optional[str] = None,
+    activation_summary: Optional[str] = None,
     ctx: Optional[ToolContext] = None,
 ) -> Dict[str, Any]:
+    parsed_params: Dict[str, Any] = {}
+    if goal_params_json:
+        try:
+            parsed_params = json.loads(goal_params_json)
+        except Exception:
+            parsed_params = {}
+    resolved_goal_type = goal_type
+    if not resolved_goal_type and parsed_params.get("goal_type"):
+        resolved_goal_type = str(parsed_params["goal_type"])
+
     prompt = (
         "Responde de forma clara y util en espanol. "
         "Si no hay suficiente informacion factual, indica limites brevemente."
     )
-    user_prompt = f"Consulta: {user_text}\nResumen de intent: {intent_summary or 'N/A'}"
+    user_prompt = f"Consulta: {user_text}\nResumen de activacion: {activation_summary or 'N/A'}"
     content = _llm_generate(
         [
             {"role": "system", "content": prompt},
@@ -46,18 +57,34 @@ def answer_directly(
     return {
         "content": content.strip(),
         "status": "Draft",
-        "response_type": _resolve_response_type(goal_type),
+        "response_type": _resolve_response_type(
+            resolved_goal_type,
+            fallback=parsed_params.get("artifact_type"),
+        ),
     }
 
 
-def web_search_general(query: str, intent_summary: Optional[str] = None, max_sources: int = 5) -> str:
+def web_search_general(
+    query: str,
+    activation_summary: Optional[str] = None,
+    goal_params_json: Optional[str] = None,
+    max_sources: int = 5,
+) -> str:
     api_key = os.getenv("TAVILY_API_KEY")
     if not api_key:
         return json.dumps([{"title": "No web search available", "url": "", "content": "TAVILY_API_KEY no configurada.", "score": 0.0, "query": query}], ensure_ascii=False)
 
     base_query = (query or "").strip()
-    if intent_summary:
-        base_query = f"{base_query} | {intent_summary}"
+    if activation_summary:
+        base_query = f"{base_query} | {activation_summary}"
+    if goal_params_json:
+        try:
+            params = json.loads(goal_params_json)
+            ticker = params.get("ticker")
+            if ticker:
+                base_query = f"{base_query} | ticker:{str(ticker).upper()}"
+        except Exception:
+            pass
     if not base_query:
         base_query = "general information"
 
@@ -90,12 +117,19 @@ def web_search_general(query: str, intent_summary: Optional[str] = None, max_sou
 
 def synthesize_answer(
     user_text: str,
+    goal_params_json: Optional[str] = None,
     draft_content: Optional[str] = None,
     evidence_json: Optional[str] = None,
     goal_type: Optional[str] = None,
     response_type: Optional[str] = None,
     ctx: Optional[ToolContext] = None,
 ) -> Dict[str, Any]:
+    parsed_params: Dict[str, Any] = {}
+    if goal_params_json:
+        try:
+            parsed_params = json.loads(goal_params_json)
+        except Exception:
+            parsed_params = {}
     draft = (draft_content or "").strip()
     evidence = (evidence_json or "").strip()
     system_prompt = (
@@ -118,7 +152,10 @@ def synthesize_answer(
     return {
         "content": content.strip(),
         "status": "Draft",
-        "response_type": _resolve_response_type(goal_type, fallback=response_type),
+        "response_type": _resolve_response_type(
+            goal_type,
+            fallback=response_type or parsed_params.get("artifact_type"),
+        ),
     }
 
 
