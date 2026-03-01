@@ -40,11 +40,13 @@ class SymbolicEngine:
         self.max_steps = max_steps
 
     async def astream_loop(self, state: AgentState, recorder: Any = None) -> AsyncIterator[str]:
+        # 1. Session and Belief Base Initialization
         session_id = state.session_id or "default"
         steps = 0
 
         belief_base = BeliefBase(session_id=session_id)
 
+        # 2. Context Setup for Tools and Retriever
         if getattr(self.tool_executor, "ctx", None) is not None:
             self.tool_executor.ctx = ToolContext(
                 belief_base=belief_base,
@@ -53,6 +55,7 @@ class SymbolicEngine:
         if hasattr(self.retriever, "belief_base"):
             self.retriever.belief_base = belief_base
 
+        # 3. Memory Cleanup
         belief_base.update(
             "PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:latestThesisRun ?o }",
             target="world",
@@ -62,6 +65,7 @@ class SymbolicEngine:
             target="world",
         )
 
+        # 4. Planning Policy Setup (Heuristic/LLM)
         heuristic_policy = HeuristicPolicy()
         planning_policy = heuristic_policy
         llm_client = None
@@ -74,6 +78,7 @@ class SymbolicEngine:
 
         planner = SymbolicPlanner(belief_base, policy=planning_policy)
 
+        # 5. Semantic Extractor Initialization
         extractor = None
         if llm_client is not None:
             try:
@@ -83,15 +88,18 @@ class SymbolicEngine:
 
         semantic_executor = SemanticExecutor(self.tool_executor, belief_base, extractor=extractor)
 
+        # 6. Workbench Preparation
         wb_api = WorkbenchAPI(belief_base)
         wb_builder = WorkbenchSnapshotBuilder(belief_base)
         wb_api.ensure_context()
 
         yield StatusUpdate(status="Simbolic Engine Started...", step=0).to_event().to_sse()
 
+        # 7. User Input Processing
         if state.input:
             wb_api.set_latest_user_message(state.input)
 
+        # 8. Goal Activation (Retrieval or Fallback)
         activation = await asyncio.to_thread(
             self.retriever.activate_goal_from_input,
             state.input,
@@ -104,6 +112,7 @@ class SymbolicEngine:
                 confidence=0.5,
             )
 
+        # 9. Update Goals in Workbench
         wb_api.set_goal_activation(activation)
         goals_to_activate = self._expand_goal_activation(
             activation.goal_id,
@@ -122,6 +131,7 @@ class SymbolicEngine:
         wb_api.replace_active_goals(goals_to_activate)
         state.intent = activation.model_dump()
 
+        # 10. Financial Grounding (Risk Profile)
         should_ground_finance = self._should_run_financial_grounding(activation.goal_id, activation.params)
         has_profile = belief_base.ask(
             """
@@ -133,16 +143,19 @@ class SymbolicEngine:
             yield StatusUpdate(status="Grounding: Extrayendo perfil de riesgo...", step=0).to_event().to_sse()
             self._merge_profile_from_intent(belief_base, activation.params)
 
+        # 11. Initial Snapshot
         try:
             snapshot = wb_builder.build()
             state.workbench_snapshot = snapshot.model_dump()
         except Exception as exc:
             logger.error("Failed to build initial workbench snapshot: %s", exc)
 
+        # 12. Main Loop: Plan -> Execute -> Repeat
         while steps < self.max_steps:
             steps += 1
             yield StatusUpdate(status=f"Planificando paso {steps}...", step=steps).to_event().to_sse()
 
+            # a. Planning
             execution_history = self._build_execution_history(state)
             plan_result = await planner.aplan(
                 workbench_snapshot=state.workbench_snapshot,
@@ -170,6 +183,7 @@ class SymbolicEngine:
                     },
                 )
 
+            # b. Handle Plan Results
             if plan_result.kind == "finish":
                 yield AnswerFinal(answer=plan_result.answer).to_event().to_sse()
                 state.ledger.append(
@@ -199,6 +213,7 @@ class SymbolicEngine:
                 return
 
             if plan_result.kind == "action" and plan_result.selected_operator:
+                # c. Operator Execution
                 op = plan_result.selected_operator
                 yield StatusUpdate(status=f"Ejecutando operador: {op.description}", step=steps).to_event().to_sse()
                 tool_id = f"tool_{steps}"
@@ -220,6 +235,7 @@ class SymbolicEngine:
                     yield ErrorEvent(error=str(exc)).to_event().to_sse()
                     return
 
+                # d. Snapshot Update after Execution
                 try:
                     snapshot = wb_builder.build()
                     state.workbench_snapshot = snapshot.model_dump()

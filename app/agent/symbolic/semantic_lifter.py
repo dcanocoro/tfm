@@ -15,9 +15,7 @@ from app.agent.symbolic.knowledge_model import CrossReferenceRule, GraphTemplate
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
 # Module-level helpers (pure functions no I/O, no side effects)
-# ---------------------------------------------------------------------------
 
 def _to_uri(qname: str) -> URIRef:
     """Resolves a compact qname to a full ``URIRef``.
