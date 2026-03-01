@@ -5,7 +5,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from app.agent.symbolic.knowledge_model import OperatorSpec
-from app.agent.symbolic.validation import get_path, validate_canonical
+from app.agent.symbolic.ontology_ops.validation import get_path, validate_canonical
 
 logger = logging.getLogger(__name__)
 

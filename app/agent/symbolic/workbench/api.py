@@ -9,7 +9,7 @@ from rdflib.namespace import XSD
 
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.symbolic.knowledge_model import GoalActivation, resolve_artifact_spec
-from app.agent.symbolic.namespaces import EX, FIN
+from app.agent.symbolic.ontology_ops.namespaces import EX, FIN
 
 logger = logging.getLogger(__name__)
 

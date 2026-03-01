@@ -9,7 +9,7 @@ from rdflib import Graph, Literal, RDF, URIRef
 from rdflib.namespace import XSD, RDFS
 
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.namespaces import EX, FIN, USER
+from app.agent.symbolic.ontology_ops.namespaces import EX, FIN, USER
 from app.agent.symbolic.knowledge_model import CrossReferenceRule, GraphTemplate, LiftingRule
 
 logger = logging.getLogger(__name__)

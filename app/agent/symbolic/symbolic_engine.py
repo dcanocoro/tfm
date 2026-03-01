@@ -10,11 +10,11 @@ from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.state import Action, AgentState, StepResult
 from app.agent.common.memory.retriever import SemanticRetriever
-from app.agent.symbolic.namespaces import EX, FIN, USER
+from app.agent.symbolic.ontology_ops.namespaces import EX, FIN, USER
 from app.agent.symbolic.knowledge_model import GOAL_SPECS, GoalActivation, resolve_artifact_spec
 from app.agent.symbolic.planning import FallbackPolicy, HeuristicPolicy, LLMPolicy
-from app.agent.symbolic.semantic_exec import SemanticExecutor
-from app.agent.symbolic.semantic_extractor import SemanticExtractor
+from app.agent.symbolic.ontology_ops.semantic_exec import SemanticExecutor
+from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
 from app.agent.symbolic.planning.planner import SymbolicPlanner
 from app.agent.symbolic.workbench import WorkbenchAPI, WorkbenchSnapshotBuilder
 from app.schemas.events import AnswerFinal, ErrorEvent, StatusUpdate, ToolEnd, ToolStart

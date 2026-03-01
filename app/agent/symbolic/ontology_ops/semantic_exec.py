@@ -23,9 +23,9 @@ from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.state import Action
 from app.agent.symbolic.knowledge_model import InputBinding, OperatorSpec
-from app.agent.symbolic.semantic_lifter import SemanticLifter
-from app.agent.symbolic.semantic_extractor import SemanticExtractor
-from app.agent.symbolic.validation import validate_canonical
+from app.agent.symbolic.ontology_ops.semantic_lifter import SemanticLifter
+from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
+from app.agent.symbolic.ontology_ops.validation import validate_canonical
 
 logger = logging.getLogger(__name__)
 
