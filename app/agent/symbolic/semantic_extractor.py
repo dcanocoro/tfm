@@ -9,19 +9,11 @@ from app.agent.symbolic.validation import get_path, validate_canonical
 
 logger = logging.getLogger(__name__)
 
-# Max characters of raw input to send to LLM (â‰ˆ 3k tokens)
 _MAX_INPUT_CHARS = 12_000
 
 
 class SemanticExtractor:
     """Extracts canonical JSON from raw tool output, optionally via LLM.
-
-    Parameters
-    ----------
-    llm_client : LLMClient
-        The async LLM facade used for extraction calls.
-    model : str
-        Model to use for extraction (default from client).
     """
 
     def __init__(self, llm_client: Any, model: str = "gpt-4o-mini") -> None:
@@ -72,7 +64,7 @@ class SemanticExtractor:
         return self._try_json_parse(raw_result_str)
 
     # ------------------------------------------------------------------
-    # Internal â€” JSON parse
+    # Internal JSON parse
     # ------------------------------------------------------------------
 
     @staticmethod
@@ -87,7 +79,7 @@ class SemanticExtractor:
             return None
 
     # ------------------------------------------------------------------
-    # Internal â€” LLM extraction
+    # Internal  LLM extraction
     # ------------------------------------------------------------------
 
     async def _llm_extract(
@@ -125,7 +117,7 @@ class SemanticExtractor:
         return None
 
     # ------------------------------------------------------------------
-    # Internal â€” prompt construction
+    # Internal prompt construction
     # ------------------------------------------------------------------
 
     @staticmethod

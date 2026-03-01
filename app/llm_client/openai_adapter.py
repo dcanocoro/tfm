@@ -123,9 +123,4 @@ class OpenAIAdapter(BaseAdapter):
 
     # ---------- streaming (sync - legacy) -----------------------------
     async def stream(self, messages: List[Dict[str, str]], **kwargs) -> AsyncIterator[str]:
-        # Kept for compatibility, but implementation is same as astream essentially 
-        # but using the sync client in a weird way? 
-        # The original code was using self._client (sync) but with async for? 
-        # That was likely broken or relying on some wrapper. 
-        # I will replace it with astream logic for correctness if it was intended to be async.
         return self.astream(messages, **kwargs)

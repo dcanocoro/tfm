@@ -1,10 +1,6 @@
 ﻿"""
-validation.py â€” Minimal Canonical Data Validation
-===================================================
 Pure utility functions for validating canonical JSON data against
 ``GraphTemplate`` requirements before lifting to RDF.
-
-No external dependencies beyond the ontology models.
 """
 
 from __future__ import annotations
@@ -24,13 +20,6 @@ logger = logging.getLogger(__name__)
 
 def get_path(d: Any, path: str) -> Any:
     """Resolves a dot-notation path against a nested dict.
-
-    Examples
-    --------
-    >>> get_path({"a": {"b": {"c": 42}}}, "a.b.c")
-    42
-    >>> get_path({"x": 1}, "x.y") is None
-    True
     """
     parts = path.split(".")
     current = d
@@ -64,24 +53,6 @@ def validate_canonical(
     template: GraphTemplate,
 ) -> ValidationResult:
     """Validates canonical data against a ``GraphTemplate``.
-
-    Checks
-    ------
-    1. ``required_fields`` â€” each dot-path must be non-None in every item.
-    2. ``min_confidence`` â€” if set and a ``confidence`` field exists, its value
-       must be â‰¥ the threshold.
-
-    Parameters
-    ----------
-    data : dict | list[dict]
-        Canonical data produced by normalize/extract.
-    template : GraphTemplate
-        The template whose validation rules apply.
-
-    Returns
-    -------
-    ValidationResult
-        ``ok=True`` when all checks pass; otherwise ``ok=False`` with details.
     """
     result = ValidationResult()
 

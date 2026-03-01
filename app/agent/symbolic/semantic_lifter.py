@@ -177,7 +177,7 @@ class SemanticLifter:
         if parent_uri is not None and template.parent_relation_predicate:
             g.add((parent_uri, _to_uri(template.parent_relation_predicate), entity_uri))
 
-        # Step 3 â€” attribute mapping
+        # Step 3 attribute mapping
         # ``mapped`` collects {ontology_predicate: raw_value} for cross-ref lookup.
         mapped: Dict[str, Any] = {}
         for rule in template.attributes:
@@ -219,12 +219,12 @@ class SemanticLifter:
                     xref.lookup_class, xref.lookup_predicate, trigger_val,
                 )
 
-        # Step 5 â€” session anchoring
+        # Step 5  session anchoring
         if template.session_link_predicate:
             session_uri = self.belief_base.get_session_uri()
             g.add((session_uri, _to_uri(template.session_link_predicate), entity_uri))
 
-        # Step 6 â€” WorkingSet linking
+        # Step 6 WorkingSet linking
         if template.workingset_link:
             ws_uri = self._resolve_workingset_uri()
             if ws_uri:
@@ -235,7 +235,7 @@ class SemanticLifter:
                     "workingset_link=True but no active WorkingSet found for entity <%s>", entity_uri
                 )
 
-        # Step 7 â€” nested objects (recursive)
+        # Step 7 nested objects 
         for json_key, nested_tpl in template.nested_objects.items():
             nested_data = item.get(json_key)
             if nested_data is None:
@@ -248,7 +248,7 @@ class SemanticLifter:
                 self._build_entity(g, nested_uri, nested_item, nested_tpl, run_id, parent_uri=entity_uri)
 
     # ------------------------------------------------------------------
-    # Internal â€” BeliefBase lookups (read-only)
+    # Internal BeliefBase lookups (read-only)
     # ------------------------------------------------------------------
 
     def _resolve_cross_reference(
@@ -264,8 +264,6 @@ class SemanticLifter:
         class_uri = str(_to_uri(lookup_class))
         pred_uri = str(_to_uri(lookup_predicate))
         
-        # FIX: Extraemos el valor a ?val y forzamos la conversiÃ³n a string 
-        # para que siempre haga match, sin importar si es plain literal o xsd:string
         query = f"""
             SELECT ?entity WHERE {{
                 ?entity a <{class_uri}> ;
@@ -299,7 +297,7 @@ class SemanticLifter:
         return None
 
     # ------------------------------------------------------------------
-    # Internal â€” auto-provenance
+    # Internal auto-provenance
     # ------------------------------------------------------------------
 
     @staticmethod
@@ -311,9 +309,9 @@ class SemanticLifter:
     ) -> None:
         """Adds minimal provenance triples to an entity.
 
-        * ``fin:createdAt`` â€” current UTC timestamp.
-        * ``fin:confidence`` â€” if present in *item* and not already asserted.
-        * ``fin:isSynthetic`` â€” ``True`` when extraction_mode != 'none'.
+        * ``fin:createdAt``  current UTC timestamp.
+        * ``fin:confidence``  if present in *item* and not already asserted.
+        * ``fin:isSynthetic`` ``True`` when extraction_mode != 'none'.
         """
         # createdAt
         now_iso = datetime.now(timezone.utc).isoformat()
