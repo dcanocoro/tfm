@@ -15,3 +15,7 @@ log.db
 data/memory
 data
 data/
+
+gitingest-ingest/
+gitingest-ingest/*
+gitingest-ingest

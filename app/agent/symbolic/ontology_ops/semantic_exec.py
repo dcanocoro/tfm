@@ -13,6 +13,7 @@ Pipeline v2
 5. **Validate**   (NEW) check required_fields + min_confidence.
 6. **Lift**       map canonical data to RDF Graph (GraphTemplate).
 7. **Merge**      commit to world or workbench depending on validation.
+8. **Control**    write control facts to workbench when operator declares them.
 """
 
 import logging
@@ -26,6 +27,7 @@ from app.agent.symbolic.knowledge_model import InputBinding, OperatorSpec
 from app.agent.symbolic.ontology_ops.semantic_lifter import SemanticLifter
 from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
 from app.agent.symbolic.ontology_ops.validation import validate_canonical
+from app.agent.symbolic.workbench.api import WorkbenchAPI
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +55,7 @@ class SemanticExecutor:
         self.belief_base = belief_base
         self.lifter = SemanticLifter(belief_base)
         self.extractor = extractor
+        self.workbench_api = WorkbenchAPI(belief_base)
 
     # ------------------------------------------------------------------
     # Public API
@@ -121,6 +124,7 @@ class SemanticExecutor:
                     extraction_mode=operator.extraction_mode,
                 )
                 self.belief_base.merge_graph(output_graph, target=merge_target)
+                self._write_control_fact(operator, run_id)
                 logger.info(
                     "Operator '%s' produced %d triples merged into %s graph.",
                     operator.id, len(output_graph), merge_target,
@@ -154,6 +158,28 @@ class SemanticExecutor:
             return f"Lifting Error: {exc}"
 
         return raw_result_str
+
+    def _write_control_fact(self, operator: OperatorSpec, run_id: str) -> None:
+        effect = operator.control_effect
+        if effect is None:
+            return
+
+        value = effect.value
+        if isinstance(value, str):
+            value = value.replace("{run_id}", run_id)
+
+        try:
+            self.workbench_api.write_control_fact(
+                predicate=effect.predicate,
+                value=value,
+                scope=effect.scope,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Control fact write failed for operator '%s': %s",
+                operator.id,
+                exc,
+            )
 
     # ------------------------------------------------------------------
     # Argument binding (Pillar 3  Deterministic Binding Strategies)

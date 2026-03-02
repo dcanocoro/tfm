@@ -1,10 +1,11 @@
 import json
 import logging
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Tuple
 
-from rdflib import Graph, Literal, RDF
+from rdflib import Graph, Literal, RDF, URIRef
 from rdflib.namespace import XSD
 
 from app.agent.common.memory.belief import BeliefBase
@@ -12,6 +13,17 @@ from app.agent.symbolic.knowledge_model import GoalActivation, resolve_artifact_
 from app.agent.symbolic.ontology_ops.namespaces import EX, FIN
 
 logger = logging.getLogger(__name__)
+
+CONTROL_FACT_PREDICATES = [
+    EX.profileReady,
+    EX.strategyReady,
+    EX.universePopulated,
+    EX.searchResultsReady,
+    EX.metricsReady,
+    EX.draftReady,
+    EX.sectionsStructured,
+    EX.finalAnswerReady,
+]
 
 
 class WorkbenchAPI:
@@ -207,6 +219,109 @@ class WorkbenchAPI:
     def set_focus(self, focus_uri_or_liteal: str):
         # Stub for future phase
         pass
+
+    def write_control_fact(self, predicate: str, value: Any = True, scope: str | None = None) -> None:
+        """Writes a control fact in workbench with idempotent DELETE+INSERT semantics."""
+        self.ensure_context()
+        subject_uri = self._control_subject_uri(scope)
+        predicate_uri = self._resolve_control_predicate(predicate)
+        value_term = self._to_rdf_literal(value)
+        value_n3 = value_term.n3()
+
+        self.belief_base.update(
+            f"""
+            DELETE {{ <{subject_uri}> <{predicate_uri}> ?old }}
+            INSERT {{ <{subject_uri}> <{predicate_uri}> {value_n3} }}
+            WHERE  {{ OPTIONAL {{ <{subject_uri}> <{predicate_uri}> ?old }} }}
+            """,
+            target="workbench",
+        )
+        logger.info(
+            "Wrote control fact session=%s predicate=%s scope=%s value=%s",
+            self.session_id,
+            predicate_uri,
+            scope,
+            value,
+        )
+
+    def clear_control_fact(self, predicate: str, scope: str | None = None) -> None:
+        """Removes a control fact from workbench."""
+        self.ensure_context()
+        subject_uri = self._control_subject_uri(scope)
+        predicate_uri = self._resolve_control_predicate(predicate)
+        self.belief_base.update(
+            f"""
+            DELETE {{ <{subject_uri}> <{predicate_uri}> ?old }}
+            WHERE  {{ OPTIONAL {{ <{subject_uri}> <{predicate_uri}> ?old }} }}
+            """,
+            target="workbench",
+        )
+        logger.info(
+            "Cleared control fact session=%s predicate=%s scope=%s",
+            self.session_id,
+            predicate_uri,
+            scope,
+        )
+
+    def read_control_facts(self) -> Dict[str, Any]:
+        """Returns active control facts in the current session context."""
+        self.ensure_context()
+        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
+        predicate_filter = ", ".join(f"<{str(p)}>" for p in CONTROL_FACT_PREDICATES)
+        query = f"""
+        SELECT ?p ?v WHERE {{
+            <{context_uri}> ?p ?v .
+            FILTER(?p IN ({predicate_filter}))
+        }}
+        """
+        rows = self.belief_base.select(query, target="workbench")
+        facts: Dict[str, Any] = {}
+        for row in rows:
+            predicate_uri = row.get("p") or ""
+            local = predicate_uri.rsplit("/", 1)[-1]
+            facts[local] = self._parse_literal_value(row.get("v"))
+        return facts
+
+    def _to_rdf_literal(self, value: Any) -> Literal:
+        if isinstance(value, bool):
+            return Literal(value, datatype=XSD.boolean)
+        if isinstance(value, int):
+            return Literal(value, datatype=XSD.integer)
+        if isinstance(value, float):
+            return Literal(value, datatype=XSD.decimal)
+        return Literal(str(value))
+
+    def _resolve_control_predicate(self, predicate: str) -> URIRef:
+        if predicate.startswith("http://") or predicate.startswith("https://"):
+            return URIRef(predicate)
+        if ":" in predicate:
+            prefix, local = predicate.split(":", 1)
+            if prefix == "ex":
+                return EX[local]
+            if prefix == "fin":
+                return FIN[local]
+        return EX[predicate]
+
+    def _control_subject_uri(self, scope: str | None) -> URIRef:
+        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
+        if not scope:
+            return context_uri
+        safe_scope = re.sub(r"[^A-Za-z0-9_\\-]+", "_", str(scope)).strip("_") or "scope"
+        scope_uri = EX[f"ControlScope_{self.session_id}_{safe_scope}"]
+        g = Graph()
+        g.bind("ex", EX)
+        g.add((context_uri, EX.hasControlScope, scope_uri))
+        self.belief_base.merge_graph(g, target="workbench")
+        return scope_uri
+
+    def _parse_literal_value(self, raw: Any) -> Any:
+        if raw is None:
+            return None
+        normalized = str(raw).strip()
+        lowered = normalized.lower()
+        if lowered in {"true", "false"}:
+            return lowered == "true"
+        return normalized
 
     def set_active_artifact(self, goal_id: str, artifact_type: str | None) -> None:
         spec = resolve_artifact_spec(goal_id, artifact_type)

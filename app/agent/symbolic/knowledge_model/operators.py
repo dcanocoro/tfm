@@ -3,7 +3,7 @@ Registro de Operadores (Acciones) disponibles para el agente simbólico.
 Cada operador define precondiciones (SPARQL), argumentos y cómo proyectar el resultado al grafo.
 """
 from __future__ import annotations
-from .schema import CrossReferenceRule, GraphTemplate, InputBinding, LiftingRule, OperatorSpec
+from .schema import ControlFact, CrossReferenceRule, GraphTemplate, InputBinding, LiftingRule, OperatorSpec
 
 
 OPERATORS = [
@@ -48,7 +48,8 @@ OPERATORS = [
                 LiftingRule(json_path="liquidity_needs", ontology_predicate="fin:liquidityNeeds"),
                 LiftingRule(json_path="experience_level", ontology_predicate="fin:experienceLevel")
             ]
-        )
+        ),
+        control_effect=ControlFact(predicate="ex:profileReady", value=True),
     ),
 
     # ---------------------------------------------------------
@@ -105,7 +106,8 @@ OPERATORS = [
                 LiftingRule(json_path="sector", ontology_predicate="fin:targetSector"),
                 LiftingRule(json_path="rationale", ontology_predicate="fin:rationale")
             ]
-        )
+        ),
+        control_effect=ControlFact(predicate="ex:strategyReady", value=True),
     ),
 
     # ---------------------------------------------------------
@@ -160,7 +162,8 @@ OPERATORS = [
                             value_kind="entity_ref", entity_class="fin:SectorIndustry"),
                 LiftingRule(json_path="description", ontology_predicate="rdfs:comment")
             ]
-        )
+        ),
+        control_effect=ControlFact(predicate="ex:universePopulated", value=True),
     ),
 
     # ---------------------------------------------------------
@@ -231,7 +234,8 @@ OPERATORS = [
                 LiftingRule(json_path="score", ontology_predicate="fin:confidence", data_type="decimal"),
                 LiftingRule(json_path="ticker", ontology_predicate="fin:ticker")
             ]
-        )
+        ),
+        control_effect=ControlFact(predicate="ex:searchResultsReady", value=True),
     ),
 
     # ---------------------------------------------------------
@@ -286,7 +290,8 @@ OPERATORS = [
                 LiftingRule(json_path="value", ontology_predicate="fin:metricValue", data_type="decimal"),
                 LiftingRule(json_path="symbol", ontology_predicate="fin:ticker")
             ]
-        )
+        ),
+        control_effect=ControlFact(predicate="ex:metricsReady", value=True),
     ),
 
     # ---------------------------------------------------------
@@ -415,6 +420,7 @@ OPERATORS = [
             ],
         ),
         merge_policy="workbench",
+        control_effect=ControlFact(predicate="ex:draftReady", value=True),
     ),
 
     OperatorSpec(
@@ -466,6 +472,7 @@ OPERATORS = [
             ],
         ),
         merge_policy="workbench",
+        control_effect=ControlFact(predicate="ex:searchResultsReady", value=True),
         expected_effects=[
             "Produces NewsItem nodes with external evidence in workbench.",
             "Enables Synthesize to incorporate external data into drafts.",
@@ -526,6 +533,7 @@ OPERATORS = [
             ],
         ),
         merge_policy="workbench",
+        control_effect=ControlFact(predicate="ex:searchResultsReady", value=True),
     ),
 
     OperatorSpec(
@@ -593,6 +601,7 @@ OPERATORS = [
             ],
         ),
         merge_policy="workbench",
+        control_effect=ControlFact(predicate="ex:searchResultsReady", value=True),
         expected_effects=[
             "Adds focused evidence to fill gaps in pending artifact sections.",
             "Enables Synthesize to complete remaining sections.",
@@ -706,6 +715,7 @@ OPERATORS = [
             }
         ),
         merge_policy="workbench",
+        control_effect=ControlFact(predicate="ex:draftReady", value=True),
     ),
 
     OperatorSpec(
@@ -785,6 +795,7 @@ OPERATORS = [
             }
         ),
         merge_policy="workbench",
+        control_effect=ControlFact(predicate="ex:sectionsStructured", value=True),
         expected_effects=[
             "Replaces unstructured draft with section-organized draft.",
             "Updates artifact section statuses from pending to filled when possible.",
@@ -853,6 +864,7 @@ OPERATORS = [
             ],
         ),
         merge_policy="world",
+        control_effect=ControlFact(predicate="ex:finalAnswerReady", value=True),
     ),
 
     OperatorSpec(

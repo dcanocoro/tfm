@@ -20,6 +20,7 @@ from .operators import OPERATORS
 from .schema import (
     ArtifactSectionSpec,
     ArtifactSpec,
+    ControlFact,
     CrossReferenceRule,
     GoalActivation,
     GoalSpec,
@@ -35,6 +36,7 @@ __all__ = [
     "ANSWER_STATUS_DRAFT",
     "ArtifactSectionSpec",
     "ArtifactSpec",
+    "ControlFact",
     "CrossReferenceRule",
     "DEFAULT_GOAL_ID",
     "DEFAULT_ARTIFACT_BY_GOAL",

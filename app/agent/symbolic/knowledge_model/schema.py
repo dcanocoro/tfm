@@ -91,6 +91,9 @@ class OperatorSpec(BaseModel):
     staging_on_fail: bool = True
     """If True, failed validation/extraction sends data to workbench instead of aborting."""
 
+    control_effect: Optional["ControlFact"] = None
+    """Optional control-layer fact to write in workbench when operator completes successfully."""
+
     expected_effects: List[str] = Field(default_factory=list)
     """Optional textual effects to help learned/LLM policies choose better actions."""
 
@@ -137,3 +140,10 @@ class GoalActivation(BaseModel):
     confidence: float = 1.0
     ambiguous: bool = False
     ambiguity_reason: Optional[str] = None
+
+
+class ControlFact(BaseModel):
+    """Declarative control-layer fact emitted by an operator."""
+    predicate: str
+    value: Any = True
+    scope: Optional[str] = None

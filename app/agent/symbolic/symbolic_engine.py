@@ -313,4 +313,5 @@ class SymbolicEngine:
             g.add((prof, EX.preferredSector, Literal(sector)))
 
         belief_base.merge_graph(g)
+        WorkbenchAPI(belief_base).write_control_fact("ex:profileReady", True)
         logger.info("Grounding complete (merged profile graph).")
