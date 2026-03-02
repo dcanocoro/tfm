@@ -21,7 +21,7 @@ OPERATORS = [
                 ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
                 ?ctx ex:latestUserMessage ?m .
                 ?m ex:text ?msg .
-                FILTER NOT EXISTS { ?s ex:hasProfile ?p }
+                FILTER NOT EXISTS { ?ctx ex:profileReady ?profile_ready_state }
             }
         """,
 
@@ -64,15 +64,11 @@ OPERATORS = [
         tool_name="create_quant_strategy",
 
         precondition="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?s ex:hasProfile ?p .
-                FILTER NOT EXISTS {
-                    ?s ex:hasStrategy ?st .
-                    ?st fin:targetMaxPE ?pe .
-                    ?st fin:targetMinCap ?cap .
-                }
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:profileReady ?profile_ready_state .
+                FILTER NOT EXISTS { ?ctx ex:strategyReady ?strategy_ready_state }
             }
         """,
 
@@ -123,13 +119,11 @@ OPERATORS = [
 
         # Precondición: hay estrategia Y el WorkingSet está vacío.
         precondition="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?s ex:hasStrategy ?st .
                 ?s ex:hasDeliberativeContext ?ctx .
-                ?ctx a fin:DeliberativeContext .
-                FILTER NOT EXISTS { ?ctx fin:workingSet ?ws . ?ws fin:includes ?c . }
+                ?ctx ex:strategyReady ?strategy_ready_state .
+                FILTER NOT EXISTS { ?ctx ex:universePopulated ?universe_populated_state }
             }
         """,
 
@@ -186,14 +180,11 @@ OPERATORS = [
         # Precondición: hay empresa en WS sin noticias vinculadas.
         # Independiente de la existencia de métricas (OP5).
         precondition="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
                 ?s ex:hasDeliberativeContext ?ctx .
-                ?ctx fin:workingSet ?ws .
-                ?ws fin:includes ?c .
-                ?c a fin:Company ; fin:ticker ?ticker .
-                FILTER NOT EXISTS { ?news fin:aboutEntity ?c ; a fin:NewsItem }
+                ?ctx ex:universePopulated ?universe_populated_state .
+                FILTER NOT EXISTS { ?ctx ex:companySearchReady ?company_search_state }
             }
         """,
 
@@ -235,7 +226,7 @@ OPERATORS = [
                 LiftingRule(json_path="ticker", ontology_predicate="fin:ticker")
             ]
         ),
-        control_effect=ControlFact(predicate="ex:searchResultsReady", value=True),
+        control_effect=ControlFact(predicate="ex:companySearchReady", value=True),
     ),
 
     # ---------------------------------------------------------
@@ -249,13 +240,11 @@ OPERATORS = [
         # Precondición: hay empresas en WS sin métricas vinculadas.
         # Independiente de la existencia de noticias (OP4).
         precondition="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
                 ?s ex:hasDeliberativeContext ?ctx .
-                ?ctx fin:workingSet ?ws .
-                ?ws fin:includes ?c .
-                FILTER NOT EXISTS { ?obs fin:aboutEntity ?c ; a fin:MarketMetric }
+                ?ctx ex:universePopulated ?universe_populated_state .
+                FILTER NOT EXISTS { ?ctx ex:metricsReady ?metrics_ready_state }
             }
         """,
 
@@ -318,6 +307,7 @@ OPERATORS = [
                     ?c a fin:Company ; fin:ticker ?existingTicker .
                     FILTER(UCASE(STR(?existingTicker)) = UCASE(STR(?ticker)))
                 }
+                FILTER NOT EXISTS { ?ctx ex:universePopulated ?universe_populated_state }
             }
         """,
         argument_query="""
@@ -346,7 +336,8 @@ OPERATORS = [
                 LiftingRule(json_path="sector", ontology_predicate="fin:inSector", value_kind="entity_ref", entity_class="fin:SectorIndustry"),
                 LiftingRule(json_path="description", ontology_predicate="rdfs:comment"),
             ]
-        )
+        ),
+        control_effect=ControlFact(predicate="ex:universePopulated", value=True),
     ),
 
     OperatorSpec(
@@ -363,10 +354,7 @@ OPERATORS = [
                 ?m ex:text ?msg .
                 ?g fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
-                FILTER NOT EXISTS {
-                    ?d a fin:AgentResponse ; fin:answerStatus ?draftStatus .
-                    FILTER(STR(?draftStatus) = "Draft")
-                }
+                FILTER NOT EXISTS { ?ctx ex:draftReady ?draft_ready_state }
             }
         """,
         argument_query="""
@@ -419,7 +407,7 @@ OPERATORS = [
                 LiftingRule(json_path="response_type", ontology_predicate="fin:responseType"),
             ],
         ),
-        merge_policy="workbench",
+        merge_policy="world",
         control_effect=ControlFact(predicate="ex:draftReady", value=True),
     ),
 
@@ -442,7 +430,7 @@ OPERATORS = [
                    fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
                 FILTER(STR(?goalType) = "AnswerUser")
-                FILTER NOT EXISTS { ?n a fin:NewsItem . }
+                FILTER NOT EXISTS { ?ctx ex:initialSearchReady ?initial_search_state }
             }
         """,
         argument_query="""
@@ -471,8 +459,8 @@ OPERATORS = [
                 LiftingRule(json_path="query", ontology_predicate="ex:summary"),
             ],
         ),
-        merge_policy="workbench",
-        control_effect=ControlFact(predicate="ex:searchResultsReady", value=True),
+        merge_policy="world",
+        control_effect=ControlFact(predicate="ex:initialSearchReady", value=True),
         expected_effects=[
             "Produces NewsItem nodes with external evidence in workbench.",
             "Enables Synthesize to incorporate external data into drafts.",
@@ -486,17 +474,14 @@ OPERATORS = [
         tool_name="web_search_general",
         precondition="""
             PREFIX ex: <http://fin-agent.org/memory/>
-            PREFIX fin: <http://fin-agent.org/ontology/>
             ASK {
                 ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
                 ?ctx ex:latestUserMessage ?m .
                 ?m ex:text ?msg .
-                ?d a fin:AgentResponse ; fin:answerStatus "Draft" .
-                ?n a fin:NewsItem .
-                FILTER NOT EXISTS {
-                    ?a a fin:AgentResponse ; fin:answerStatus ?status .
-                    FILTER(STR(?status) = "Delivered")
-                }
+                ?ctx ex:draftReady ?draft_ready_state .
+                ?ctx ex:initialSearchReady ?initial_search_state .
+                FILTER NOT EXISTS { ?ctx ex:refinementSearchReady ?refinement_search_state }
+                FILTER NOT EXISTS { ?ctx ex:finalAnswerReady ?final_answer_state }
             }
         """,
         argument_query="""
@@ -532,8 +517,8 @@ OPERATORS = [
                 LiftingRule(json_path="query", ontology_predicate="ex:summary"),
             ],
         ),
-        merge_policy="workbench",
-        control_effect=ControlFact(predicate="ex:searchResultsReady", value=True),
+        merge_policy="world",
+        control_effect=ControlFact(predicate="ex:refinementSearchReady", value=True),
     ),
 
     OperatorSpec(
@@ -548,15 +533,13 @@ OPERATORS = [
             PREFIX fin: <http://fin-agent.org/ontology/>
             ASK {
                 ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
-                ?d a fin:AgentResponse ; fin:answerStatus "Draft" .
+                ?ctx ex:draftReady ?draft_ready_state .
                 ?ctx fin:activeArtifact ?art .
                 ?art ex:hasSection ?sec .
                 ?sec ex:sectionStatus "pending" ;
                      ex:sectionRequired true .
-                FILTER NOT EXISTS {
-                    ?a a fin:AgentResponse ; fin:answerStatus ?finalStatus .
-                    FILTER(STR(?finalStatus) = "Delivered")
-                }
+                FILTER NOT EXISTS { ?ctx ex:refinementSearchReady ?refinement_search_state }
+                FILTER NOT EXISTS { ?ctx ex:finalAnswerReady ?final_answer_state }
             }
         """,
         argument_query="""
@@ -600,8 +583,8 @@ OPERATORS = [
                 LiftingRule(json_path="score", ontology_predicate="fin:confidence", data_type="decimal"),
             ],
         ),
-        merge_policy="workbench",
-        control_effect=ControlFact(predicate="ex:searchResultsReady", value=True),
+        merge_policy="world",
+        control_effect=ControlFact(predicate="ex:refinementSearchReady", value=True),
         expected_effects=[
             "Adds focused evidence to fill gaps in pending artifact sections.",
             "Enables Synthesize to complete remaining sections.",
@@ -624,15 +607,11 @@ OPERATORS = [
                 ?g fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
                 {
-                    ?d a fin:AgentResponse ; fin:answerStatus ?draftStatus .
-                    FILTER(STR(?draftStatus) = "Draft")
+                    ?ctx ex:draftReady ?draft_ready_state .
                 } UNION {
-                    ?n a fin:NewsItem .
+                    ?ctx ex:initialSearchReady ?initial_search_state .
                 }
-                FILTER NOT EXISTS {
-                    ?a a fin:AgentResponse ; fin:answerStatus ?status .
-                    FILTER(STR(?status) = "Delivered")
-                }
+                FILTER NOT EXISTS { ?ctx ex:finalAnswerReady ?final_answer_state }
             }
         """,
         argument_query="""
@@ -702,20 +681,10 @@ OPERATORS = [
                 LiftingRule(json_path="status", ontology_predicate="fin:answerStatus"),
                 LiftingRule(json_path="response_type", ontology_predicate="fin:responseType"),
             ],
-            nested_objects={
-                "sections_updated": GraphTemplate(
-                    root_class="ex:ArtifactSection",
-                    id_fields=["id"],
-                    id_strategy="stable",
-                    attributes=[
-                        LiftingRule(json_path="id", ontology_predicate="ex:sectionId"),
-                        LiftingRule(json_path="status", ontology_predicate="ex:sectionStatus")
-                    ]
-                )
-            }
         ),
-        merge_policy="workbench",
+        merge_policy="world",
         control_effect=ControlFact(predicate="ex:draftReady", value=True),
+        section_update_output_key="sections_updated",
     ),
 
     OperatorSpec(
@@ -729,17 +698,12 @@ OPERATORS = [
             PREFIX ex: <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>
             ASK {
-                ?d a fin:AgentResponse ;
-                   fin:answerStatus ?status ;
-                   fin:answerContent ?content .
-                FILTER(STR(?status) = "Draft")
                 ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:draftReady ?draft_ready_state .
                 ?ctx fin:activeArtifact ?art .
                 ?art ex:hasSection ?sec .
-                FILTER NOT EXISTS {
-                    ?a a fin:AgentResponse ; fin:answerStatus ?finalStatus .
-                    FILTER(STR(?finalStatus) = "Delivered")
-                }
+                FILTER NOT EXISTS { ?ctx ex:sectionsStructured ?sections_structured_state }
+                FILTER NOT EXISTS { ?ctx ex:finalAnswerReady ?final_answer_state }
             }
         """,
         argument_query="""
@@ -782,20 +746,10 @@ OPERATORS = [
                 LiftingRule(json_path="status", ontology_predicate="fin:answerStatus"),
                 LiftingRule(json_path="response_type", ontology_predicate="fin:responseType"),
             ],
-            nested_objects={
-                "sections_updated": GraphTemplate(
-                    root_class="ex:ArtifactSection",
-                    id_fields=["id"],
-                    id_strategy="stable",
-                    attributes=[
-                        LiftingRule(json_path="id", ontology_predicate="ex:sectionId"),
-                        LiftingRule(json_path="status", ontology_predicate="ex:sectionStatus")
-                    ]
-                )
-            }
         ),
-        merge_policy="workbench",
+        merge_policy="world",
         control_effect=ControlFact(predicate="ex:sectionsStructured", value=True),
+        section_update_output_key="sections_updated",
         expected_effects=[
             "Replaces unstructured draft with section-organized draft.",
             "Updates artifact section statuses from pending to filled when possible.",
@@ -813,8 +767,7 @@ OPERATORS = [
             PREFIX fin: <http://fin-agent.org/ontology/>
             ASK {
                 ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
-                ?d a fin:AgentResponse ; fin:answerStatus ?draftStatus .
-                FILTER(STR(?draftStatus) = "Draft")
+                ?ctx ex:draftReady ?draft_ready_state .
                 OPTIONAL {
                     ?ctx fin:activeArtifact ?art .
                     ?art ex:hasSection ?reqSec .
@@ -826,11 +779,7 @@ OPERATORS = [
                     ?sec ex:sectionRequired true ;
                          ex:sectionStatus "pending" .
                 }
-                FILTER NOT EXISTS {
-                    ?s a ex:Session ; ex:hasAnswer ?a .
-                    ?a a fin:AgentResponse ; fin:answerStatus ?status .
-                    FILTER(STR(?status) = "Delivered")
-                }
+                FILTER NOT EXISTS { ?ctx ex:finalAnswerReady ?final_answer_state }
             }
         """,
         argument_query="""
@@ -880,6 +829,8 @@ OPERATORS = [
                 ?g fin:goalType ?goalType ;
                    fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
+                FILTER NOT EXISTS { ?ctx ex:finalAnswerReady ?final_answer_state }
+                FILTER NOT EXISTS { ?ctx ex:thesisReady ?thesis_ready_state }
             }
         """,
         argument_query="""
@@ -917,29 +868,18 @@ OPERATORS = [
         tool_name="materialize_and_generate_thesis",
 
         precondition="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
                 ?s ex:hasDeliberativeContext ?ctx .
-                ?ctx fin:workingSet ?ws .
-                ?ws fin:includes ?c .
-                ?c a fin:Company .
-                # Al menos UN dato de enriquecimiento (métrica O noticia)
+                ?ctx ex:universePopulated ?universe_populated_state .
                 {
-                    ?enrich a fin:MarketMetric ;
-                            fin:aboutEntity ?c .
+                    ?ctx ex:companySearchReady ?company_search_state .
                 }
                 UNION
                 {
-                    ?enrich a fin:NewsItem ;
-                            fin:aboutEntity ?c .
+                    ?ctx ex:metricsReady ?metrics_ready_state .
                 }
-                # No hay tesis finalizada
-                FILTER NOT EXISTS {
-                    ?t a fin:InvestmentThesis ;
-                       fin:thesisStatus ?status .
-                    FILTER(STR(?status) = "Finalized")
-                }
+                FILTER NOT EXISTS { ?ctx ex:thesisReady ?thesis_ready_state }
             }
         """,
 
@@ -955,6 +895,7 @@ OPERATORS = [
                 LiftingRule(json_path="content", ontology_predicate="fin:thesisContent"),
                 LiftingRule(json_path="status", ontology_predicate="fin:thesisStatus")
             ]
-        )
+        ),
+        control_effect=ControlFact(predicate="ex:thesisReady", value=True),
     )
 ]

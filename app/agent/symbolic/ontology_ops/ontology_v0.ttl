@@ -262,6 +262,7 @@ fin:UserMessage a owl:Class .
 fin:PolicyState a owl:Class .
 fin:ApprovalRequest a owl:Class .
 fin:ActiveArtifact a owl:Class .
+ex:ControlFact a owl:Class .
 
 ### DeliberativeContext Properties ###
 fin:activeGoals a owl:ObjectProperty ;
@@ -311,6 +312,58 @@ ex:activationAmbiguous a owl:DatatypeProperty ;
 ex:activationConfidence a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range xsd:decimal .
+
+ex:hasControlScope a owl:ObjectProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range ex:ControlFact .
+
+ex:profileReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:strategyReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:universePopulated a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:initialSearchReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:refinementSearchReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:companySearchReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:searchResultsReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:metricsReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:draftReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:sectionsStructured a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:finalAnswerReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:thesisReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
 
 ex:artifactTypeId a owl:DatatypeProperty ;
     rdfs:domain fin:ActiveArtifact ;

@@ -3,6 +3,7 @@ import json
 import logging
 
 from app.agent.common.memory.belief import BeliefBase
+from app.agent.symbolic.workbench.api import CONTROL_FACT_PREDICATES
 from app.agent.symbolic.workbench.models import (
     ActiveArtifact,
     ActiveGoal,
@@ -28,8 +29,9 @@ class WorkbenchSnapshotBuilder:
         snapshot.active_goals = self._fetch_active_goals(context_uri)
         snapshot.activation = self._fetch_goal_activation(context_uri)
         snapshot.latest_user_message = self._fetch_latest_user_message(context_uri)
-        snapshot.active_draft_exists = self._has_draft_response()
-        snapshot.has_final_answer, snapshot.active_response_type = self._fetch_final_answer_state()
+        snapshot.control_facts = self._fetch_control_facts(context_uri)
+        snapshot.active_draft_exists = self._has_draft_response(snapshot.control_facts)
+        snapshot.has_final_answer, snapshot.active_response_type = self._fetch_final_answer_state(snapshot.control_facts)
         snapshot.active_artifact = self._fetch_active_artifact(context_uri)
         return snapshot
 
@@ -133,18 +135,14 @@ class WorkbenchSnapshotBuilder:
             return None
         return rows[0].get("text")
 
-    def _has_draft_response(self) -> bool:
-        query = """
-        PREFIX fin: <http://fin-agent.org/ontology/>
-        ASK {
-            ?a a fin:AgentResponse ;
-               fin:answerStatus ?status .
-            FILTER(STR(?status) = "Draft")
-        }
-        """
-        return self.belief_base.ask(query, target="workbench")
+    def _has_draft_response(self, control_facts: dict) -> bool:
+        return bool(control_facts.get("draftReady") is True)
 
-    def _fetch_final_answer_state(self) -> tuple[bool, Optional[str]]:
+    def _fetch_final_answer_state(self, control_facts: dict) -> tuple[bool, Optional[str]]:
+        has_final = bool(control_facts.get("finalAnswerReady") is True)
+        if not has_final:
+            return False, None
+
         query = """
         PREFIX ex: <http://fin-agent.org/memory/>
         PREFIX fin: <http://fin-agent.org/ontology/>
@@ -158,8 +156,47 @@ class WorkbenchSnapshotBuilder:
         """
         rows = self.belief_base.select(query, target="world")
         if not rows:
-            return False, None
+            return True, None
         return True, rows[0].get("response_type")
+
+    def _fetch_control_facts(self, context_uri: str) -> dict:
+        predicate_filter = ", ".join(f"<{str(p)}>" for p in CONTROL_FACT_PREDICATES)
+        query = f"""
+        SELECT ?p ?v WHERE {{
+            {{
+                <{context_uri}> ?p ?v .
+            }}
+            UNION
+            {{
+                <{context_uri}> <http://fin-agent.org/memory/hasControlScope> ?scope .
+                ?scope ?p ?v .
+            }}
+            FILTER(?p IN ({predicate_filter}))
+        }}
+        """
+        rows = self.belief_base.select(query, target="workbench")
+        facts: dict = {}
+        for row in rows:
+            pred_uri = row.get("p") or ""
+            local = self._predicate_local_name(pred_uri)
+            facts[local] = self._parse_literal_value(row.get("v"))
+        return facts
+
+    def _predicate_local_name(self, predicate_uri: str) -> str:
+        if "#" in predicate_uri:
+            return predicate_uri.rsplit("#", 1)[-1]
+        if "/" in predicate_uri:
+            return predicate_uri.rsplit("/", 1)[-1]
+        return predicate_uri
+
+    def _parse_literal_value(self, raw: Optional[str]):
+        if raw is None:
+            return None
+        normalized = str(raw).strip()
+        lowered = normalized.lower()
+        if lowered in {"true", "false"}:
+            return lowered == "true"
+        return normalized
 
     def _fetch_active_artifact(self, context_uri: str) -> Optional[ActiveArtifact]:
         query = f"""

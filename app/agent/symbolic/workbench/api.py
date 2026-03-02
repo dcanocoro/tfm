@@ -18,11 +18,15 @@ CONTROL_FACT_PREDICATES = [
     EX.profileReady,
     EX.strategyReady,
     EX.universePopulated,
+    EX.initialSearchReady,
+    EX.refinementSearchReady,
+    EX.companySearchReady,
     EX.searchResultsReady,
     EX.metricsReady,
     EX.draftReady,
     EX.sectionsStructured,
     EX.finalAnswerReady,
+    EX.thesisReady,
 ]
 
 
@@ -222,8 +226,10 @@ class WorkbenchAPI:
 
     def write_control_fact(self, predicate: str, value: Any = True, scope: str | None = None) -> None:
         """Writes a control fact in workbench with idempotent DELETE+INSERT semantics."""
-        self.ensure_context()
+        self._warn_if_missing_context()
         subject_uri = self._control_subject_uri(scope)
+        if scope:
+            self._ensure_control_scope(subject_uri)
         predicate_uri = self._resolve_control_predicate(predicate)
         value_term = self._to_rdf_literal(value)
         value_n3 = value_term.n3()
@@ -246,7 +252,7 @@ class WorkbenchAPI:
 
     def clear_control_fact(self, predicate: str, scope: str | None = None) -> None:
         """Removes a control fact from workbench."""
-        self.ensure_context()
+        self._warn_if_missing_context()
         subject_uri = self._control_subject_uri(scope)
         predicate_uri = self._resolve_control_predicate(predicate)
         self.belief_base.update(
@@ -265,12 +271,19 @@ class WorkbenchAPI:
 
     def read_control_facts(self) -> Dict[str, Any]:
         """Returns active control facts in the current session context."""
-        self.ensure_context()
+        self._warn_if_missing_context()
         context_uri = EX[f"DeliberativeContext_{self.session_id}"]
         predicate_filter = ", ".join(f"<{str(p)}>" for p in CONTROL_FACT_PREDICATES)
         query = f"""
-        SELECT ?p ?v WHERE {{
-            <{context_uri}> ?p ?v .
+        SELECT ?scope ?p ?v WHERE {{
+            {{
+                VALUES ?scope {{ <{context_uri}> }}
+            }}
+            UNION
+            {{
+                <{context_uri}> <{EX.hasControlScope}> ?scope .
+            }}
+            ?scope ?p ?v .
             FILTER(?p IN ({predicate_filter}))
         }}
         """
@@ -278,7 +291,7 @@ class WorkbenchAPI:
         facts: Dict[str, Any] = {}
         for row in rows:
             predicate_uri = row.get("p") or ""
-            local = predicate_uri.rsplit("/", 1)[-1]
+            local = self._predicate_local_name(predicate_uri)
             facts[local] = self._parse_literal_value(row.get("v"))
         return facts
 
@@ -307,12 +320,30 @@ class WorkbenchAPI:
         if not scope:
             return context_uri
         safe_scope = re.sub(r"[^A-Za-z0-9_\\-]+", "_", str(scope)).strip("_") or "scope"
-        scope_uri = EX[f"ControlScope_{self.session_id}_{safe_scope}"]
+        return EX[f"ControlScope_{self.session_id}_{safe_scope}"]
+
+    def _ensure_control_scope(self, scope_uri: URIRef) -> None:
+        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
         g = Graph()
         g.bind("ex", EX)
         g.add((context_uri, EX.hasControlScope, scope_uri))
         self.belief_base.merge_graph(g, target="workbench")
-        return scope_uri
+
+    def _warn_if_missing_context(self) -> None:
+        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
+        if (context_uri, RDF.type, FIN.DeliberativeContext) not in self.belief_base.workbench_graph:
+            logger.warning(
+                "DeliberativeContext not present in workbench for session=%s. "
+                "Control fact operation may be ignored.",
+                self.session_id,
+            )
+
+    def _predicate_local_name(self, predicate_uri: str) -> str:
+        if "#" in predicate_uri:
+            return predicate_uri.rsplit("#", 1)[-1]
+        if "/" in predicate_uri:
+            return predicate_uri.rsplit("/", 1)[-1]
+        return predicate_uri
 
     def _parse_literal_value(self, raw: Any) -> Any:
         if raw is None:
@@ -368,3 +399,20 @@ class WorkbenchAPI:
 
         self.belief_base.merge_graph(g, target="workbench")
         logger.info("Set active artifact for session=%s artifact=%s", self.session_id, spec.id)
+
+    def update_section_status(self, section_id: str, status: str) -> None:
+        """Updates a section state using deterministic section URI in workbench."""
+        if not section_id:
+            return
+
+        section_uri = EX[f"ArtifactSection_{section_id}"]
+        status_literal = Literal(str(status)).n3()
+        self.belief_base.update(
+            f"""
+            PREFIX ex: <{EX}>
+            DELETE {{ <{section_uri}> ex:sectionStatus ?old }}
+            INSERT {{ <{section_uri}> ex:sectionStatus {status_literal} }}
+            WHERE  {{ OPTIONAL {{ <{section_uri}> ex:sectionStatus ?old }} }}
+            """,
+            target="workbench",
+        )

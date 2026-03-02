@@ -94,6 +94,9 @@ class OperatorSpec(BaseModel):
     control_effect: Optional["ControlFact"] = None
     """Optional control-layer fact to write in workbench when operator completes successfully."""
 
+    section_update_output_key: Optional[str] = None
+    """Optional output key containing section status updates to persist directly in workbench."""
+
     expected_effects: List[str] = Field(default_factory=list)
     """Optional textual effects to help learned/LLM policies choose better actions."""
 

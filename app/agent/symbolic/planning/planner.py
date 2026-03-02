@@ -36,6 +36,7 @@ class PlannerContext:
     intent_type: Optional[str] = None
     has_draft_answer: bool = False
     has_final_answer: bool = False
+    control_facts: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -92,6 +93,7 @@ class SymbolicPlanner:
         self._safety_policy = HeuristicPolicy()
         self.loop_guard_window = loop_guard_window
         self.loop_guard_max_repeats = loop_guard_max_repeats
+        self._latest_control_facts: Dict[str, Any] = {}
 
     def plan(
         self,
@@ -228,6 +230,8 @@ class SymbolicPlanner:
                 (workbench_snapshot.get("activation") or {}).get("goal_id")
                 or (active_goal or {}).get("goal_type")
             )
+        control_facts = dict((workbench_snapshot or {}).get("control_facts") or {})
+        self._latest_control_facts = dict(control_facts)
         return PlannerContext(
             workbench_snapshot=workbench_snapshot,
             execution_history=list(execution_history or []),
@@ -239,8 +243,9 @@ class SymbolicPlanner:
             artifact_complete=self._is_artifact_complete(active_artifact, active_artifact_spec),
             artifact_max_depth_hint=self._artifact_max_depth_hint(active_artifact, active_artifact_spec),
             intent_type=intent_type,
-            has_draft_answer=self._has_answer_status("Draft"),
-            has_final_answer=self._has_answer_status("Delivered"),
+            has_draft_answer=self._has_control_fact(control_facts, "draftReady"),
+            has_final_answer=self._has_control_fact(control_facts, "finalAnswerReady"),
+            control_facts=control_facts,
         )
 
     def _resolve_target_goal(
@@ -458,23 +463,46 @@ class SymbolicPlanner:
         return self._read_terminal_answer(target.goal_id, target.params) or "Goal satisfied."
 
     def _can_finish(self, target: Optional[TargetGoal]) -> bool:
+        control_facts = dict(self._latest_control_facts or {})
+        if not control_facts:
+            control_facts = self._runtime_control_facts()
+        has_final_answer = self._has_control_fact(control_facts, "finalAnswerReady")
+        has_final_thesis = self._has_control_fact(control_facts, "thesisReady")
+
+        # Control facts are authoritative for terminal completion.
+        if target and target.goal_id in {"AnswerUser", "ExplainCompany"} and has_final_answer:
+            return True
+        if target and target.goal_id == "ThesisGenerated" and has_final_thesis:
+            return True
+        if target is None and (has_final_answer or has_final_thesis):
+            return True
+
         enforce_artifact = (not target) or (
             target is not None
             and target.parent_goal_id is None
             and target.goal_id in {"AnswerUser", "ExplainCompany", "ThesisGenerated"}
         )
         if enforce_artifact:
-            artifact_spec = self._active_artifact_spec_from_belief()
-            if artifact_spec and not self.belief_base.ask(artifact_spec.completion_condition):
+            if target and target.goal_id in {"AnswerUser", "ExplainCompany"} and not has_final_answer:
+                return False
+            if target and target.goal_id == "ThesisGenerated" and not has_final_thesis:
+                return False
+            if not target and not (has_final_answer or has_final_thesis):
                 return False
         if target:
             if self._is_goal_satisfied(target.spec, target.params):
+                return True
+            if target.goal_id in {"AnswerUser", "ExplainCompany"} and has_final_answer:
+                return True
+            if target.goal_id == "ThesisGenerated" and has_final_thesis:
                 return True
             if self._read_terminal_answer(target.goal_id, target.params):
                 return True
             if target.parent_goal_id and self._read_terminal_answer(target.parent_goal_id, target.params):
                 return True
             return False
+        if has_final_answer or has_final_thesis:
+            return True
         return bool(self._read_terminal_answer("AnswerUser", {}) or self._read_terminal_answer("ThesisGenerated", {}))
 
     def _all_legacy_goals_met(self) -> bool:
@@ -483,16 +511,8 @@ class SymbolicPlanner:
                 return False
         return True
 
-    def _has_answer_status(self, status: str) -> bool:
-        return self.belief_base.ask(
-            f"""
-            PREFIX fin: <http://fin-agent.org/ontology/>
-            ASK {{
-                ?a a fin:AgentResponse ; fin:answerStatus ?s .
-                FILTER(STR(?s) = "{status}")
-            }}
-            """
-        )
+    def _has_control_fact(self, control_facts: Dict[str, Any], predicate: str) -> bool:
+        return bool(control_facts.get(predicate) is True)
 
     def _get_active_goal(self, workbench_snapshot: Optional[Dict[str, Any]]) -> Tuple[Optional[Dict[str, Any]], Optional[GoalSpec]]:
         if not workbench_snapshot:
@@ -536,6 +556,9 @@ class SymbolicPlanner:
         active_artifact: Optional[Dict[str, Any]],
         active_spec: Optional[ArtifactSpec],
     ) -> bool:
+        facts = self._runtime_control_facts()
+        if self._has_control_fact(facts, "finalAnswerReady") or self._has_control_fact(facts, "thesisReady"):
+            return True
         if active_spec and self.belief_base.ask(active_spec.completion_condition):
             return True
         if not active_artifact:
@@ -589,6 +612,28 @@ class SymbolicPlanner:
         if query is None:
             return False
         return self.belief_base.ask(query)
+
+    def _runtime_control_facts(self) -> Dict[str, Any]:
+        rows = self.belief_base.select(
+            """
+            PREFIX ex: <http://fin-agent.org/memory/>
+            SELECT ?draft ?final ?thesis WHERE {
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                OPTIONAL { ?ctx ex:draftReady ?draft }
+                OPTIONAL { ?ctx ex:finalAnswerReady ?final }
+                OPTIONAL { ?ctx ex:thesisReady ?thesis }
+            } LIMIT 1
+            """,
+            target="workbench",
+        )
+        if not rows:
+            return {}
+        row = rows[0]
+        return {
+            "draftReady": str(row.get("draft") or "").strip().lower() == "true",
+            "finalAnswerReady": str(row.get("final") or "").strip().lower() == "true",
+            "thesisReady": str(row.get("thesis") or "").strip().lower() == "true",
+        }
 
     def _render_condition(self, raw_query: str, params: Dict[str, Any]) -> Optional[str]:
         query = raw_query

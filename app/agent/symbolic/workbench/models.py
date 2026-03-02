@@ -31,6 +31,9 @@ class ActiveArtifact(BaseModel):
     max_depth_hint: Optional[int] = None
     sections: List[ArtifactSectionState] = Field(default_factory=list)
 
+class ControlFactSnapshot(BaseModel):
+    facts: Dict[str, Any] = Field(default_factory=dict)
+
 
 class WorkbenchSnapshot(BaseModel):
     """
@@ -48,3 +51,4 @@ class WorkbenchSnapshot(BaseModel):
     active_response_type: Optional[str] = None
     active_draft_exists: bool = False
     active_artifact: Optional[ActiveArtifact] = None
+    control_facts: Dict[str, Any] = Field(default_factory=dict)

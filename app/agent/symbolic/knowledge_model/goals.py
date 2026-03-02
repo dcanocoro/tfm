@@ -108,12 +108,10 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
         id="UpdateProfile",
         description="Actualizar o crear el perfil de inversor de la sesion.",
         condition="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?s a ex:Session ;
-                   ex:hasProfile ?p .
-                ?p a fin:InvestorProfile .
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:profileReady ?profile_ready_state .
             }
         """,
         intent_types=["UpdateProfile", "AdjustRisk"],
@@ -123,11 +121,10 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
         id="ProfileReady",
         description="Existe InvestorProfile para la sesion.",
         condition="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?s a ex:Session ; ex:hasProfile ?p .
-                ?p a fin:InvestorProfile .
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:profileReady ?profile_ready_state .
             }
         """,
         operator_bias=["ExtractInvestorProfile", "AskClarifyingQuestion"],
@@ -136,11 +133,10 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
         id="StrategyReady",
         description="Existe QuantitativeStrategy para la sesion.",
         condition="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
-                ?s a ex:Session ; ex:hasStrategy ?st .
-                ?st a fin:QuantitativeStrategy .
+                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
+                ?ctx ex:strategyReady ?strategy_ready_state .
             }
         """,
         operator_bias=["FormulateStrategy", "AskClarifyingQuestion"],
@@ -149,13 +145,10 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
         id="UniverseReady",
         description="WorkingSet con al menos una empresa.",
         condition="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
                 ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
-                ?ctx fin:workingSet ?ws .
-                ?ws fin:includes ?c .
-                ?c a fin:Company .
+                ?ctx ex:universePopulated ?universe_populated_state .
             }
         """,
         operator_bias=["BuildUniverse", "ResolveFocusEntity", "AskClarifyingQuestion"],
@@ -164,16 +157,15 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
         id="EnrichmentReady",
         description="Existe al menos una metrica o noticia sobre empresas del WorkingSet.",
         condition="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex: <http://fin-agent.org/memory/>
             ASK {
                 ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
-                ?ctx fin:workingSet ?ws .
-                ?ws fin:includes ?c .
                 {
-                    ?m a fin:MarketMetric ; fin:aboutEntity ?c .
-                } UNION {
-                    ?n a fin:NewsItem ; fin:aboutEntity ?c .
+                    ?ctx ex:companySearchReady ?company_search_state .
+                }
+                UNION
+                {
+                    ?ctx ex:metricsReady ?metrics_ready_state .
                 }
             }
         """,
