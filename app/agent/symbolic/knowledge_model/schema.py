@@ -73,6 +73,8 @@ class OperatorSpec(BaseModel):
     # Lógica Simbólica
     precondition: str
     argument_query: str
+    argument_query_target: str = "union"
+    """Preferred query target for argument binding. Executor may fall back to union."""
 
     # Mapeo
     inputs: List[InputBinding]

@@ -295,6 +295,29 @@ class WorkbenchAPI:
             facts[local] = self._parse_literal_value(row.get("v"))
         return facts
 
+    def clear_all_content_from_workbench(self) -> None:
+        """Deletes rich content nodes that should no longer live in workbench."""
+        self.belief_base.update(
+            f"""
+            PREFIX fin: <{FIN}>
+            DELETE {{
+                ?owner ?link ?content .
+                ?content ?p ?o .
+            }}
+            WHERE {{
+                VALUES ?contentClass {{ fin:AgentResponse fin:NewsItem fin:Question }}
+                ?content a ?contentClass .
+                OPTIONAL {{ ?content ?p ?o }}
+                OPTIONAL {{ ?owner ?link ?content }}
+            }}
+            """,
+            target="workbench",
+        )
+        logger.info(
+            "Cleared rich content classes from workbench for session=%s (AgentResponse, NewsItem, Question)",
+            self.session_id,
+        )
+
     def _to_rdf_literal(self, value: Any) -> Literal:
         if isinstance(value, bool):
             return Literal(value, datatype=XSD.boolean)

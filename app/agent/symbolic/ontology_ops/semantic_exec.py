@@ -72,7 +72,11 @@ class SemanticExecutor:
         # Step 1  Bind
         logger.info("Binding arguments for operator '%s'...", operator.id)
         try:
-            tool_args = self._bind_arguments(operator.argument_query, operator.inputs)
+            tool_args = self._bind_arguments(
+                operator.argument_query,
+                operator.inputs,
+                preferred_target=operator.argument_query_target,
+            )
             logger.info("Bound args: %s", tool_args)
         except Exception as exc:
             logger.error("Binding failed for '%s': %s", operator.id, exc)
@@ -232,7 +236,12 @@ class SemanticExecutor:
     # Argument binding (Pillar 3  Deterministic Binding Strategies)
     # ------------------------------------------------------------------
 
-    def _bind_arguments(self, query: str, inputs: List[InputBinding]) -> Dict[str, Any]:
+    def _bind_arguments(
+        self,
+        query: str,
+        inputs: List[InputBinding],
+        preferred_target: str = "union",
+    ) -> Dict[str, Any]:
         """Executes the SPARQL argument query and applies binding strategies.
 
         Strategies
@@ -242,7 +251,7 @@ class SemanticExecutor:
         UNIQUE    assert exactly one distinct value; raise on 0 or >1.
         COALESCE  take the first value if available; skip otherwise.
         """
-        results = self.belief_base.select(query)
+        results = self.belief_base.select(query, preferred_target=preferred_target)
         bound_args: Dict[str, Any] = {}
 
         if not results:

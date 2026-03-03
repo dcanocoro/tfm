@@ -215,7 +215,8 @@ OPERATORS = [
                     source_predicate="fin:ticker",
                     lookup_class="fin:Company",
                     lookup_predicate="fin:ticker",
-                    link_predicate="fin:aboutEntity"
+                    link_predicate="fin:aboutEntity",
+                    target_graph="world",
                 )
             ],
             attributes=[
@@ -271,7 +272,8 @@ OPERATORS = [
                     source_predicate="fin:ticker",
                     lookup_class="fin:Company",
                     lookup_predicate="fin:ticker",
-                    link_predicate="fin:aboutEntity"
+                    link_predicate="fin:aboutEntity",
+                    target_graph="world",
                 )
             ],
             attributes=[
@@ -462,7 +464,7 @@ OPERATORS = [
         merge_policy="world",
         control_effect=ControlFact(predicate="ex:initialSearchReady", value=True),
         expected_effects=[
-            "Produces NewsItem nodes with external evidence in workbench.",
+            "Produces NewsItem nodes with external evidence in world.",
             "Enables Synthesize to incorporate external data into drafts.",
         ],
         tags=["enrichment", "general", "web"],
@@ -567,6 +569,7 @@ OPERATORS = [
                 }
             } LIMIT 1
         """,
+        argument_query_target="world",
         inputs=[
             InputBinding(query_variable="msg", arg_name="user_text", strategy="FIRST"),
             InputBinding(query_variable="draft_content", arg_name="draft_content", strategy="COALESCE"),
@@ -664,6 +667,7 @@ OPERATORS = [
                 }
             } LIMIT 1
         """,
+        argument_query_target="world",
         inputs=[
             InputBinding(query_variable="msg", arg_name="user_text", strategy="FIRST"),
             InputBinding(query_variable="goal_type", arg_name="goal_type", strategy="FIRST"),
@@ -734,6 +738,7 @@ OPERATORS = [
                 }
             } LIMIT 1
         """,
+        argument_query_target="world",
         inputs=[
             InputBinding(query_variable="draft_content", arg_name="draft_content", strategy="FIRST"),
             InputBinding(query_variable="artifact_type", arg_name="artifact_type", strategy="FIRST"),
@@ -798,6 +803,7 @@ OPERATORS = [
                 FILTER(STR(?draftStatus) = "Draft")
             } LIMIT 1
         """,
+        argument_query_target="world",
         inputs=[
             InputBinding(query_variable="draft_content", arg_name="draft_content", strategy="FIRST"),
             InputBinding(query_variable="response_type", arg_name="response_type", strategy="COALESCE"),
@@ -829,8 +835,8 @@ OPERATORS = [
                 ?g fin:goalType ?goalType ;
                    fin:goalState ?state .
                 FILTER(STR(?state) = "Open" || STR(?state) = "InProgress")
-                FILTER NOT EXISTS { ?ctx ex:finalAnswerReady ?final_answer_state }
-                FILTER NOT EXISTS { ?ctx ex:thesisReady ?thesis_ready_state }
+                FILTER NOT EXISTS { ?ctx ex:finalAnswerReady true }
+                FILTER NOT EXISTS { ?ctx ex:thesisReady true }
             }
         """,
         argument_query="""
@@ -859,7 +865,7 @@ OPERATORS = [
                 LiftingRule(json_path="question", ontology_predicate="rdfs:comment"),
             ]
         ),
-        merge_policy="workbench"
+        merge_policy="world"
     ),
 
     OperatorSpec(
@@ -896,6 +902,7 @@ OPERATORS = [
                 LiftingRule(json_path="status", ontology_predicate="fin:thesisStatus")
             ]
         ),
+        merge_policy="world",
         control_effect=ControlFact(predicate="ex:thesisReady", value=True),
     )
 ]

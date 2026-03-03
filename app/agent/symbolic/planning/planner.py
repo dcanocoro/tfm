@@ -469,9 +469,11 @@ class SymbolicPlanner:
         has_final_answer = self._has_control_fact(control_facts, "finalAnswerReady")
         has_final_thesis = self._has_control_fact(control_facts, "thesisReady")
 
-        # Control facts are authoritative for terminal completion.
-        if target and target.goal_id in {"AnswerUser", "ExplainCompany"} and has_final_answer:
+        # Snapshot control fact is authoritative and short-circuits finish checks.
+        if has_final_answer:
             return True
+
+        # Control facts are authoritative for terminal completion.
         if target and target.goal_id == "ThesisGenerated" and has_final_thesis:
             return True
         if target is None and (has_final_answer or has_final_thesis):

@@ -45,6 +45,7 @@ class SymbolicEngine:
         steps = 0
 
         belief_base = BeliefBase(session_id=session_id)
+        wb_api = WorkbenchAPI(belief_base)
 
         # 2. Context Setup for Tools and Retriever
         if getattr(self.tool_executor, "ctx", None) is not None:
@@ -64,6 +65,7 @@ class SymbolicEngine:
             "PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:hasAnswer ?o }",
             target="world",
         )
+        wb_api.clear_all_content_from_workbench()
 
         # 4. Planning Policy Setup (Heuristic/LLM)
         heuristic_policy = HeuristicPolicy()
@@ -89,7 +91,6 @@ class SymbolicEngine:
         semantic_executor = SemanticExecutor(self.tool_executor, belief_base, extractor=extractor)
 
         # 6. Workbench Preparation
-        wb_api = WorkbenchAPI(belief_base)
         wb_builder = WorkbenchSnapshotBuilder(belief_base)
         wb_api.ensure_context()
 

@@ -132,19 +132,31 @@ class BeliefBase:
             logger.error(f"SPARQL ASK failed (target={target}): {e}")
             return False
 
-    def select(self, sparql_query: str, target: str = "union") -> List[Dict[str, Any]]:
+    def select(
+        self,
+        sparql_query: str,
+        target: str = "union",
+        preferred_target: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         try:
-            g = self._get_target_graph(target)
-            res = g.query(sparql_query)
-            results = []
-            for row in res:
-                row_dict = {}
-                if hasattr(res, "vars"):
-                    for var in res.vars:
-                        val = row[var]
-                        row_dict[str(var)] = str(val) if val is not None else None
-                results.append(row_dict)
-            return results
+            def _run_select(graph_target: str) -> List[Dict[str, Any]]:
+                g = self._get_target_graph(graph_target)
+                res = g.query(sparql_query)
+                rows: List[Dict[str, Any]] = []
+                for row in res:
+                    row_dict = {}
+                    if hasattr(res, "vars"):
+                        for var in res.vars:
+                            val = row[var]
+                            row_dict[str(var)] = str(val) if val is not None else None
+                    rows.append(row_dict)
+                return rows
+
+            if target == "union" and preferred_target in {"world", "workbench", "tbox"}:
+                preferred_rows = _run_select(preferred_target)
+                if preferred_rows:
+                    return preferred_rows
+            return _run_select(target)
         except Exception as e:
             logger.error(f"SPARQL SELECT failed (target={target}): {e}")
             return []
