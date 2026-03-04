@@ -23,6 +23,22 @@ def _agent_response_condition(response_type: str) -> str:
     """
 
 
+def _agent_response_result_query(response_type: str) -> str:
+    return f"""
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        PREFIX ex: <http://fin-agent.org/memory/>
+        SELECT ?content WHERE {{
+            ?s a ex:Session ; ex:hasAnswer ?a .
+            ?a a fin:AgentResponse ;
+               fin:answerStatus ?status ;
+               fin:responseType ?rtype ;
+               fin:answerContent ?content .
+            FILTER(STR(?status) = "Delivered")
+            FILTER(UCASE(STR(?rtype)) = UCASE("{response_type}"))
+        }} LIMIT 1
+    """
+
+
 INVESTMENT_THESIS_CONDITION = """
     PREFIX fin: <http://fin-agent.org/ontology/>
     PREFIX ex: <http://fin-agent.org/memory/>
@@ -35,16 +51,32 @@ INVESTMENT_THESIS_CONDITION = """
 """
 
 
+INVESTMENT_THESIS_RESULT_QUERY = """
+    PREFIX fin: <http://fin-agent.org/ontology/>
+    PREFIX ex: <http://fin-agent.org/memory/>
+    SELECT ?content WHERE {
+        ?s a ex:Session ; ex:hasThesis ?t .
+        ?t a fin:InvestmentThesis ;
+           fin:thesisStatus ?status ;
+           fin:thesisContent ?content .
+        FILTER(STR(?status) = "Finalized")
+    } LIMIT 1
+"""
+
+
 ARTIFACT_SPECS: Dict[str, ArtifactSpec] = {
     "DirectAnswer": ArtifactSpec(
         id="DirectAnswer",
         description="Respuesta directa y concisa.",
         sections=[ArtifactSectionSpec(id="answer", label="Respuesta", required=True)],
         completion_condition=_agent_response_condition("DirectAnswer"),
-        max_depth_hint=2,
-        response_type="DirectAnswer",
-        goal_types=["AnswerUser"],
+        result_query=_agent_response_result_query("DirectAnswer"),
         operator_bias=["AnswerDirectly", "FinalizeAnswer"],
+        metadata={
+            "max_depth_hint": 2,
+            "response_type": "DirectAnswer",
+            "goal_types": ["AnswerUser"],
+        },
     ),
     "ExecutiveBrief": ArtifactSpec(
         id="ExecutiveBrief",
@@ -56,9 +88,7 @@ ARTIFACT_SPECS: Dict[str, ArtifactSpec] = {
             ArtifactSectionSpec(id="outlook", label="Conclusion", required=True),
         ],
         completion_condition=_agent_response_condition("Brief"),
-        max_depth_hint=5,
-        response_type="Brief",
-        goal_types=["AnswerUser"],
+        result_query=_agent_response_result_query("Brief"),
         operator_bias=[
             "ResearchTopic",
             "AnswerDirectly",
@@ -67,6 +97,11 @@ ARTIFACT_SPECS: Dict[str, ArtifactSpec] = {
             "DeepResearchTopic",
             "FinalizeAnswer",
         ],
+        metadata={
+            "max_depth_hint": 5,
+            "response_type": "Brief",
+            "goal_types": ["AnswerUser"],
+        },
     ),
     "CompanyOverview": ArtifactSpec(
         id="CompanyOverview",
@@ -78,9 +113,7 @@ ARTIFACT_SPECS: Dict[str, ArtifactSpec] = {
             ArtifactSectionSpec(id="risks", label="Riesgos", required=True),
         ],
         completion_condition=_agent_response_condition("CompanyOverview"),
-        max_depth_hint=6,
-        response_type="CompanyOverview",
-        goal_types=["ExplainCompany"],
+        result_query=_agent_response_result_query("CompanyOverview"),
         operator_bias=[
             "ResolveFocusEntity",
             "WebSearchCompany",
@@ -90,6 +123,11 @@ ARTIFACT_SPECS: Dict[str, ArtifactSpec] = {
             "StructureResponse",
             "FinalizeAnswer",
         ],
+        metadata={
+            "max_depth_hint": 6,
+            "response_type": "CompanyOverview",
+            "goal_types": ["ExplainCompany"],
+        },
     ),
     "ComparisonTable": ArtifactSpec(
         id="ComparisonTable",
@@ -101,9 +139,7 @@ ARTIFACT_SPECS: Dict[str, ArtifactSpec] = {
             ArtifactSectionSpec(id="recommendation", label="Recomendacion", required=True),
         ],
         completion_condition=_agent_response_condition("Comparison"),
-        max_depth_hint=7,
-        response_type="Comparison",
-        goal_types=["AnswerUser", "ExplainCompany"],
+        result_query=_agent_response_result_query("Comparison"),
         operator_bias=[
             "ResearchTopic",
             "AnswerDirectly",
@@ -112,6 +148,11 @@ ARTIFACT_SPECS: Dict[str, ArtifactSpec] = {
             "DeepResearchTopic",
             "FinalizeAnswer",
         ],
+        metadata={
+            "max_depth_hint": 7,
+            "response_type": "Comparison",
+            "goal_types": ["AnswerUser", "ExplainCompany"],
+        },
     ),
     "Checklist": ArtifactSpec(
         id="Checklist",
@@ -122,14 +163,17 @@ ARTIFACT_SPECS: Dict[str, ArtifactSpec] = {
             ArtifactSectionSpec(id="validation", label="Validacion", required=True),
         ],
         completion_condition=_agent_response_condition("Checklist"),
-        max_depth_hint=4,
-        response_type="Checklist",
-        goal_types=["AnswerUser"],
+        result_query=_agent_response_result_query("Checklist"),
         operator_bias=[
             "AnswerDirectly",
             "StructureResponse",
             "FinalizeAnswer",
         ],
+        metadata={
+            "max_depth_hint": 4,
+            "response_type": "Checklist",
+            "goal_types": ["AnswerUser"],
+        },
     ),
     "InvestmentThesis": ArtifactSpec(
         id="InvestmentThesis",
@@ -141,9 +185,7 @@ ARTIFACT_SPECS: Dict[str, ArtifactSpec] = {
             ArtifactSectionSpec(id="decision", label="Decision", required=True),
         ],
         completion_condition=INVESTMENT_THESIS_CONDITION,
-        max_depth_hint=12,
-        response_type=None,
-        goal_types=["ThesisGenerated"],
+        result_query=INVESTMENT_THESIS_RESULT_QUERY,
         operator_bias=[
             "ExtractInvestorProfile",
             "FormulateStrategy",
@@ -152,6 +194,11 @@ ARTIFACT_SPECS: Dict[str, ArtifactSpec] = {
             "AnalyzeUniverse",
             "GenerateThesis",
         ],
+        metadata={
+            "max_depth_hint": 12,
+            "response_type": None,
+            "goal_types": ["ThesisGenerated"],
+        },
     ),
 }
 

@@ -27,6 +27,9 @@ CONTROL_FACT_PREDICATES = [
     EX.sectionsStructured,
     EX.finalAnswerReady,
     EX.thesisReady,
+    EX.awaitingUserInput,
+    EX.lastPlannerDecision,
+    EX.lastTargetGoal,
 ]
 
 

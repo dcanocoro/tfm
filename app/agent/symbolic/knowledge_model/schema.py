@@ -106,14 +106,20 @@ class OperatorSpec(BaseModel):
     """Optional lightweight labels for planning policies."""
 
 class GoalSpec(BaseModel):
-    """Especificación declarativa de un objetivo, su condición de éxito y heurísticas de planificación."""
+    """Minimal declarative goal contract."""
     id: str
     description: str
+    artifact_id: Optional[str] = None
     condition: str
-    intent_types: List[str] = Field(default_factory=list)
     operator_bias: List[str] = Field(default_factory=list)
     subgoals: List[str] = Field(default_factory=list)
     condition_template: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+    @property
+    def intent_types(self) -> List[str]:
+        value = self.metadata.get("intent_types")
+        return list(value) if isinstance(value, list) else []
 
 
 class ArtifactSectionSpec(BaseModel):
@@ -125,16 +131,36 @@ class ArtifactSectionSpec(BaseModel):
 
 
 class ArtifactSpec(BaseModel):
-    """Artifact contract used by planner/tools to shape and validate outputs."""
+    """Minimal artifact contract used by planner/executor/presenter."""
     id: str
     description: str
     sections: List[ArtifactSectionSpec] = Field(default_factory=list)
     completion_condition: str
-    max_depth_hint: int = 4
-    content_schema: Dict[str, Any] = Field(default_factory=dict)
-    response_type: Optional[str] = None
-    goal_types: List[str] = Field(default_factory=list)
+    result_query: str
     operator_bias: List[str] = Field(default_factory=list)
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+    @property
+    def max_depth_hint(self) -> int:
+        try:
+            return int(self.metadata.get("max_depth_hint", 4))
+        except Exception:
+            return 4
+
+    @property
+    def content_schema(self) -> Dict[str, Any]:
+        value = self.metadata.get("content_schema")
+        return dict(value) if isinstance(value, dict) else {}
+
+    @property
+    def response_type(self) -> Optional[str]:
+        value = self.metadata.get("response_type")
+        return str(value) if value is not None else None
+
+    @property
+    def goal_types(self) -> List[str]:
+        value = self.metadata.get("goal_types")
+        return list(value) if isinstance(value, list) else []
 
 
 class GoalActivation(BaseModel):

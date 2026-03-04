@@ -59,8 +59,8 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
     "AnswerUser": GoalSpec(
         id="AnswerUser",
         description="Producir una respuesta final entregada al usuario.",
+        artifact_id="DirectAnswer",
         condition=_ANSWER_DELIVERED_CONDITION,
-        intent_types=["AnswerUser", "GeneralQuery", "GeneralQuestion"],
         operator_bias=[
             "ResearchTopic",
             "AnswerDirectly",
@@ -71,12 +71,13 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
             "FinalizeAnswer",
             "AskClarifyingQuestion",
         ],
+        metadata={"intent_types": ["AnswerUser", "GeneralQuery", "GeneralQuestion"]},
     ),
     "ThesisGenerated": GoalSpec(
         id="ThesisGenerated",
         description="Existe una tesis de inversion finalizada en la sesion actual.",
+        artifact_id="InvestmentThesis",
         condition=_THESIS_GENERATED_CONDITION,
-        intent_types=["GenerateThesis", "FullAnalysis"],
         operator_bias=[
             "ExtractInvestorProfile",
             "FormulateStrategy",
@@ -87,12 +88,13 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
             "AskClarifyingQuestion",
         ],
         subgoals=["ProfileReady", "StrategyReady", "UniverseReady", "EnrichmentReady"],
+        metadata={"intent_types": ["GenerateThesis", "FullAnalysis"]},
     ),
     "ExplainCompany": GoalSpec(
         id="ExplainCompany",
         description="Disponer de datos suficientes para explicar una empresa concreta.",
+        artifact_id="CompanyOverview",
         condition=_COMPANY_OVERVIEW_DELIVERED_CONDITION,
-        intent_types=["ExplainTicker", "CompanyQuery", "ExplainCompany", "CompanyOverview"],
         operator_bias=[
             "ResolveFocusEntity",
             "WebSearchCompany",
@@ -103,6 +105,7 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
             "FinalizeAnswer",
             "AskClarifyingQuestion",
         ],
+        metadata={"intent_types": ["ExplainTicker", "CompanyQuery", "ExplainCompany", "CompanyOverview"]},
     ),
     "UpdateProfile": GoalSpec(
         id="UpdateProfile",
@@ -114,8 +117,8 @@ GOAL_SPECS: Dict[str, GoalSpec] = {
                 ?ctx ex:profileReady ?profile_ready_state .
             }
         """,
-        intent_types=["UpdateProfile", "AdjustRisk"],
         operator_bias=["ExtractInvestorProfile", "FormulateStrategy", "AskClarifyingQuestion"],
+        metadata={"intent_types": ["UpdateProfile", "AdjustRisk"]},
     ),
     "ProfileReady": GoalSpec(
         id="ProfileReady",

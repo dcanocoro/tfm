@@ -2,17 +2,21 @@
 
 import asyncio
 import logging
-from typing import Any, AsyncIterator, Dict, List, Tuple
-
-from rdflib import Graph, Literal, RDF
+from typing import Any, AsyncIterator, List
 
 from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.state import Action, AgentState, StepResult
 from app.agent.common.memory.retriever import SemanticRetriever
-from app.agent.symbolic.ontology_ops.namespaces import EX, FIN, USER
-from app.agent.symbolic.knowledge_model import GOAL_SPECS, GoalActivation, resolve_artifact_spec
-from app.agent.symbolic.planning import FallbackPolicy, HeuristicPolicy, LLMPolicy
+from app.agent.symbolic.knowledge_model import GoalActivation, resolve_artifact_spec
+from app.agent.symbolic.planning import (
+    ArtifactPresenter,
+    FallbackPolicy,
+    HeuristicPolicy,
+    LLMPolicy,
+    PlanningStateBuilder,
+    TransitionApplier,
+)
 from app.agent.symbolic.ontology_ops.semantic_exec import SemanticExecutor
 from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
 from app.agent.symbolic.planning.planner import SymbolicPlanner
@@ -79,6 +83,9 @@ class SymbolicEngine:
                 logger.warning("Could not create planning LLM policy, using heuristic only: %s", exc)
 
         planner = SymbolicPlanner(belief_base, policy=planning_policy)
+        planning_state_builder = PlanningStateBuilder(belief_base)
+        transition_applier = TransitionApplier(wb_api)
+        artifact_presenter = ArtifactPresenter(belief_base)
 
         # 5. Semantic Extractor Initialization
         extractor = None
@@ -117,53 +124,34 @@ class SymbolicEngine:
 
         # 9. Update Goals in Workbench
         wb_api.set_goal_activation(activation)
-        goals_to_activate = self._expand_goal_activation(
-            activation.goal_id,
-            {
-                **(activation.params or {}),
-                **(
-                    {"ambiguity_reason": activation.ambiguity_reason}
-                    if activation.ambiguity_reason
-                    else {}
-                ),
-            },
-            activation.artifact_type,
-            activation.ambiguous,
-            activation.confidence,
+        root_goal_params = {
+            **(activation.params or {}),
+            **({"ambiguity_reason": activation.ambiguity_reason} if activation.ambiguity_reason else {}),
+            "artifact_type": activation.artifact_type,
+            "ambiguous": bool(activation.ambiguous),
+            "confidence": float(activation.confidence),
+        }
+        wb_api.replace_active_goals(
+            [(activation.goal_id, 1.0, root_goal_params)],
         )
-        wb_api.replace_active_goals(goals_to_activate)
         state.intent = activation.model_dump()
 
-        # 10. Financial Grounding (Risk Profile)
-        should_ground_finance = self._should_run_financial_grounding(activation.goal_id, activation.params)
-        has_profile = belief_base.ask(
-            """
-            PREFIX ex: <http://fin-agent.org/memory/>
-            ASK { ?s a ex:Session ; ex:hasProfile ?p }
-            """
-        )
-        if should_ground_finance and not has_profile:
-            yield StatusUpdate(status="Grounding: Extrayendo perfil de riesgo...", step=0).to_event().to_sse()
-            self._merge_profile_from_intent(belief_base, activation.params)
-
-        # 11. Initial Snapshot
+        # 10. Initial Snapshot
         try:
             snapshot = wb_builder.build()
             state.workbench_snapshot = snapshot.model_dump()
         except Exception as exc:
             logger.error("Failed to build initial workbench snapshot: %s", exc)
 
-        # 12. Main Loop: Plan -> Execute -> Repeat
+        # 11. Main Loop: Plan -> Execute -> Repeat
         while steps < self.max_steps:
             steps += 1
             yield StatusUpdate(status=f"Planificando paso {steps}...", step=steps).to_event().to_sse()
 
             # a. Planning
             execution_history = self._build_execution_history(state)
-            plan_result = await planner.aplan(
-                workbench_snapshot=state.workbench_snapshot,
-                execution_history=execution_history,
-            )
+            planning_state = planning_state_builder.build(state.workbench_snapshot, execution_history)
+            plan_result = await planner.aplan(planning_state=planning_state)
 
             selected_op_id = plan_result.selected_operator.id if plan_result.selected_operator else "None"
             valid_ops_ids = [op.id for op in plan_result.valid_operators]
@@ -188,11 +176,13 @@ class SymbolicEngine:
 
             # b. Handle Plan Results
             if plan_result.kind == "finish":
-                yield AnswerFinal(answer=plan_result.answer).to_event().to_sse()
+                final_answer = artifact_presenter.render(plan_result.planning_state.artifact_spec if plan_result.planning_state else None)
+                transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
+                yield AnswerFinal(answer=final_answer).to_event().to_sse()
                 state.ledger.append(
                     StepResult(
                         action=Action(tool_name="finish", tool_args={}),
-                        result=plan_result.answer,
+                        result=final_answer,
                         rationale="Symbolic goals met",
                     )
                 )
@@ -200,6 +190,7 @@ class SymbolicEngine:
 
             if plan_result.kind == "ask_user":
                 answer = plan_result.answer or "Necesito mas contexto para continuar."
+                transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
                 yield AnswerFinal(answer=answer).to_event().to_sse()
                 state.ledger.append(
                     StepResult(
@@ -212,6 +203,7 @@ class SymbolicEngine:
 
             if plan_result.kind == "fail":
                 error_msg = f"Cannot proceed: {plan_result.answer}"
+                transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
                 yield ErrorEvent(error=error_msg).to_event().to_sse()
                 return
 
@@ -233,6 +225,7 @@ class SymbolicEngine:
                             rationale=f"Executed {op.id}",
                         )
                     )
+                    transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
                 except Exception as exc:
                     logger.error("Semantic execution error: %s", exc)
                     yield ErrorEvent(error=str(exc)).to_event().to_sse()
@@ -250,30 +243,6 @@ class SymbolicEngine:
 
         yield ErrorEvent(error="Max steps reached in Symbolic Engine").to_event().to_sse()
 
-    def _expand_goal_activation(
-        self,
-        goal_id: str,
-        params: Dict[str, Any],
-        artifact_type: str | None,
-        ambiguous: bool,
-        confidence: float,
-    ) -> List[Tuple[str, float, Dict[str, Any]]]:
-        enriched_params: Dict[str, Any] = dict(params or {})
-        if artifact_type:
-            enriched_params["artifact_type"] = artifact_type
-        enriched_params["ambiguous"] = bool(ambiguous)
-        enriched_params["confidence"] = float(confidence)
-
-        goals: List[Tuple[str, float, Dict[str, Any]]] = [(goal_id, 1.0, enriched_params)]
-        spec = GOAL_SPECS.get(goal_id)
-        if not spec:
-            return goals
-
-        for idx, subgoal_id in enumerate(spec.subgoals):
-            priority = max(0.1, 0.9 - (idx * 0.1))
-            goals.append((subgoal_id, priority, dict(enriched_params)))
-        return goals
-
     def _build_execution_history(self, state: AgentState) -> List[str]:
         history: List[str] = []
         for step in state.ledger:
@@ -283,36 +252,3 @@ class SymbolicEngine:
             elif step.action.tool_name:
                 history.append(str(step.action.tool_name))
         return history
-
-    def _should_run_financial_grounding(self, goal_id: str, activation_params: Dict[str, Any]) -> bool:
-        if goal_id in {"ThesisGenerated", "UpdateProfile", "ProfileReady", "StrategyReady", "UniverseReady", "EnrichmentReady"}:
-            return True
-        return bool((activation_params or {}).get("risk_level") or (activation_params or {}).get("sectors"))
-
-    def _merge_profile_from_intent(self, belief_base: BeliefBase, activation_params: Dict[str, Any]) -> None:
-        g = Graph()
-        g.bind("ex", EX)
-        g.bind("fin", FIN)
-        g.bind("user", USER)
-
-        session_uri = belief_base.get_session_uri()
-        run_id = "grounding"
-        pr = EX[f"ProfileRun_{run_id}"]
-        prof = EX[f"InvestorProfile_{run_id}"]
-
-        g.add((pr, RDF.type, EX.ProfileRun))
-        g.add((prof, RDF.type, FIN.InvestorProfile))
-        g.add((session_uri, EX.latestProfileRun, pr))
-        g.add((pr, EX.producedProfile, prof))
-        g.add((session_uri, EX.hasProfile, prof))
-
-        risk = activation_params.get("risk_level")
-        if risk:
-            g.add((prof, FIN.riskLevel, Literal(risk)))
-
-        for sector in activation_params.get("sectors", []) or []:
-            g.add((prof, EX.preferredSector, Literal(sector)))
-
-        belief_base.merge_graph(g)
-        WorkbenchAPI(belief_base).write_control_fact("ex:profileReady", True)
-        logger.info("Grounding complete (merged profile graph).")
