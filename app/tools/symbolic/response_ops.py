@@ -86,6 +86,7 @@ def answer_directly(
     goal_type: Optional[str] = None,
     goal_params_json: Optional[str] = None,
     activation_summary: Optional[str] = None,
+    web_context: Optional[str] = None,
     artifact_type: Optional[str] = None,
     sections_spec: Optional[str] = None,
     status_override: Optional[str] = None,
@@ -96,14 +97,26 @@ def answer_directly(
     resolved_artifact = artifact_type or parsed_params.get("artifact_type")
     sections = _parse_sections_spec(sections_spec)
 
+    has_web_context = bool((web_context or "").strip())
     prompt = (
-        "Responde de forma clara y util en espanol. "
-        "Si no hay suficiente informacion factual, indica limites brevemente."
+        "Responde en espanol con precision y utilidad. "
+        "Prioriza evidencia factual y evita relleno."
     )
+    if has_web_context:
+        prompt += (
+            " Debes basarte en el bloque WEB_CONTEXT como fuente principal. "
+            "Si hay conflicto entre conocimiento general y WEB_CONTEXT, prioriza WEB_CONTEXT. "
+            "Cita fuentes con su URL dentro de la respuesta cuando afirmes hechos. "
+            "No menciones fecha de cutoff ni limites de entrenamiento cuando WEB_CONTEXT tenga datos suficientes."
+        )
+    else:
+        prompt += " Si no hay suficiente informacion factual, indica limites brevemente."
+
     user_prompt = (
         f"Consulta: {user_text}\n"
         f"Resumen de activacion: {activation_summary or 'N/A'}\n"
-        f"Tipo de artefacto: {resolved_artifact or 'DirectAnswer'}"
+        f"Tipo de artefacto: {resolved_artifact or 'DirectAnswer'}\n"
+        f"WEB_CONTEXT:\n{web_context or 'N/A'}"
     )
     content = _llm_generate(
         [

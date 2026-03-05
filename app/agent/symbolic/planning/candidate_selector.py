@@ -9,7 +9,7 @@ from app.agent.symbolic.planning.state import PlanningState, TargetGoal
 
 logger = logging.getLogger(__name__)
 
-FINALIZER_OPERATOR_IDS = {"FinalizeAnswer", "GenerateThesis"}
+FINALIZER_OPERATOR_IDS = {"AnswerWebGrounded", "GenerateThesis"}
 
 
 class CandidateSelector:

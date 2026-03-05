@@ -19,19 +19,6 @@ ARTIFACT_SPECS = {
                 """,
             ),
             ArtifactSectionSpec(
-                id="draft",
-                label="Draft answer",
-                required=True,
-                completion_condition="""
-                    PREFIX fin: <http://fin-agent.org/ontology/>
-                    PREFIX ex:  <http://fin-agent.org/memory/>
-                    ASK {
-                      ?ctx a fin:DeliberativeContext ;
-                           ex:draftReady true .
-                    }
-                """,
-            ),
-            ArtifactSectionSpec(
                 id="final",
                 label="Final answer",
                 required=True,

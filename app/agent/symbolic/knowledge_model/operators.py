@@ -69,9 +69,9 @@ OPERATORS = [
         tags=["web", "retrieve"],
     ),
 
-        OperatorSpec(
-        id="DraftAnswer",
-        description="Create a draft answer using the user question (and optionally the top web source).",
+    OperatorSpec(
+        id="AnswerWebGrounded",
+        description="Write the final answer grounded on web evidence from the active WorkingSet.",
         tool_name="answer_directly",
 
         precondition="""
@@ -80,84 +80,6 @@ OPERATORS = [
             ASK {
               ?ctx a fin:DeliberativeContext ;
                    ex:searchResultsReady true ;
-                   ex:latestUserMessage ?m .
-              ?m ex:text ?t .
-              FILTER(STRLEN(STR(?t)) > 0)
-
-              OPTIONAL { ?ctx ex:draftReady ?d }
-              FILTER(COALESCE(?d, false) = false)
-            }
-        """,
-
-        argument_query="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
-            PREFIX ex:  <http://fin-agent.org/memory/>
-            PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-
-            SELECT ?user_text ?activation_summary ?artifact_type WHERE {
-              ?ctx a fin:DeliberativeContext ;
-                   ex:latestUserMessage ?m .
-              ?m ex:text ?user_text .
-
-              OPTIONAL { ?ctx ex:activationSummary ?base_summary }
-              OPTIONAL { ?ctx ex:activationArtifactType ?artifact_type }
-
-              # opcional: añade 1 fuente (sin agregaciones)
-              OPTIONAL {
-                ?ws a fin:WorkingSet ; fin:includes ?n .
-                ?n a fin:NewsItem ; fin:sourceUrl ?url .
-                OPTIONAL { ?n rdfs:label ?title }
-              }
-
-              BIND(
-                CONCAT(
-                  COALESCE(?base_summary, ""),
-                  "\\nFuente web (si aplica): ",
-                  COALESCE(STR(?title), ""),
-                  " ",
-                  COALESCE(STR(?url), "")
-                ) AS ?activation_summary
-              )
-            } LIMIT 1
-        """,
-        inputs=[
-            InputBinding(query_variable="user_text", arg_name="user_text", strategy="UNIQUE"),
-            InputBinding(query_variable="activation_summary", arg_name="activation_summary", strategy="FIRST"),
-            InputBinding(query_variable="artifact_type", arg_name="artifact_type", strategy="FIRST"),
-        ],
-
-        output_template=GraphTemplate(
-            root_class="fin:AgentResponse",
-            workingset_link=True,
-            required_fields=["content"],
-            attributes=[
-                LiftingRule(json_path="content", ontology_predicate="fin:answerContent", data_type="string"),
-                LiftingRule(json_path="status", ontology_predicate="fin:answerStatus", data_type="string"),
-                LiftingRule(json_path="response_type", ontology_predicate="fin:responseType", data_type="string"),
-            ],
-        ),
-
-        extraction_mode="none",
-        merge_policy="workbench",
-        staging_on_fail=True,
-
-        control_effect=ControlFact(predicate="ex:draftReady", value=True),
-        expected_effects=["Draft answer exists in workbench"],
-        tags=["draft", "answer"],
-    ),
-
-        OperatorSpec(
-        id="FinalizeAnswer",
-        description="Write the final answer to World and link it to the session as Delivered.",
-        tool_name="answer_directly",
-
-        precondition="""
-            PREFIX fin: <http://fin-agent.org/ontology/>
-            PREFIX ex:  <http://fin-agent.org/memory/>
-            ASK {
-              ?ctx a fin:DeliberativeContext ;
-                   ex:searchResultsReady true ;
-                   ex:draftReady true ;
                    ex:latestUserMessage ?m .
               ?s a ex:Session ;
                  ex:hasDeliberativeContext ?ctx .
@@ -178,21 +100,50 @@ OPERATORS = [
         argument_query="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             PREFIX ex:  <http://fin-agent.org/memory/>
-            SELECT ?user_text ?activation_summary ?artifact_type ?status_override WHERE {
+            PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+            SELECT ?user_text ?activation_summary ?artifact_type ?status_override ?web_context WHERE {
               ?ctx a fin:DeliberativeContext ;
                    ex:latestUserMessage ?m .
               ?m ex:text ?user_text .
               OPTIONAL { ?ctx ex:activationSummary ?activation_summary }
               OPTIONAL { ?ctx ex:activationArtifactType ?artifact_type }
               BIND("Delivered" AS ?status_override)
+
+              OPTIONAL {
+                SELECT ?ctx (GROUP_CONCAT(?line; separator="\\n\\n") AS ?web_context) WHERE {
+                  {
+                    SELECT ?ctx ?title ?url ?excerpt ?score WHERE {
+                      ?ctx a fin:DeliberativeContext ;
+                           fin:workingSet ?ws .
+                      ?ws a fin:WorkingSet ;
+                          fin:includes ?n .
+                      ?n a fin:NewsItem ;
+                         fin:sourceUrl ?url .
+                      OPTIONAL { ?n rdfs:label ?title }
+                      OPTIONAL { ?n fin:sourceExcerpt ?excerpt }
+                      OPTIONAL { ?n fin:credibilityScore ?score }
+                    }
+                    ORDER BY DESC(?score)
+                    LIMIT 6
+                  }
+                  BIND(
+                    CONCAT(
+                      "Fuente: ", COALESCE(STR(?title), "Sin titulo"),
+                      "\\nURL: ", COALESCE(STR(?url), "N/A"),
+                      "\\nCredibilidad: ", COALESCE(STR(?score), "N/A"),
+                      "\\nExtracto: ", COALESCE(STR(?excerpt), "N/A")
+                    ) AS ?line
+                  )
+                } GROUP BY ?ctx
+              }
             } LIMIT 1
         """,
         inputs=[
             InputBinding(query_variable="user_text", arg_name="user_text", strategy="UNIQUE"),
             InputBinding(query_variable="activation_summary", arg_name="activation_summary", strategy="FIRST"),
             InputBinding(query_variable="artifact_type", arg_name="artifact_type", strategy="FIRST"),
-            # requiere el pequeño cambio en la tool
             InputBinding(query_variable="status_override", arg_name="status_override", strategy="UNIQUE"),
+            InputBinding(query_variable="web_context", arg_name="web_context", strategy="FIRST"),
         ],
 
         output_template=GraphTemplate(
@@ -210,7 +161,7 @@ OPERATORS = [
         extraction_mode="none",
         merge_policy="world",
         staging_on_fail=False,
-        expected_effects=["Delivered answer exists in world and is linked to the session"],
-        tags=["final", "deliver"],
+        expected_effects=["Delivered web-grounded answer exists in world and is linked to the session"],
+        tags=["final", "deliver", "web-grounded"],
     ),
 ]

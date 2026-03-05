@@ -349,10 +349,6 @@ ex:metricsReady a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range xsd:boolean .
 
-ex:draftReady a owl:DatatypeProperty ;
-    rdfs:domain fin:DeliberativeContext ;
-    rdfs:range xsd:boolean .
-
 ex:sectionsStructured a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range xsd:boolean .
