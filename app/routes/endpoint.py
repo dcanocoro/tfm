@@ -1,4 +1,5 @@
 from __future__ import annotations
+import asyncio
 from fastapi import APIRouter, Depends
 from typing import Dict
 from sqlalchemy.orm import Session
@@ -41,8 +42,18 @@ engine = ExecutionEngine(
     max_steps=5
 )
 
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
 from app.schemas.events import ErrorEvent
+
+_session_run_locks: dict[str, asyncio.Lock] = {}
+
+
+def _get_session_lock(session_id: str) -> asyncio.Lock:
+    lock = _session_run_locks.get(session_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _session_run_locks[session_id] = lock
+    return lock
 
 @router.post("/run")
 async def chat(req: ChatRequest, db: Session = Depends(get_db)):
@@ -51,6 +62,15 @@ async def chat(req: ChatRequest, db: Session = Depends(get_db)):
     Supports mode="research" for Neurosymbolic Engine.
     """
     session_id = req.session_id or "default_session"
+    session_lock = _get_session_lock(session_id)
+    if session_lock.locked():
+        return JSONResponse(
+            status_code=409,
+            content={
+                "status": "already_running",
+                "detail": f"Session '{session_id}' already has a running agent loop.",
+            },
+        )
     
     # 1. Instanciar Recorder
     recorder = TraceRecorder(db, session_id)
@@ -84,32 +104,33 @@ async def chat(req: ChatRequest, db: Session = Depends(get_db)):
 
     async def event_generator():
         final_answer = ""
-        try:
-            # 3. Run Engine (Async Stream)
-            # Both engines must support astream_loop with compatible signature
-            async for event_sse in active_engine.astream_loop(state, recorder):
-                yield event_sse
-            
-            # Success
-            recorder.end_trace(status="success")
-            
-            # Extract final answer from ledger
-            if state.ledger and state.ledger[-1].action.tool_name == "finish":
-                final_answer = state.ledger[-1].result
-            else:
-                final_answer = "Stream ended without finish."
-
-        except Exception as e:
-            recorder.log_event("error", "Engine", {"error": str(e)})
-            recorder.end_trace(status="error")
-            yield ErrorEvent(error=str(e)).to_event().to_sse()
-            final_answer = f"Error: {str(e)}"
-        finally:
-            # 4. Save State to DB (Persistence)
+        async with session_lock:
             try:
-                save_state(db, state, final_answer)
+                # 3. Run Engine (Async Stream)
+                # Both engines must support astream_loop with compatible signature
+                async for event_sse in active_engine.astream_loop(state, recorder):
+                    yield event_sse
+
+                # Success
+                recorder.end_trace(status="success")
+
+                # Extract final answer from ledger
+                if state.ledger and state.ledger[-1].action.tool_name == "finish":
+                    final_answer = state.ledger[-1].result
+                else:
+                    final_answer = "Stream ended without finish."
+
             except Exception as e:
-                logger.error(f"Failed to save state: {e}")
+                recorder.log_event("error", "Engine", {"error": str(e)})
+                recorder.end_trace(status="error")
+                yield ErrorEvent(error=str(e)).to_event().to_sse()
+                final_answer = f"Error: {str(e)}"
+            finally:
+                # 4. Save State to DB (Persistence)
+                try:
+                    save_state(db, state, final_answer)
+                except Exception as e:
+                    logger.error(f"Failed to save state: {e}")
 
     return StreamingResponse(
         event_generator(), 

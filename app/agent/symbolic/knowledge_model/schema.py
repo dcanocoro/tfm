@@ -44,6 +44,8 @@ class GraphTemplate(BaseModel):
     session_link_predicate: Optional[str] = None
     """Si se especifica, añade: session --session_link_predicate--> entidad.
     Ejemplo: "ex:hasProfile", "ex:hasStrategy", "ex:hasThesis"."""
+    replace_session_link_existing: bool = False
+    """If True, executor clears previous session_link_predicate links before merging the new one."""
 
     workingset_link: bool = False
     """Si True, vincula esta entidad al WorkingSet activo mediante fin:includes."""

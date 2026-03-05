@@ -156,13 +156,22 @@ OPERATORS = [
             PREFIX ex:  <http://fin-agent.org/memory/>
             ASK {
               ?ctx a fin:DeliberativeContext ;
+                   ex:searchResultsReady true ;
                    ex:draftReady true ;
                    ex:latestUserMessage ?m .
+              ?s a ex:Session ;
+                 ex:hasDeliberativeContext ?ctx .
               ?m ex:text ?t .
               FILTER(STRLEN(STR(?t)) > 0)
 
-              OPTIONAL { ?ctx ex:finalAnswerReady ?f }
-              FILTER(COALESCE(?f, false) = false)
+              FILTER NOT EXISTS {
+                ?s ex:hasAnswer ?a .
+                ?a a fin:AgentResponse ;
+                   fin:answerStatus ?status .
+                FILTER(STR(?status) = "Delivered")
+              }
+              OPTIONAL { ?ctx ex:toolFailed ?tf }
+              FILTER(COALESCE(?tf, false) = false)
             }
         """,
 
@@ -189,6 +198,7 @@ OPERATORS = [
         output_template=GraphTemplate(
             root_class="fin:AgentResponse",
             session_link_predicate="ex:hasAnswer",   # CLAVE para presenter y snapshot final
+            replace_session_link_existing=True,
             required_fields=["content"],
             attributes=[
                 LiftingRule(json_path="content", ontology_predicate="fin:answerContent", data_type="string"),
@@ -200,8 +210,6 @@ OPERATORS = [
         extraction_mode="none",
         merge_policy="world",
         staging_on_fail=False,
-
-        control_effect=ControlFact(predicate="ex:finalAnswerReady", value=True),
         expected_effects=["Delivered answer exists in world and is linked to the session"],
         tags=["final", "deliver"],
     ),

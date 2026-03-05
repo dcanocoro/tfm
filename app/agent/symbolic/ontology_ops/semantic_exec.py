@@ -28,6 +28,7 @@ from app.agent.symbolic.ontology_ops.semantic_lifter import SemanticLifter
 from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
 from app.agent.symbolic.ontology_ops.validation import validate_canonical
 from app.agent.symbolic.workbench.api import WorkbenchAPI
+from app.agent.symbolic.ontology_ops.namespaces import EX, FIN
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +80,7 @@ class SemanticExecutor:
             )
             logger.info("Bound args: %s", tool_args)
         except Exception as exc:
+            self._mark_tool_failed()
             logger.error("Binding failed for '%s': %s", operator.id, exc)
             return f"Binding Error: {exc}"
 
@@ -87,8 +89,14 @@ class SemanticExecutor:
         try:
             raw_result_str = await self.tool_executor.aexecute(action)
         except Exception as exc:
+            self._mark_tool_failed()
             logger.error("Tool execution failed for '%s': %s", operator.tool_name, exc)
             return f"Tool Error: {exc}"
+
+        if self._is_tool_error_result(raw_result_str):
+            self._mark_tool_failed()
+            logger.error("Tool returned error-like payload for '%s': %s", operator.tool_name, raw_result_str)
+            return f"Tool Error: {raw_result_str}"
 
         # Steps 37  Normalize  Extract  Validate  Lift  Merge
         try:
@@ -127,8 +135,10 @@ class SemanticExecutor:
                     canonical_data, operator.output_template, run_id,
                     extraction_mode=operator.extraction_mode,
                 )
+                self._replace_session_link_if_needed(operator, merge_target)
                 self.belief_base.merge_graph(output_graph, target=merge_target)
                 self._write_control_fact(operator, run_id)
+                self._clear_tool_failed()
                 logger.info(
                     "Operator '%s' produced %d triples merged into %s graph.",
                     operator.id, len(output_graph), merge_target,
@@ -160,6 +170,7 @@ class SemanticExecutor:
                     return f"Validation Error: {errors_str}"
 
         except Exception as exc:
+            self._mark_tool_failed()
             logger.error("Semantic lifting failed for '%s': %s", operator.id, exc)
             return f"Lifting Error: {exc}"
 
@@ -191,6 +202,56 @@ class SemanticExecutor:
                 operator.id,
                 exc,
             )
+
+    def _mark_tool_failed(self) -> None:
+        try:
+            self.workbench_api.write_control_fact(predicate="ex:toolFailed", value=True)
+        except Exception:
+            pass
+
+    def _clear_tool_failed(self) -> None:
+        try:
+            self.workbench_api.clear_control_fact(predicate="ex:toolFailed")
+        except Exception:
+            pass
+
+    def _is_tool_error_result(self, raw_result: Any) -> bool:
+        if not isinstance(raw_result, str):
+            return False
+        lowered = raw_result.strip().lower()
+        error_prefixes = (
+            "error:",
+            "error calling",
+            "error executing",
+            "binding error:",
+            "tool error:",
+            "validation error:",
+            "lifting error:",
+            "extraction error:",
+        )
+        return lowered.startswith(error_prefixes)
+
+    def _replace_session_link_if_needed(self, operator: OperatorSpec, merge_target: str) -> None:
+        template = operator.output_template
+        if not template.replace_session_link_existing or not template.session_link_predicate:
+            return
+        session_uri = self.belief_base.get_session_uri()
+        pred_uri = self._resolve_predicate_uri(template.session_link_predicate)
+        self.belief_base.update(
+            f"DELETE WHERE {{ <{session_uri}> <{pred_uri}> ?old . }}",
+            target=merge_target,
+        )
+
+    def _resolve_predicate_uri(self, predicate: str) -> str:
+        if predicate.startswith("http://") or predicate.startswith("https://"):
+            return predicate
+        if ":" in predicate:
+            prefix, local = predicate.split(":", 1)
+            if prefix == "ex":
+                return str(EX[local])
+            if prefix == "fin":
+                return str(FIN[local])
+        return str(EX[predicate])
 
     def _has_meaningful_output(self, canonical_data: Any) -> bool:
         if canonical_data is None:

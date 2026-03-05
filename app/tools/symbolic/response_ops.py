@@ -88,6 +88,7 @@ def answer_directly(
     activation_summary: Optional[str] = None,
     artifact_type: Optional[str] = None,
     sections_spec: Optional[str] = None,
+    status_override: Optional[str] = None,
     ctx: Optional[ToolContext] = None,
 ) -> Dict[str, Any]:
     parsed_params = _parse_json(goal_params_json)
@@ -114,7 +115,7 @@ def answer_directly(
 
     return {
         "content": content,
-        "status": "Draft",
+        "status": str(status_override or "Draft"),
         "response_type": _resolve_response_type(
             resolved_goal_type,
             artifact_type=resolved_artifact,

@@ -39,13 +39,24 @@ ARTIFACT_SPECS = {
                     PREFIX fin: <http://fin-agent.org/ontology/>
                     PREFIX ex:  <http://fin-agent.org/memory/>
                     ASK {
-                      ?ctx a fin:DeliberativeContext ;
-                           ex:finalAnswerReady true .
+                      ?s a ex:Session ; ex:hasAnswer ?a .
+                      ?a a fin:AgentResponse ;
+                         fin:answerStatus ?status .
+                      FILTER(STR(?status) = "Delivered")
                     }
                 """,
             ),
         ],
-        completion_condition="ASK { false }",  # no shortcut; usamos secciones
+        completion_condition="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex:  <http://fin-agent.org/memory/>
+            ASK {
+              ?s a ex:Session ; ex:hasAnswer ?a .
+              ?a a fin:AgentResponse ;
+                 fin:answerStatus ?status .
+              FILTER(STR(?status) = "Delivered")
+            }
+        """,
         result_query="""
             PREFIX ex:  <http://fin-agent.org/memory/>
             PREFIX fin: <http://fin-agent.org/ontology/>

@@ -30,8 +30,10 @@ class FinishEvaluator:
             for section in required_sections
         }
         sections_complete = all(section_states.values()) if required_sections else False
-        # Keep artifact-level condition only as compatibility shortcut when no required sections are defined.
-        artifact_shortcut = bool(self.belief_base.ask(artifact_spec.completion_condition))
+        # Evaluate artifact-level shortcut only when no required sections are defined.
+        artifact_shortcut = False
+        if not required_sections:
+            artifact_shortcut = bool(self.belief_base.ask(artifact_spec.completion_condition))
         return CompletionState(
             artifact_complete=sections_complete if required_sections else artifact_shortcut,
             section_states=section_states,

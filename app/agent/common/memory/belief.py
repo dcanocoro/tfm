@@ -36,7 +36,7 @@ class BeliefBase:
 
         # 2) Load World ABox
         try:
-            self.world_graph.parse(self.world_file, format="turtle")
+            self._parse_local_turtle(self.world_graph, self.world_file)
             logger.info(f"Loaded World Graph from {self.world_file}")
         except FileNotFoundError:
             logger.warning(f"World file {self.world_file} not found. Starting fresh.")
@@ -45,7 +45,7 @@ class BeliefBase:
 
         # 3) Load Workbench ABox
         try:
-            self.workbench_graph.parse(self.workbench_file, format="turtle")
+            self._parse_local_turtle(self.workbench_graph, self.workbench_file)
             logger.info(f"Loaded Workbench Graph from {self.workbench_file}")
         except FileNotFoundError:
             logger.warning(f"Workbench file {self.workbench_file} not found. Starting fresh.")
@@ -90,6 +90,12 @@ class BeliefBase:
 
         # Keep original behavior when none exist; parser will log the failure path.
         return str(candidate_paths[0]) if candidate_paths else configured_path
+
+    def _parse_local_turtle(self, graph: Graph, file_path: str) -> None:
+        path = pathlib.Path(file_path)
+        if not path.exists():
+            raise FileNotFoundError(file_path)
+        graph.parse(path.as_uri(), format="turtle")
 
     def get_session_uri(self) -> URIRef:
         return EX[f"Session_{self.session_id}"]
