@@ -149,7 +149,6 @@ class WorkbenchAPI:
         g.bind("ex", EX)
         g.add((context_uri, EX.activationGoalId, Literal(activation.goal_id)))
         g.add((context_uri, EX.activationSummary, Literal(activation.user_summary or "")))
-        g.add((context_uri, EX.activationAmbiguous, Literal(bool(activation.ambiguous), datatype=XSD.boolean)))
         g.add((context_uri, EX.activationConfidence, Literal(float(activation.confidence), datatype=XSD.decimal)))
         if activation.artifact_type:
             g.add((context_uri, EX.activationArtifactType, Literal(activation.artifact_type)))

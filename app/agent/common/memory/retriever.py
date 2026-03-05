@@ -93,13 +93,11 @@ class SemanticRetriever:
             "  \"artifact_type\": string | null,\n"
             "  \"user_summary\": string,\n"
             "  \"confidence\": number between 0 and 1,\n"
-            "  \"ambiguous\": boolean,\n"
             "  \"ambiguity_reason\": string | null\n"
             "}\n"
             "Rules:\n"
             "- If uncertain, use goal_id='AnswerUser'.\n"
             "- If a ticker/symbol is present, include params.ticker in uppercase.\n"
-            "- If user asks company explanation without ticker, set ambiguous=true.\n"
             "- Keep params minimal and only include explicit user constraints.\n"
             f"User Text: {safe_text}"
         )

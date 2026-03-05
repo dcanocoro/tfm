@@ -126,9 +126,7 @@ class SymbolicEngine:
         wb_api.set_goal_activation(activation)
         root_goal_params = {
             **(activation.params or {}),
-            **({"ambiguity_reason": activation.ambiguity_reason} if activation.ambiguity_reason else {}),
             "artifact_type": activation.artifact_type,
-            "ambiguous": bool(activation.ambiguous),
             "confidence": float(activation.confidence),
         }
         wb_api.replace_active_goals(

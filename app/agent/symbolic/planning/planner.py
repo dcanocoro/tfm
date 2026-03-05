@@ -71,17 +71,6 @@ class SymbolicPlanner:
                 planning_state=state,
             )
 
-        if bool((target.params or {}).get("ambiguous")):
-            return SymbolicPlanResult(
-                kind="ask_user",
-                answer=self._clarifying_question(target.params),
-                why=f"Target '{target.goal_id}' is marked ambiguous.",
-                policy_name="guardrail",
-                target_goal_id=target.goal_id,
-                planning_state=state,
-                target_goal=target,
-            )
-
         if state.artifact_spec is None:
             return SymbolicPlanResult(
                 kind="fail",
