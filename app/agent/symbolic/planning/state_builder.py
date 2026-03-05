@@ -35,8 +35,8 @@ class PlanningStateBuilder:
             control_facts=control_facts,
             params=params,
             intent_type=intent_type,
-            has_draft_answer=bool(control_facts.get("draftReady") is True),
-            has_final_answer=bool(control_facts.get("finalAnswerReady") is True),
+            has_draft_answer=bool((workbench_snapshot or {}).get("active_draft_exists") is True),
+            has_final_answer=bool((workbench_snapshot or {}).get("has_final_answer") is True),
         )
 
     def _active_root_goal(
@@ -72,5 +72,7 @@ class PlanningStateBuilder:
                 return artifact_state, spec
 
         goal_id = root_goal_spec.id if root_goal_spec else None
+        if root_goal_spec and not root_goal_spec.artifact_id:
+            return artifact_state, None
         requested_default = root_goal_spec.artifact_id if root_goal_spec else None
         return artifact_state, resolve_artifact_spec(goal_id, requested_default)

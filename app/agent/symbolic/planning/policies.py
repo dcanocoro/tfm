@@ -33,37 +33,7 @@ class PlannerPolicy(Protocol):
 
 
 class HeuristicPolicy:
-    """Deterministic baseline policy matching current symbolic behavior."""
-
-    PRIORITY_MAP: Dict[str, int] = {
-        "ExtractInvestorProfile": 100,
-        "FormulateStrategy": 90,
-        "ResolveFocusEntity": 85,
-        "BuildUniverse": 80,
-        "WebSearchCompany": 75,
-        "AnalyzeUniverse": 70,
-        "GenerateThesis": 60,
-        "AnswerDirectly": 68,
-        "ResearchTopic": 69,
-        "WebSearchGeneral": 62,
-        "DeepResearchTopic": 64,
-        "Synthesize": 72,
-        "StructureResponse": 67,
-        "FinalizeAnswer": 66,
-        "AskClarifyingQuestion": 10,
-    }
-
-    COST_PENALTY_MAP: Dict[str, int] = {
-        "AnswerDirectly": 0,
-        "Synthesize": 2,
-        "FinalizeAnswer": 1,
-        "StructureResponse": 1,
-        "ResearchTopic": 4,
-        "DeepResearchTopic": 5,
-        "WebSearchGeneral": 4,
-        "WebSearchCompany": 4,
-        "GenerateThesis": 6,
-    }
+    """Deterministic structural policy without domain-specific semantics."""
 
     def __init__(self, repetition_window: int = 6, repetition_penalty: int = 7) -> None:
         self.repetition_window = repetition_window
@@ -73,22 +43,24 @@ class HeuristicPolicy:
         recent = history[-self.repetition_window :]
         return sum(1 for executed in recent if executed == operator_id) * self.repetition_penalty
 
+    def _precondition_complexity(self, precondition: str) -> int:
+        if not precondition:
+            return 0
+        text = str(precondition)
+        return text.count("?") + text.count("FILTER") * 2 + text.count("OPTIONAL")
+
     def rank(
         self,
         candidate_operators: List[OperatorSpec],
         history: List[str],
-        operator_bias: List[str],
-    ) -> List[Tuple[int, int, str, OperatorSpec]]:
-        bias_set = set(operator_bias or [])
-        scored: List[Tuple[int, int, str, OperatorSpec]] = []
+    ) -> List[Tuple[int, int, int, str, OperatorSpec]]:
+        scored: List[Tuple[int, int, int, str, OperatorSpec]] = []
         for op in candidate_operators:
-            base = self.PRIORITY_MAP.get(op.id, 0)
-            bias_bonus = 18 if op.id in bias_set else 0
+            novelty = 1 if op.id not in history[-self.repetition_window :] else 0
             rep_penalty = self._repetition_penalty(op.id, history)
-            cost_penalty = self.COST_PENALTY_MAP.get(op.id, 0)
-            total = base + bias_bonus - rep_penalty - cost_penalty
-            scored.append((total, base, op.id, op))
-        scored.sort(reverse=True)
+            complexity = self._precondition_complexity(op.precondition)
+            scored.append((novelty, -rep_penalty, -complexity, op.id, op))
+        scored.sort(key=lambda item: (item[0], item[1], item[2], item[3]), reverse=True)
         return scored
 
     async def adecide(
@@ -101,16 +73,28 @@ class HeuristicPolicy:
             return PolicyDecision(kind="fail", why="No candidates available for heuristic policy.", policy_name="heuristic")
 
         history = context.get("execution_history") or []
-        operator_bias = context.get("operator_bias") or []
-        ranked = self.rank(candidate_operators, history=history, operator_bias=operator_bias)
-        selected = ranked[0][3]
+        ranked = self.rank(candidate_operators, history=history)
+        selected = ranked[0][4]
         return PolicyDecision(
             kind="action",
             operator_id=selected.id,
-            why=f"Heuristic score={ranked[0][0]} among {len(candidate_operators)} candidates.",
+            why=(
+                "Structural heuristic selected operator with "
+                f"novelty={ranked[0][0]}, repetition_penalty={-ranked[0][1]}, complexity={-ranked[0][2]}."
+            ),
             confidence=1.0,
             policy_name="heuristic",
-            raw_decision={"ranked": [{"operator_id": item[3].id, "score": item[0]} for item in ranked]},
+            raw_decision={
+                "ranked": [
+                    {
+                        "operator_id": item[4].id,
+                        "novelty": item[0],
+                        "repetition_penalty": -item[1],
+                        "precondition_complexity": -item[2],
+                    }
+                    for item in ranked
+                ]
+            },
         )
 
 
@@ -280,9 +264,8 @@ class CascadePolicy:
         ranked = self.ranker.rank(
             candidate_operators,
             history=context.get("execution_history") or [],
-            operator_bias=context.get("operator_bias") or [],
         )
-        top_candidates = [item[3] for item in ranked[: self.top_k]]
+        top_candidates = [item[4] for item in ranked[: self.top_k]]
         decision = await self.decider.adecide(target_goal, top_candidates, context)
         decision.raw_decision = {
             "top_k": [op.id for op in top_candidates],

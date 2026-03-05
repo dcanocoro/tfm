@@ -30,8 +30,8 @@ class WorkbenchSnapshotBuilder:
         snapshot.activation = self._fetch_goal_activation(context_uri)
         snapshot.latest_user_message = self._fetch_latest_user_message(context_uri)
         snapshot.control_facts = self._fetch_control_facts(context_uri)
-        snapshot.active_draft_exists = self._has_draft_response(snapshot.control_facts)
-        snapshot.has_final_answer, snapshot.active_response_type = self._fetch_final_answer_state(snapshot.control_facts)
+        snapshot.active_draft_exists = self._has_draft_response()
+        snapshot.has_final_answer, snapshot.active_response_type = self._fetch_final_answer_state()
         snapshot.active_artifact = self._fetch_active_artifact(context_uri)
         return snapshot
 
@@ -135,14 +135,17 @@ class WorkbenchSnapshotBuilder:
             return None
         return rows[0].get("text")
 
-    def _has_draft_response(self, control_facts: dict) -> bool:
-        return bool(control_facts.get("draftReady") is True)
+    def _has_draft_response(self) -> bool:
+        query = """
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        ASK {
+            ?d a fin:AgentResponse ;
+               fin:answerStatus "Draft" .
+        }
+        """
+        return bool(self.belief_base.ask(query, target="world"))
 
-    def _fetch_final_answer_state(self, control_facts: dict) -> tuple[bool, Optional[str]]:
-        has_final = bool(control_facts.get("finalAnswerReady") is True)
-        if not has_final:
-            return False, None
-
+    def _fetch_final_answer_state(self) -> tuple[bool, Optional[str]]:
         query = """
         PREFIX ex: <http://fin-agent.org/memory/>
         PREFIX fin: <http://fin-agent.org/ontology/>
@@ -156,7 +159,7 @@ class WorkbenchSnapshotBuilder:
         """
         rows = self.belief_base.select(query, target="world")
         if not rows:
-            return True, None
+            return False, None
         return True, rows[0].get("response_type")
 
     def _fetch_control_facts(self, context_uri: str) -> dict:
@@ -202,7 +205,7 @@ class WorkbenchSnapshotBuilder:
         query = f"""
         PREFIX ex: <http://fin-agent.org/memory/>
         PREFIX fin: <http://fin-agent.org/ontology/>
-        SELECT ?art ?type_id ?completion ?max_depth ?sec ?sec_id ?sec_label ?sec_required ?sec_status
+        SELECT ?art ?type_id ?completion ?max_depth ?sec ?sec_id ?sec_label ?sec_required ?sec_completion
         WHERE {{
             OPTIONAL {{
                 <{context_uri}> fin:activeArtifact ?art .
@@ -214,7 +217,7 @@ class WorkbenchSnapshotBuilder:
                     ?sec ex:sectionId ?sec_id ;
                          ex:sectionLabel ?sec_label ;
                          ex:sectionRequired ?sec_required ;
-                         ex:sectionStatus ?sec_status .
+                         ex:sectionCompletionCondition ?sec_completion .
                 }}
             }}
         }}
@@ -236,12 +239,14 @@ class WorkbenchSnapshotBuilder:
             if not sec_id or sec_id in seen:
                 continue
             required_raw = str(row.get("sec_required") or "false").strip().lower()
+            completion_condition = row.get("sec_completion")
+            is_complete = bool(self.belief_base.ask(completion_condition)) if completion_condition else False
             sections.append(
                 ArtifactSectionState(
                     id=sec_id,
                     label=row.get("sec_label") or sec_id,
                     required=required_raw in {"1", "true", "yes"},
-                    status=row.get("sec_status") or "pending",
+                    status="complete" if is_complete else "missing",
                 )
             )
             seen.add(sec_id)

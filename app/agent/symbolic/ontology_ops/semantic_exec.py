@@ -128,7 +128,6 @@ class SemanticExecutor:
                     extraction_mode=operator.extraction_mode,
                 )
                 self.belief_base.merge_graph(output_graph, target=merge_target)
-                self._apply_section_updates(operator, canonical_data)
                 self._write_control_fact(operator, run_id)
                 logger.info(
                     "Operator '%s' produced %d triples merged into %s graph.",
@@ -192,34 +191,6 @@ class SemanticExecutor:
                 operator.id,
                 exc,
             )
-
-    def _apply_section_updates(self, operator: OperatorSpec, canonical_data: Any) -> None:
-        output_key = operator.section_update_output_key
-        if not output_key:
-            return
-
-        entries = self._extract_section_entries(canonical_data, output_key)
-        for entry in entries:
-            section_id = entry.get("id")
-            status = entry.get("status")
-            if not section_id or status is None:
-                continue
-            self.workbench_api.update_section_status(str(section_id), str(status))
-
-    def _extract_section_entries(self, canonical_data: Any, output_key: str) -> List[Dict[str, Any]]:
-        if isinstance(canonical_data, dict):
-            value = canonical_data.get(output_key)
-            return value if isinstance(value, list) else []
-        if isinstance(canonical_data, list):
-            entries: List[Dict[str, Any]] = []
-            for item in canonical_data:
-                if not isinstance(item, dict):
-                    continue
-                value = item.get(output_key)
-                if isinstance(value, list):
-                    entries.extend(v for v in value if isinstance(v, dict))
-            return entries
-        return []
 
     def _has_meaningful_output(self, canonical_data: Any) -> bool:
         if canonical_data is None:

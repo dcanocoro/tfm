@@ -16,11 +16,11 @@ class BeliefBase:
         self.session_id = session_id
         
         # Define file paths
-        self.tbox_file = tbox_file
-        _ttl_dir = pathlib.Path(os.getenv("TTL_OUTPUT_DIR", "data/memory"))
+        self.tbox_file = self._resolve_tbox_path(tbox_file)
+        _ttl_dir = pathlib.Path(os.getenv("TTL_OUTPUT_DIR", "data/memory")).resolve()
         _ttl_dir.mkdir(parents=True, exist_ok=True)
-        self.world_file = str(_ttl_dir / f"world_{session_id}.ttl")
-        self.workbench_file = str(_ttl_dir / f"workbench_{session_id}.ttl")
+        self.world_file = (_ttl_dir / f"world_{session_id}.ttl").resolve().as_posix()
+        self.workbench_file = (_ttl_dir / f"workbench_{session_id}.ttl").resolve().as_posix()
         
         # Initialize graphs
         self.tbox_graph = Graph()
@@ -67,6 +67,29 @@ class BeliefBase:
         g.bind("owl", OWL)
         g.bind("rdfs", RDFS)
         g.bind("xsd", XSD)
+
+    def _resolve_tbox_path(self, configured_path: str) -> str:
+        candidate_paths = []
+        if configured_path:
+            candidate_paths.append(pathlib.Path(configured_path))
+        # Preferred current layout in this repository.
+        candidate_paths.append(pathlib.Path("app/agent/symbolic/ontology_ops/ontology_v0.ttl"))
+        # Legacy location (kept for backwards compatibility).
+        candidate_paths.append(pathlib.Path("app/agent/symbolic/ontology_v0.ttl"))
+
+        base_dir = pathlib.Path(__file__).resolve().parents[3]
+        resolved_candidates = []
+        for candidate in candidate_paths:
+            resolved_candidates.append(candidate)
+            if not candidate.is_absolute():
+                resolved_candidates.append((base_dir / candidate).resolve())
+
+        for path in resolved_candidates:
+            if path.exists():
+                return str(path)
+
+        # Keep original behavior when none exist; parser will log the failure path.
+        return str(candidate_paths[0]) if candidate_paths else configured_path
 
     def get_session_uri(self) -> URIRef:
         return EX[f"Session_{self.session_id}"]

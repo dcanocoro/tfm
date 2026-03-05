@@ -15,19 +15,12 @@ from app.agent.symbolic.ontology_ops.namespaces import EX, FIN
 logger = logging.getLogger(__name__)
 
 CONTROL_FACT_PREDICATES = [
-    EX.profileReady,
-    EX.strategyReady,
-    EX.universePopulated,
-    EX.initialSearchReady,
-    EX.refinementSearchReady,
-    EX.companySearchReady,
-    EX.searchResultsReady,
-    EX.metricsReady,
-    EX.draftReady,
-    EX.sectionsStructured,
     EX.finalAnswerReady,
-    EX.thesisReady,
     EX.awaitingUserInput,
+    EX.ambiguous,
+    EX.needsUserInput,
+    EX.toolFailed,
+    EX.rateLimited,
     EX.lastPlannerDecision,
     EX.lastTargetGoal,
 ]
@@ -421,24 +414,7 @@ class WorkbenchAPI:
             g.add((sec_uri, EX.sectionId, Literal(section.id)))
             g.add((sec_uri, EX.sectionLabel, Literal(section.label)))
             g.add((sec_uri, EX.sectionRequired, Literal(bool(section.required), datatype=XSD.boolean)))
-            g.add((sec_uri, EX.sectionStatus, Literal("pending")))
+            g.add((sec_uri, EX.sectionCompletionCondition, Literal(section.completion_condition)))
 
         self.belief_base.merge_graph(g, target="workbench")
         logger.info("Set active artifact for session=%s artifact=%s", self.session_id, spec.id)
-
-    def update_section_status(self, section_id: str, status: str) -> None:
-        """Updates a section state using deterministic section URI in workbench."""
-        if not section_id:
-            return
-
-        section_uri = EX[f"ArtifactSection_{section_id}"]
-        status_literal = Literal(str(status)).n3()
-        self.belief_base.update(
-            f"""
-            PREFIX ex: <{EX}>
-            DELETE {{ <{section_uri}> ex:sectionStatus ?old }}
-            INSERT {{ <{section_uri}> ex:sectionStatus {status_literal} }}
-            WHERE  {{ OPTIONAL {{ <{section_uri}> ex:sectionStatus ?old }} }}
-            """,
-            target="workbench",
-        )

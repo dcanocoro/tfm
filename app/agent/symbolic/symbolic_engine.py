@@ -150,6 +150,13 @@ class SymbolicEngine:
 
             # a. Planning
             execution_history = self._build_execution_history(state)
+            logger.info(
+                "Planning context session=%s step=%d history_len=%d history_tail=%s",
+                session_id,
+                steps,
+                len(execution_history),
+                execution_history[-8:],
+            )
             planning_state = planning_state_builder.build(state.workbench_snapshot, execution_history)
             plan_result = await planner.aplan(planning_state=planning_state)
 
@@ -216,6 +223,15 @@ class SymbolicEngine:
 
                 try:
                     result_text = await semantic_executor.execute_operator(op)
+                    if self._is_semantic_error_result(result_text):
+                        error_msg = (
+                            f"Semantic execution returned error-like result for operator '{op.id}': "
+                            f"{result_text}"
+                        )
+                        logger.error(error_msg)
+                        transition_applier.apply("fail", plan_result.planning_state or planning_state, plan_result.target_goal)
+                        yield ErrorEvent(error=error_msg).to_event().to_sse()
+                        return
                     yield ToolEnd(tool_id=tool_id, tool_name=op.tool_name, result=result_text[:200]).to_event().to_sse()
 
                     state.ledger.append(
@@ -244,11 +260,34 @@ class SymbolicEngine:
         yield ErrorEvent(error="Max steps reached in Symbolic Engine").to_event().to_sse()
 
     def _build_execution_history(self, state: AgentState) -> List[str]:
+        # Keep only the execution tail since the latest terminal planner step.
+        # This avoids carrying stale history across independent user turns.
+        terminal_markers = {"finish", "ask_user", "fail"}
+        start_idx = 0
+        for idx, step in enumerate(state.ledger):
+            if (step.action.tool_name or "").strip() in terminal_markers:
+                start_idx = idx + 1
+
         history: List[str] = []
-        for step in state.ledger:
+        for step in state.ledger[start_idx:]:
             operator_id = (step.action.tool_args or {}).get("operator")
             if operator_id:
                 history.append(str(operator_id))
             elif step.action.tool_name:
                 history.append(str(step.action.tool_name))
         return history
+
+    def _is_semantic_error_result(self, result_text: Any) -> bool:
+        if not isinstance(result_text, str):
+            return False
+        lowered = result_text.strip().lower()
+        error_prefixes = (
+            "binding error:",
+            "tool error:",
+            "lifting error:",
+            "validation error:",
+            "extraction error:",
+            "error executing ",
+            "error: tool ",
+        )
+        return lowered.startswith(error_prefixes)

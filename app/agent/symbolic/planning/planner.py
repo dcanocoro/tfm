@@ -82,6 +82,17 @@ class SymbolicPlanner:
                 target_goal=target,
             )
 
+        if state.artifact_spec is None:
+            return SymbolicPlanResult(
+                kind="fail",
+                answer=f"No artifact is bound to goal '{target.goal_id}'.",
+                why="Emergent mode requires goal.artifact_id.",
+                policy_name="guardrail",
+                target_goal_id=target.goal_id,
+                planning_state=state,
+                target_goal=target,
+            )
+
         if self.finish_evaluator.is_finished(state):
             return SymbolicPlanResult(
                 kind="finish",
@@ -92,7 +103,7 @@ class SymbolicPlanner:
                 target_goal=target,
             )
 
-        candidates = self.candidate_selector.select(target, state)
+        candidates = self.candidate_selector.select(target, state, artifact_complete=False)
         if not candidates:
             return SymbolicPlanResult(
                 kind="ask_user",
@@ -106,9 +117,10 @@ class SymbolicPlanner:
 
         policy_context = {
             "execution_history": state.execution_history,
-            "operator_bias": list(target.spec.operator_bias),
             "artifact_id": state.artifact_spec.id if state.artifact_spec else None,
             "intent_type": state.intent_type,
+            "has_draft_answer": state.has_draft_answer,
+            "has_final_answer": state.has_final_answer,
         }
         policy_decision = await self.policy.adecide(
             target_goal=self._target_to_policy_payload(target),

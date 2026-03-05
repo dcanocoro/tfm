@@ -96,9 +96,6 @@ class OperatorSpec(BaseModel):
     control_effect: Optional["ControlFact"] = None
     """Optional control-layer fact to write in workbench when operator completes successfully."""
 
-    section_update_output_key: Optional[str] = None
-    """Optional output key containing section status updates to persist directly in workbench."""
-
     expected_effects: List[str] = Field(default_factory=list)
     """Optional textual effects to help learned/LLM policies choose better actions."""
 
@@ -109,11 +106,8 @@ class GoalSpec(BaseModel):
     """Minimal declarative goal contract."""
     id: str
     description: str
-    artifact_id: Optional[str] = None
-    condition: str
-    operator_bias: List[str] = Field(default_factory=list)
-    subgoals: List[str] = Field(default_factory=list)
-    condition_template: Optional[str] = None
+    artifact_id: str
+    condition: Optional[str] = None
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
     @property
@@ -128,6 +122,7 @@ class ArtifactSectionSpec(BaseModel):
     label: str
     required: bool = True
     description: Optional[str] = None
+    completion_condition: str
 
 
 class ArtifactSpec(BaseModel):
@@ -137,7 +132,6 @@ class ArtifactSpec(BaseModel):
     sections: List[ArtifactSectionSpec] = Field(default_factory=list)
     completion_condition: str
     result_query: str
-    operator_bias: List[str] = Field(default_factory=list)
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
     @property

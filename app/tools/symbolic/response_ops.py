@@ -26,15 +26,14 @@ def _parse_sections_spec(sections_spec: Optional[str]) -> List[Dict[str, Any]]:
     sections: List[Dict[str, Any]] = []
     for chunk in str(sections_spec).split(" || "):
         parts = chunk.split("::")
-        if len(parts) < 4:
+        if len(parts) < 3:
             continue
-        sec_id, label, required_raw, status = parts[0], parts[1], parts[2], parts[3]
+        sec_id, label, required_raw = parts[0], parts[1], parts[2]
         sections.append(
             {
                 "id": sec_id.strip(),
                 "label": label.strip() or sec_id.strip(),
                 "required": str(required_raw).strip().lower() in {"1", "true", "yes"},
-                "status": status.strip() or "pending",
             }
         )
     return sections
@@ -82,34 +81,6 @@ def _infer_section_updates(content: str, sections: List[Dict[str, Any]]) -> List
     return updates
 
 
-def _apply_section_updates(ctx: Optional[ToolContext], updates: List[Dict[str, str]]) -> None:
-    if not ctx or not ctx.belief_base or not updates:
-        return
-    for item in updates:
-        sec_id = str(item.get("id") or "").strip()
-        status = str(item.get("status") or "").strip().lower()
-        if not sec_id or status not in {"pending", "filled"}:
-            continue
-        safe_id = sec_id.replace('"', '\\"')
-        safe_status = status.replace('"', '\\"')
-        ctx.belief_base.update(
-            f"""
-            PREFIX ex: <http://fin-agent.org/memory/>
-            PREFIX fin: <http://fin-agent.org/ontology/>
-            DELETE {{ ?sec ex:sectionStatus ?old }}
-            INSERT {{ ?sec ex:sectionStatus "{safe_status}" }}
-            WHERE {{
-                ?s a ex:Session ; ex:hasDeliberativeContext ?ctx .
-                ?ctx fin:activeArtifact ?art .
-                ?art ex:hasSection ?sec .
-                ?sec ex:sectionId "{safe_id}" .
-                OPTIONAL {{ ?sec ex:sectionStatus ?old }}
-            }}
-            """,
-            target="workbench",
-        )
-
-
 def answer_directly(
     user_text: str,
     goal_type: Optional[str] = None,
@@ -140,9 +111,6 @@ def answer_directly(
         ],
         ctx=ctx,
     ).strip()
-
-    updates = _infer_section_updates(content, sections)
-    _apply_section_updates(ctx, updates)
 
     return {
         "content": content,
@@ -328,9 +296,6 @@ def synthesize_answer(
         ctx=ctx,
     ).strip()
 
-    updates = _infer_section_updates(content, sections)
-    _apply_section_updates(ctx, updates)
-
     return {
         "content": content,
         "status": "Draft",
@@ -339,7 +304,6 @@ def synthesize_answer(
             artifact_type=resolved_artifact,
             fallback=response_type or parsed_params.get("response_type"),
         ),
-        "sections_updated": updates,
     }
 
 
@@ -388,8 +352,6 @@ def structure_response(
 
     if not updates:
         updates = _infer_section_updates(content, sections)
-    _apply_section_updates(ctx, updates)
-
     if sections and not any(label.lower() in content.lower() for label in section_labels):
         rebuilt: List[str] = []
         for section in sections:
@@ -402,7 +364,6 @@ def structure_response(
         "content": content.strip(),
         "status": "Draft",
         "response_type": response_type,
-        "sections_updated": updates,
     }
 
 

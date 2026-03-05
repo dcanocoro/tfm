@@ -21,7 +21,7 @@ class ArtifactSectionState(BaseModel):
     id: str
     label: str
     required: bool = True
-    status: str = "pending"
+    status: str = "missing"
 
 
 class ActiveArtifact(BaseModel):
