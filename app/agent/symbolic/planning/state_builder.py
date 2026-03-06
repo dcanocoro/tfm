@@ -17,11 +17,11 @@ class PlanningStateBuilder:
     def build(
         self,
         workbench_snapshot: Optional[Dict[str, Any]],
-        execution_history: Optional[List[str]],
     ) -> PlanningState:
         root_goal, root_goal_spec = self._active_root_goal(workbench_snapshot)
         artifact_state, artifact_spec = self._active_artifact(workbench_snapshot, root_goal_spec)
         control_facts = dict((workbench_snapshot or {}).get("control_facts") or {})
+        execution_history = list((workbench_snapshot or {}).get("execution_history") or [])
         params = dict((root_goal or {}).get("params") or {})
         activation = (workbench_snapshot or {}).get("activation") or {}
         intent_type = activation.get("goal_id") or (root_goal or {}).get("goal_type")

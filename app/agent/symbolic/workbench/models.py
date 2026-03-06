@@ -52,3 +52,4 @@ class WorkbenchSnapshot(BaseModel):
     active_draft_exists: bool = False
     active_artifact: Optional[ActiveArtifact] = None
     control_facts: Dict[str, Any] = Field(default_factory=dict)
+    execution_history: List[str] = Field(default_factory=list)

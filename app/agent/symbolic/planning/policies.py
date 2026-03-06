@@ -114,6 +114,7 @@ class LLMPolicy:
         target_id = (target_goal or {}).get("goal_id")
         intent = context.get("intent_type") or "UnknownIntent"
         history = context.get("execution_history") or []
+        candidate_ids = [op.id for op in candidate_operators]
         operators_payload = [
             {
                 "id": op.id,
@@ -124,27 +125,46 @@ class LLMPolicy:
             }
             for op in candidate_operators
         ]
+
         system = (
-            "You are a symbolic planning policy. Choose only among candidate operators.\n"
-            "Return JSON: {kind, operator_id, confidence, why}.\n"
-            "Rules:\n"
-            "1) Prefer kind='action'.\n"
-            "2) operator_id must be one candidate id when kind='action'.\n"
-            "3) Use kind='ask_user' only when context is clearly missing.\n"
-            "4) Use kind='finish' only when there is a delivered/final answer already.\n"
+            "You are a symbolic planning policy for a neurosymbolic agent.\n"
+            "Your ONLY job is to select which operator to execute next.\n\n"
+            "## Output format\n"
+            "Return a single JSON object with exactly these fields:\n"
+            "  kind        : string, one of: action | finish | fail\n"
+            "  operator_id : string, the id of the selected operator (required when kind=action)\n"
+            "  confidence  : float between 0.0 and 1.0\n"
+            "  why         : string, one sentence explaining the choice\n\n"
+            "## Hard rules — never violate these\n"
+            "1. If `candidates` is non-empty, kind MUST be 'action'. "
+            "   Never return 'ask_user' or 'fail' when there are candidates available.\n"
+            "2. When kind='action', operator_id MUST be exactly one of the ids "
+            "   listed in `candidates`. Any other value is invalid.\n"
+            "3. kind='finish' is only valid when execution_history_tail shows "
+            "   a delivered answer already exists. Do not use it speculatively.\n"
+            "4. kind='fail' is only valid when candidates is empty and "
+            "   finish is not warranted.\n"
+            "5. Never invent operator ids. Use only the ids provided in `candidates`.\n\n"
+            "## Selection criteria (when multiple candidates exist)\n"
+            "- Prefer operators with tags ['entity-focused'] when the goal params "
+            "  contain a ticker or entity.\n"
+            "- Prefer operators NOT present in execution_history_tail (novelty).\n"
+            "- Prefer operators whose expected_effects directly advance the goal.\n"
         )
+
         user = json.dumps(
             {
                 "target_goal_id": target_id,
                 "intent_type": intent,
                 "execution_history_tail": history[-8:],
                 "candidates": operators_payload,
+                "candidate_ids": candidate_ids,  # repeated explicitly to reduce hallucination
             },
             ensure_ascii=True,
         )
         return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
-    def _parse(self, raw: str) -> PolicyDecision:
+    def _parse(self, raw: str, candidate_ids: set[str]) -> PolicyDecision:
         try:
             data = json.loads(raw or "{}")
         except Exception:
@@ -158,6 +178,26 @@ class LLMPolicy:
         kind = str(data.get("kind") or "fail")
         if kind not in {"action", "ask_user", "finish", "fail"}:
             kind = "fail"
+
+        operator_id = data.get("operator_id")
+
+        # Guard: ask_user is never valid from LLMPolicy — FallbackPolicy handles escalation
+        if kind == "ask_user":
+            logger.warning(
+                "LLMPolicy returned ask_user — coercing to fail so FallbackPolicy escalates. "
+                "Raw decision: %s", data
+            )
+            kind = "fail"
+
+        # Guard: action with invalid or missing operator_id
+        if kind == "action" and (not operator_id or operator_id not in candidate_ids):
+            logger.warning(
+                "LLMPolicy returned action with invalid operator_id='%s'. "
+                "Valid candidates: %s. Coercing to fail.", operator_id, candidate_ids
+            )
+            kind = "fail"
+            operator_id = None
+
         confidence = data.get("confidence")
         try:
             confidence = float(confidence) if confidence is not None else None
@@ -166,7 +206,7 @@ class LLMPolicy:
 
         return PolicyDecision(
             kind=kind,
-            operator_id=data.get("operator_id"),
+            operator_id=operator_id,
             answer=data.get("answer"),
             why=str(data.get("why") or "LLM decision."),
             confidence=confidence,
@@ -181,7 +221,13 @@ class LLMPolicy:
         context: Dict[str, Any],
     ) -> PolicyDecision:
         if not self.llm_client:
-            return PolicyDecision(kind="fail", why="LLM client not configured.", policy_name="llm")
+            return PolicyDecision(
+                kind="fail",
+                why="LLM client not configured.",
+                policy_name="llm",
+            )
+
+        candidate_ids = {op.id for op in candidate_operators}
 
         try:
             response = await self.llm_client.achat(
@@ -189,8 +235,12 @@ class LLMPolicy:
                 response_format={"type": "json_object"},
             )
             content = response["message"].content
-            decision = self._parse(content)
+            decision = self._parse(content, candidate_ids)
             if decision.confidence is not None and decision.confidence < self.min_confidence:
+                logger.info(
+                    "LLMPolicy low confidence=%.2f for operator='%s' — FallbackPolicy may escalate.",
+                    decision.confidence, decision.operator_id,
+                )
                 decision.why = f"{decision.why} (low confidence={decision.confidence:.2f})"
             return decision
         except Exception as exc:

@@ -298,12 +298,13 @@ class WorkbenchAPI:
         self.belief_base.update(
             f"""
             PREFIX fin: <{FIN}>
+            PREFIX ex: <{EX}>
             DELETE {{
                 ?owner ?link ?content .
                 ?content ?p ?o .
             }}
             WHERE {{
-                VALUES ?contentClass {{ fin:AgentResponse fin:NewsItem fin:Question }}
+                VALUES ?contentClass {{ fin:AgentResponse fin:NewsItem fin:Question ex:ExecutionStep }}
                 ?content a ?contentClass .
                 OPTIONAL {{ ?content ?p ?o }}
                 OPTIONAL {{ ?owner ?link ?content }}
@@ -312,9 +313,41 @@ class WorkbenchAPI:
             target="workbench",
         )
         logger.info(
-            "Cleared rich content classes from workbench for session=%s (AgentResponse, NewsItem, Question)",
+            "Cleared rich content classes from workbench for session=%s (AgentResponse, NewsItem, Question, ExecutionStep)",
             self.session_id,
         )
+
+    def append_execution_step(self, operator_id: str) -> None:
+        """Appends an executed operator ID to the execution log in workbench."""
+        if not operator_id:
+            return
+        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
+        step_uri = EX[f"ExecStep_{self.session_id}_{uuid.uuid4().hex[:8]}"]
+
+        g = Graph()
+        g.bind("ex", EX)
+        g.bind("fin", FIN)
+        g.add((step_uri, RDF.type, EX.ExecutionStep))
+        g.add((step_uri, EX.operatorId, Literal(str(operator_id))))
+        g.add((step_uri, EX.stepIndex, Literal(self._next_step_index(), datatype=XSD.integer)))
+        g.add((step_uri, FIN.createdAt, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
+        g.add((context_uri, EX.hasExecutionStep, step_uri))
+        self.belief_base.merge_graph(g, target="workbench")
+
+    def read_execution_history(self) -> List[str]:
+        """Returns ordered list of executed operator IDs for this session."""
+        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
+        query = f"""
+            PREFIX ex: <{EX}>
+            SELECT ?operator_id ?idx WHERE {{
+                <{context_uri}> ex:hasExecutionStep ?step .
+                ?step ex:operatorId ?operator_id ;
+                      ex:stepIndex ?idx .
+            }}
+            ORDER BY ASC(?idx)
+        """
+        rows = self.belief_base.select(query, target="workbench")
+        return [str(row["operator_id"]) for row in rows if row.get("operator_id")]
 
     def _to_rdf_literal(self, value: Any) -> Literal:
         if isinstance(value, bool):
@@ -374,6 +407,26 @@ class WorkbenchAPI:
         if lowered in {"true", "false"}:
             return lowered == "true"
         return normalized
+
+    def _next_step_index(self) -> int:
+        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
+        query = f"""
+            PREFIX ex: <{EX}>
+            SELECT (MAX(?idx) AS ?max_idx) WHERE {{
+                <{context_uri}> ex:hasExecutionStep ?step .
+                ?step ex:stepIndex ?idx .
+            }}
+        """
+        rows = self.belief_base.select(query, target="workbench")
+        if not rows:
+            return 0
+        raw = rows[0].get("max_idx")
+        if raw in (None, ""):
+            return 0
+        try:
+            return int(float(str(raw))) + 1
+        except Exception:
+            return 0
 
     def set_active_artifact(self, goal_id: str, artifact_type: str | None) -> None:
         spec = resolve_artifact_spec(goal_id, artifact_type)

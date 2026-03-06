@@ -9,7 +9,6 @@ from pydantic import BaseModel
 from typing import Any
 from app.utils.logging.logger import get_logger
 from app.db.session import get_db
-from app.agent.common.memory.state import AgentState, StepResult
 from app.agent.neural.llm_planner import LLMPlanner
 from app.agent.common.executor import ToolExecutor
 from app.agent.neural.react_engine import ExecutionEngine
@@ -108,14 +107,24 @@ async def chat(req: ChatRequest, db: Session = Depends(get_db)):
             try:
                 # 3. Run Engine (Async Stream)
                 # Both engines must support astream_loop with compatible signature
-                async for event_sse in active_engine.astream_loop(state, recorder):
-                    yield event_sse
+                if state.mode == "research":
+                    async for event_sse in active_engine.astream_loop(
+                        user_input=state.input,
+                        session_id=state.session_id,
+                        recorder=recorder,
+                    ):
+                        yield event_sse
+                else:
+                    async for event_sse in active_engine.astream_loop(state, recorder):
+                        yield event_sse
 
                 # Success
                 recorder.end_trace(status="success")
 
                 # Extract final answer from ledger
-                if state.ledger and state.ledger[-1].action.tool_name == "finish":
+                if state.mode == "research" and getattr(active_engine, "last_answer", None):
+                    final_answer = str(getattr(active_engine, "last_answer"))
+                elif state.ledger and state.ledger[-1].action.tool_name == "finish":
                     final_answer = state.ledger[-1].result
                 else:
                     final_answer = "Stream ended without finish."

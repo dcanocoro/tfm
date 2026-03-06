@@ -118,6 +118,7 @@ class SemanticExecutor:
                             extraction_mode=operator.extraction_mode,
                         )
                         self.belief_base.merge_graph(output_graph, target="workbench")
+                        self._append_execution_step(operator.id)
                         return (
                             f"Extraction failed for '{operator.id}'. "
                             f"Raw data ({len(output_graph)} triples) sent to workbench."
@@ -139,6 +140,7 @@ class SemanticExecutor:
                 self.belief_base.merge_graph(output_graph, target=merge_target)
                 self._write_control_fact(operator, run_id)
                 self._clear_tool_failed()
+                self._append_execution_step(operator.id)
                 logger.info(
                     "Operator '%s' produced %d triples merged into %s graph.",
                     operator.id, len(output_graph), merge_target,
@@ -158,6 +160,7 @@ class SemanticExecutor:
                     )
                     if self._has_meaningful_output(canonical_data):
                         self._write_control_fact(operator, run_id, override_value="partial")
+                    self._append_execution_step(operator.id)
                     return (
                         f"Lifted to workbench due to validation errors: {errors_str}"
                     )
@@ -208,6 +211,16 @@ class SemanticExecutor:
             self.workbench_api.write_control_fact(predicate="ex:toolFailed", value=True)
         except Exception:
             pass
+
+    def _append_execution_step(self, operator_id: str) -> None:
+        try:
+            self.workbench_api.append_execution_step(operator_id)
+        except Exception as exc:
+            logger.warning(
+                "Execution step write failed for operator '%s': %s",
+                operator_id,
+                exc,
+            )
 
     def _clear_tool_failed(self) -> None:
         try:

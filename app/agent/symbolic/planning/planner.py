@@ -60,7 +60,13 @@ class SymbolicPlanner:
         workbench_snapshot: Optional[Dict[str, Any]] = None,
         execution_history: Optional[List[str]] = None,
     ) -> SymbolicPlanResult:
-        state = planning_state or self.state_builder.build(workbench_snapshot, execution_history)
+        if planning_state is not None:
+            state = planning_state
+        else:
+            snapshot = dict(workbench_snapshot or {})
+            if execution_history is not None and "execution_history" not in snapshot:
+                snapshot["execution_history"] = list(execution_history)
+            state = self.state_builder.build(snapshot)
         target = self.focus_resolver.resolve(state)
         if not target:
             return SymbolicPlanResult(

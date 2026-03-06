@@ -30,6 +30,7 @@ class WorkbenchSnapshotBuilder:
         snapshot.activation = self._fetch_goal_activation(context_uri)
         snapshot.latest_user_message = self._fetch_latest_user_message(context_uri)
         snapshot.control_facts = self._fetch_control_facts(context_uri)
+        snapshot.execution_history = self._fetch_execution_history(context_uri)
         snapshot.active_draft_exists = self._has_draft_response()
         snapshot.has_final_answer, snapshot.active_response_type = self._fetch_final_answer_state()
         snapshot.active_artifact = self._fetch_active_artifact(context_uri)
@@ -265,3 +266,21 @@ class WorkbenchSnapshotBuilder:
             max_depth_hint=max_depth_value,
             sections=sections,
         )
+
+    def _fetch_execution_history(self, context_uri: str) -> List[str]:
+        query = f"""
+        PREFIX ex: <http://fin-agent.org/memory/>
+        SELECT ?operator_id ?idx WHERE {{
+            <{context_uri}> ex:hasExecutionStep ?step .
+            ?step ex:operatorId ?operator_id ;
+                  ex:stepIndex ?idx .
+        }}
+        ORDER BY ASC(?idx)
+        """
+        rows = self.belief_base.select(query, target="workbench")
+        history: List[str] = []
+        for row in rows:
+            op_id = row.get("operator_id")
+            if op_id:
+                history.append(str(op_id))
+        return history

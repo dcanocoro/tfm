@@ -2,11 +2,10 @@
 
 import asyncio
 import logging
-from typing import Any, AsyncIterator, List
+from typing import Any, AsyncIterator, Optional
 
 from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.common.memory.state import Action, AgentState, StepResult
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.agent.symbolic.knowledge_model import GoalActivation, resolve_artifact_spec
 from app.agent.symbolic.planning import (
@@ -42,11 +41,20 @@ class SymbolicEngine:
         self.retriever = retriever
         self.tool_executor = tool_executor
         self.max_steps = max_steps
+        self.last_answer: Optional[str] = None
+        self.last_terminal_kind: Optional[str] = None
 
-    async def astream_loop(self, state: AgentState, recorder: Any = None) -> AsyncIterator[str]:
+    async def astream_loop(
+        self,
+        user_input: str,
+        session_id: Optional[str] = None,
+        recorder: Any = None,
+    ) -> AsyncIterator[str]:
         # 1. Session and Belief Base Initialization
-        session_id = state.session_id or "default"
+        session_id = session_id or "default"
         steps = 0
+        self.last_answer = None
+        self.last_terminal_kind = None
 
         belief_base = BeliefBase(session_id=session_id)
         wb_api = WorkbenchAPI(belief_base)
@@ -104,19 +112,19 @@ class SymbolicEngine:
         yield StatusUpdate(status="Simbolic Engine Started...", step=0).to_event().to_sse()
 
         # 7. User Input Processing
-        if state.input:
-            wb_api.set_latest_user_message(state.input)
+        if user_input:
+            wb_api.set_latest_user_message(user_input)
 
         # 8. Goal Activation (Retrieval or Fallback)
         activation = await asyncio.to_thread(
             self.retriever.activate_goal_from_input,
-            state.input,
+            user_input,
             recorder,
         )
         if not activation:
             activation = GoalActivation(
                 goal_id="AnswerUser",
-                user_summary=(state.input or "")[:200],
+                user_summary=(user_input or "")[:200],
                 confidence=0.5,
             )
         resolved_artifact = resolve_artifact_spec(activation.goal_id, activation.artifact_type)
@@ -134,12 +142,12 @@ class SymbolicEngine:
         wb_api.replace_active_goals(
             [(activation.goal_id, 1.0, root_goal_params)],
         )
-        state.intent = activation.model_dump()
 
         # 10. Initial Snapshot
+        workbench_snapshot = None
         try:
             snapshot = wb_builder.build()
-            state.workbench_snapshot = snapshot.model_dump()
+            workbench_snapshot = snapshot.model_dump()
         except Exception as exc:
             logger.error("Failed to build initial workbench snapshot: %s", exc)
 
@@ -149,7 +157,9 @@ class SymbolicEngine:
             yield StatusUpdate(status=f"Planificando paso {steps}...", step=steps).to_event().to_sse()
 
             # a. Planning
-            execution_history = self._build_execution_history(state)
+            execution_history = wb_api.read_execution_history()
+            if isinstance(workbench_snapshot, dict):
+                workbench_snapshot["execution_history"] = execution_history
             logger.info(
                 "Planning context session=%s step=%d history_len=%d history_tail=%s",
                 session_id,
@@ -157,7 +167,7 @@ class SymbolicEngine:
                 len(execution_history),
                 execution_history[-8:],
             )
-            planning_state = planning_state_builder.build(state.workbench_snapshot, execution_history)
+            planning_state = planning_state_builder.build(workbench_snapshot)
             plan_result = await planner.aplan(planning_state=planning_state)
 
             selected_op_id = plan_result.selected_operator.id if plan_result.selected_operator else "None"
@@ -185,32 +195,23 @@ class SymbolicEngine:
             if plan_result.kind == "finish":
                 final_answer = artifact_presenter.render(plan_result.planning_state.artifact_spec if plan_result.planning_state else None)
                 transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
+                self.last_answer = final_answer
+                self.last_terminal_kind = "finish"
                 yield AnswerFinal(answer=final_answer).to_event().to_sse()
-                state.ledger.append(
-                    StepResult(
-                        action=Action(tool_name="finish", tool_args={}),
-                        result=final_answer,
-                        rationale="Symbolic goals met",
-                    )
-                )
                 return
 
             if plan_result.kind == "ask_user":
                 answer = plan_result.answer or "Necesito mas contexto para continuar."
                 transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
+                self.last_answer = answer
+                self.last_terminal_kind = "ask_user"
                 yield AnswerFinal(answer=answer).to_event().to_sse()
-                state.ledger.append(
-                    StepResult(
-                        action=Action(tool_name="ask_user", tool_args={}),
-                        result=answer,
-                        rationale=plan_result.why,
-                    )
-                )
                 return
 
             if plan_result.kind == "fail":
                 error_msg = f"Cannot proceed: {plan_result.answer}"
                 transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
+                self.last_terminal_kind = "fail"
                 yield ErrorEvent(error=error_msg).to_event().to_sse()
                 return
 
@@ -230,52 +231,30 @@ class SymbolicEngine:
                         )
                         logger.error(error_msg)
                         transition_applier.apply("fail", plan_result.planning_state or planning_state, plan_result.target_goal)
+                        self.last_terminal_kind = "fail"
                         yield ErrorEvent(error=error_msg).to_event().to_sse()
                         return
                     yield ToolEnd(tool_id=tool_id, tool_name=op.tool_name, result=result_text[:200]).to_event().to_sse()
 
-                    state.ledger.append(
-                        StepResult(
-                            action=Action(tool_name=op.tool_name, tool_args={"operator": op.id}),
-                            result=result_text,
-                            rationale=f"Executed {op.id}",
-                        )
-                    )
                     transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
                 except Exception as exc:
                     logger.error("Semantic execution error: %s", exc)
+                    self.last_terminal_kind = "fail"
                     yield ErrorEvent(error=str(exc)).to_event().to_sse()
                     return
 
                 # d. Snapshot Update after Execution
                 try:
                     snapshot = wb_builder.build()
-                    state.workbench_snapshot = snapshot.model_dump()
+                    workbench_snapshot = snapshot.model_dump()
                 except Exception as exc:
                     logger.error("Failed to update workbench snapshot: %s", exc)
             else:
                 yield ErrorEvent(error="Unknown planner state").to_event().to_sse()
                 return
 
+        self.last_terminal_kind = "fail"
         yield ErrorEvent(error="Max steps reached in Symbolic Engine").to_event().to_sse()
-
-    def _build_execution_history(self, state: AgentState) -> List[str]:
-        # Keep only the execution tail since the latest terminal planner step.
-        # This avoids carrying stale history across independent user turns.
-        terminal_markers = {"finish", "ask_user", "fail"}
-        start_idx = 0
-        for idx, step in enumerate(state.ledger):
-            if (step.action.tool_name or "").strip() in terminal_markers:
-                start_idx = idx + 1
-
-        history: List[str] = []
-        for step in state.ledger[start_idx:]:
-            operator_id = (step.action.tool_args or {}).get("operator")
-            if operator_id:
-                history.append(str(operator_id))
-            elif step.action.tool_name:
-                history.append(str(step.action.tool_name))
-        return history
 
     def _is_semantic_error_result(self, result_text: Any) -> bool:
         if not isinstance(result_text, str):
