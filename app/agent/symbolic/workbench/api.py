@@ -199,6 +199,9 @@ class WorkbenchAPI:
                 ticker = params.get("ticker")
                 if ticker:
                     g.add((goal_uri, EX.focusTicker, Literal(str(ticker).upper())))
+                entity = params.get("entity")
+                if entity:
+                    g.add((goal_uri, EX.focusEntity, Literal(str(entity))))
 
         self.belief_base.merge_graph(g, target="workbench")
         logger.info("Replaced active goals with %d item(s)", len(goals))

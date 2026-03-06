@@ -93,11 +93,15 @@ class SemanticRetriever:
             "  \"artifact_type\": string | null,\n"
             "  \"user_summary\": string,\n"
             "  \"confidence\": number between 0 and 1,\n"
-            "  \"ambiguity_reason\": string | null\n"
+            "  \"ambiguity_reason\": string | null,\n"
+            "  \"entity\": string | null\n"
             "}\n"
             "Rules:\n"
             "- If uncertain, use goal_id='AnswerUser'.\n"
             "- If a ticker/symbol is present, include params.ticker in uppercase.\n"
+            "- For 'entity': extract the single most salient named entity in the message "
+            "  (company name, person, place, product, ticker). Use canonical form "
+            "  (e.g. 'Apple', 'NVDA'). null if none present.\n"
             "- Keep params minimal and only include explicit user constraints.\n"
             f"User Text: {safe_text}"
         )
@@ -117,6 +121,8 @@ class SemanticRetriever:
             activation.params = self._normalize_params(activation.params)
             activation.user_summary = (activation.user_summary or safe_text)[:200]
             activation.confidence = min(1.0, max(0.0, float(activation.confidence)))
+            raw_entity = (activation.entity or "").strip()
+            activation.entity = raw_entity if raw_entity else None
             logger.info("Goal activation extracted: %s", activation.model_dump())
             return activation
 

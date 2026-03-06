@@ -167,6 +167,7 @@ class GoalActivation(BaseModel):
     confidence: float = 1.0
     ambiguous: bool = False
     ambiguity_reason: Optional[str] = None
+    entity: Optional[str] = None
 
 
 class ControlFact(BaseModel):

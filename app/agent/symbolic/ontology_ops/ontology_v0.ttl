@@ -404,6 +404,11 @@ fin:priority a owl:DatatypeProperty ;
     rdfs:domain fin:ActiveGoal ;
     rdfs:range xsd:decimal .
 
+ex:focusEntity a owl:DatatypeProperty ;
+    rdfs:domain fin:ActiveGoal ;
+    rdfs:comment "Canonical named entity extracted from user message at grounding time." ;
+    rdfs:range xsd:string .
+
 fin:includes a owl:ObjectProperty ;
     rdfs:domain fin:WorkingSet ;
     rdfs:range owl:Thing .

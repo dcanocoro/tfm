@@ -129,6 +129,8 @@ class SymbolicEngine:
             "artifact_type": activation.artifact_type,
             "confidence": float(activation.confidence),
         }
+        if activation.entity:
+            root_goal_params["entity"] = activation.entity
         wb_api.replace_active_goals(
             [(activation.goal_id, 1.0, root_goal_params)],
         )

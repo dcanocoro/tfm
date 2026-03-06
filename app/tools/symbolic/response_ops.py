@@ -202,73 +202,81 @@ def web_search_general(
 
 
 def web_search_focused(
-    user_text: str,
-    draft_content: Optional[str] = None,
-    pending_sections: Optional[str] = None,
-    max_sources: int = 6,
-    ctx: Optional[ToolContext] = None,
+    query: str,
+    entity_hint: Optional[str] = None,
+    activation_summary: Optional[str] = None,
+    goal_params_json: Optional[str] = None,
+    max_sources: int = 5,
 ) -> str:
     api_key = os.getenv("TAVILY_API_KEY")
     if not api_key:
-        return json.dumps([{"title": "No web search available", "url": "", "content": "TAVILY_API_KEY no configurada.", "score": 0.0}], ensure_ascii=False)
-
-    pending = [p.strip() for p in (pending_sections or "").split(",") if p.strip()]
-    query_plan_prompt = (
-        "Genera consultas web enfocadas para cubrir los huecos pendientes. "
-        "Devuelve JSON: {\"queries\": [\"q1\", \"q2\", \"q3\"]}."
-    )
-    query_plan_user = (
-        f"Consulta del usuario:\n{user_text}\n\n"
-        f"Borrador actual:\n{draft_content or 'N/A'}\n\n"
-        f"Secciones pendientes:\n{', '.join(pending) or 'N/A'}"
-    )
-    queries: List[str] = []
-    try:
-        raw = _llm_generate(
+        return json.dumps(
             [
-                {"role": "system", "content": query_plan_prompt},
-                {"role": "user", "content": query_plan_user},
-            ],
-            ctx=ctx,
-            as_json=True,
-        )
-        parsed = json.loads(raw or "{}")
-        queries = [str(q).strip() for q in (parsed.get("queries") or []) if str(q).strip()]
-    except Exception:
-        queries = []
-
-    if not queries:
-        seed = ", ".join(pending[:2]) if pending else "contexto general"
-        queries = [f"{user_text} {seed}".strip(), f"latest evidence {seed}".strip()]
-
-    dedup: Dict[str, Dict[str, Any]] = {}
-    try:
-        client = TavilyClient(api_key=api_key)
-        for query in queries[:3]:
-            response = client.search(
-                query=query,
-                search_depth="advanced",
-                max_results=max(1, min(int(max_sources), 10)),
-                include_raw_content=False,
-            )
-            for item in response.get("results", []):
-                url = str(item.get("url") or "")
-                key = url or f"{item.get('title','')}-{query}"
-                if key in dedup:
-                    continue
-                dedup[key] = {
-                    "title": item.get("title"),
-                    "url": url,
-                    "content": item.get("content"),
-                    "score": item.get("score", 0.0),
+                {
+                    "title": "No web search available",
+                    "url": "",
+                    "content": "TAVILY_API_KEY no configurada.",
+                    "score": 0.0,
                     "query": query,
                 }
-    except Exception as exc:
-        return json.dumps([{"title": "Web search focused error", "url": "", "content": str(exc), "score": 0.0}], ensure_ascii=False)
+            ],
+            ensure_ascii=False,
+        )
 
-    output = list(dedup.values())
+    entity: Optional[str] = None
+    if goal_params_json:
+        params = _parse_json(goal_params_json)
+        entity = params.get("entity") or params.get("ticker")
+        if entity:
+            entity = str(entity).strip()
+    if not entity and entity_hint:
+        entity = entity_hint.strip()
+
+    if not entity:
+        return web_search_general(
+            query=query,
+            activation_summary=activation_summary,
+            max_sources=max_sources,
+        )
+
+    base_query = f"\"{entity}\" {(query or '').strip()}".strip()
+    if activation_summary and activation_summary not in base_query:
+        base_query = f"{base_query} | {activation_summary}"
+
+    try:
+        client = TavilyClient(api_key=api_key)
+        response = client.search(
+            query=base_query,
+            search_depth="advanced",
+            max_results=max(1, min(int(max_sources), 10)),
+            include_raw_content=False,
+        )
+    except Exception as exc:
+        return json.dumps(
+            [{"title": "Web search error", "url": "", "content": str(exc), "score": 0.0, "query": base_query}],
+            ensure_ascii=False,
+        )
+
+    output = [
+        {
+            "title": item.get("title"),
+            "url": item.get("url"),
+            "content": item.get("content"),
+            "score": item.get("score", 0.0),
+            "query": base_query,
+        }
+        for item in response.get("results", [])
+    ]
     if not output:
-        output = [{"title": "No results", "url": "", "content": "No se encontraron resultados focalizados.", "score": 0.0}]
+        output = [
+            {
+                "title": "No results",
+                "url": "",
+                "content": f"No se encontraron resultados para '{entity}'.",
+                "score": 0.0,
+                "query": base_query,
+            }
+        ]
     return json.dumps(output, ensure_ascii=False)
 
 

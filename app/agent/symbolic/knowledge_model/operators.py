@@ -70,6 +70,83 @@ OPERATORS = [
     ),
 
     OperatorSpec(
+        id="WebSearchFocused",
+        description="Run a focused entity-centric web search when a named entity "
+                    "(ticker, company, person, place) is identifiable in the user message.",
+        tool_name="web_search_focused",
+
+        precondition="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex:  <http://fin-agent.org/memory/>
+            ASK {
+              ?ctx a fin:DeliberativeContext ;
+                   ex:latestUserMessage ?m .
+              ?m ex:text ?t .
+              FILTER(STRLEN(STR(?t)) > 0)
+
+              OPTIONAL { ?ctx ex:searchResultsReady ?ready }
+              FILTER(COALESCE(?ready, false) = false)
+
+              ?ctx fin:activeGoals ?g .
+              { ?g ex:focusEntity ?entity . }
+              UNION
+              { ?g ex:focusTicker ?entity . }
+              FILTER(STRLEN(STR(?entity)) > 0)
+            }
+        """,
+
+        argument_query="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex:  <http://fin-agent.org/memory/>
+            SELECT ?query ?activation_summary ?entity_hint ?goal_params_json WHERE {
+              ?ctx a fin:DeliberativeContext ;
+                   ex:latestUserMessage ?m .
+              ?m ex:text ?query .
+              OPTIONAL { ?ctx ex:activationSummary ?activation_summary }
+              OPTIONAL {
+                ?ctx fin:activeGoals ?g .
+                OPTIONAL { ?g ex:focusEntity ?fe }
+                OPTIONAL { ?g ex:focusTicker ?ft }
+                BIND(COALESCE(?fe, ?ft) AS ?entity_hint)
+              }
+              OPTIONAL {
+                ?ctx fin:activeGoals ?g2 .
+                ?g2 ex:paramsJSON ?goal_params_json .
+              }
+            } LIMIT 1
+        """,
+        argument_query_target="union",
+        inputs=[
+            InputBinding(query_variable="query", arg_name="query", strategy="UNIQUE"),
+            InputBinding(query_variable="activation_summary", arg_name="activation_summary", strategy="FIRST"),
+            InputBinding(query_variable="entity_hint", arg_name="entity_hint", strategy="FIRST"),
+            InputBinding(query_variable="goal_params_json", arg_name="goal_params_json", strategy="FIRST"),
+        ],
+
+        output_template=GraphTemplate(
+            root_class="fin:NewsItem",
+            workingset_link=True,
+            id_fields=["url"],
+            id_strategy="stable",
+            required_fields=["url", "title"],
+            attributes=[
+                LiftingRule(json_path="title", ontology_predicate="rdfs:label", data_type="string"),
+                LiftingRule(json_path="url", ontology_predicate="fin:sourceUrl", data_type="string"),
+                LiftingRule(json_path="content", ontology_predicate="fin:sourceExcerpt", data_type="string"),
+                LiftingRule(json_path="score", ontology_predicate="fin:credibilityScore", data_type="decimal"),
+            ],
+        ),
+
+        extraction_mode="none",
+        merge_policy="workbench",
+        staging_on_fail=True,
+
+        control_effect=ControlFact(predicate="ex:searchResultsReady", value=True),
+        expected_effects=["Entity-focused web results available in working set"],
+        tags=["web", "retrieve", "entity-focused"],
+    ),
+
+    OperatorSpec(
         id="AnswerWebGrounded",
         description="Write the final answer grounded on web evidence from the active WorkingSet.",
         tool_name="answer_directly",
