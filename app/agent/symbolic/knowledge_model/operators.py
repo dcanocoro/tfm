@@ -17,7 +17,7 @@ OPERATORS = [
               ?m ex:text ?t .
               FILTER(STRLEN(STR(?t)) > 0)
 
-              OPTIONAL { ?ctx ex:searchResultsReady ?ready }
+              OPTIONAL { ?ctx ex:webSearchReady ?ready }
               FILTER(COALESCE(?ready, false) = false)
             }
         """,
@@ -64,7 +64,10 @@ OPERATORS = [
         merge_policy="workbench",
         staging_on_fail=True,
 
-        control_effect=ControlFact(predicate="ex:searchResultsReady", value=True),
+        control_effects=[
+            ControlFact(predicate="ex:webSearchReady", value=True),
+            ControlFact(predicate="ex:retrievalReady", value=True),
+        ],
         expected_effects=["Web results available in working set"],
         tags=["web", "retrieve"],
     ),
@@ -84,7 +87,7 @@ OPERATORS = [
               ?m ex:text ?t .
               FILTER(STRLEN(STR(?t)) > 0)
 
-              OPTIONAL { ?ctx ex:searchResultsReady ?ready }
+              OPTIONAL { ?ctx ex:webSearchReady ?ready }
               FILTER(COALESCE(?ready, false) = false)
 
               ?ctx fin:activeGoals ?g .
@@ -141,9 +144,146 @@ OPERATORS = [
         merge_policy="workbench",
         staging_on_fail=True,
 
-        control_effect=ControlFact(predicate="ex:searchResultsReady", value=True),
+        control_effects=[
+            ControlFact(predicate="ex:webSearchReady", value=True),
+            ControlFact(predicate="ex:retrievalReady", value=True),
+        ],
         expected_effects=["Entity-focused web results available in working set"],
         tags=["web", "retrieve", "entity-focused"],
+    ),
+
+    OperatorSpec(
+        id="QueryIncomeStatement",
+        description="Query internal database for P&L income statement data for a known ticker. "
+                    "Use when the user needs revenue, earnings, profit, margins, or EPS data.",
+        tool_name="get_income_statements",
+
+        precondition="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex:  <http://fin-agent.org/memory/>
+            ASK {
+              ?ctx a fin:DeliberativeContext ;
+                   fin:activeGoals ?g .
+              ?g ex:focusTicker ?ticker .
+              FILTER(STRLEN(STR(?ticker)) > 0)
+
+              OPTIONAL { ?ctx ex:incomeStatementReady ?ready }
+              FILTER(COALESCE(?ready, false) = false)
+
+              OPTIONAL { ?ctx ex:toolFailed ?tf }
+              FILTER(COALESCE(?tf, false) = false)
+            }
+        """,
+
+        argument_query="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex:  <http://fin-agent.org/memory/>
+            SELECT ?symbol WHERE {
+              ?ctx a fin:DeliberativeContext ;
+                   fin:activeGoals ?g .
+              ?g ex:focusTicker ?symbol .
+            } LIMIT 1
+        """,
+        argument_query_target="union",
+        inputs=[
+            InputBinding(query_variable="symbol", arg_name="symbol", strategy="UNIQUE"),
+        ],
+
+        output_template=GraphTemplate(
+            root_class="fin:NewsItem",
+            workingset_link=True,
+            id_fields=["url"],
+            id_strategy="stable",
+            required_fields=["title", "content"],
+            attributes=[
+                LiftingRule(json_path="title", ontology_predicate="rdfs:label", data_type="string"),
+                LiftingRule(json_path="url", ontology_predicate="fin:sourceUrl", data_type="string"),
+                LiftingRule(json_path="content", ontology_predicate="fin:sourceExcerpt", data_type="string"),
+                LiftingRule(json_path="score", ontology_predicate="fin:credibilityScore", data_type="decimal"),
+            ],
+        ),
+
+        extraction_mode="none",
+        merge_policy="workbench",
+        staging_on_fail=True,
+
+        control_effects=[
+            ControlFact(predicate="ex:incomeStatementReady", value=True),
+            ControlFact(predicate="ex:dbQueryReady", value=True),
+            ControlFact(predicate="ex:retrievalReady", value=True),
+        ],
+        expected_effects=[
+            "P&L income statement data for the ticker available in working set",
+            "retrievalReady=true enables AnswerGrounded to proceed",
+        ],
+        tags=["db", "retrieve", "structured", "income", "financials"],
+    ),
+
+    OperatorSpec(
+        id="QueryBalanceSheet",
+        description="Query internal database for balance sheet data for a known ticker. "
+                    "Use when the user needs assets, liabilities, equity, or debt data.",
+        tool_name="get_balance_sheets",
+
+        precondition="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex:  <http://fin-agent.org/memory/>
+            ASK {
+              ?ctx a fin:DeliberativeContext ;
+                   fin:activeGoals ?g .
+              ?g ex:focusTicker ?ticker .
+              FILTER(STRLEN(STR(?ticker)) > 0)
+
+              OPTIONAL { ?ctx ex:balanceSheetReady ?ready }
+              FILTER(COALESCE(?ready, false) = false)
+
+              OPTIONAL { ?ctx ex:toolFailed ?tf }
+              FILTER(COALESCE(?tf, false) = false)
+            }
+        """,
+
+        argument_query="""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            PREFIX ex:  <http://fin-agent.org/memory/>
+            SELECT ?symbol WHERE {
+              ?ctx a fin:DeliberativeContext ;
+                   fin:activeGoals ?g .
+              ?g ex:focusTicker ?symbol .
+            } LIMIT 1
+        """,
+        argument_query_target="union",
+        inputs=[
+            InputBinding(query_variable="symbol", arg_name="symbol", strategy="UNIQUE"),
+        ],
+
+        output_template=GraphTemplate(
+            root_class="fin:NewsItem",
+            workingset_link=True,
+            id_fields=["url"],
+            id_strategy="stable",
+            required_fields=["title", "content"],
+            attributes=[
+                LiftingRule(json_path="title", ontology_predicate="rdfs:label", data_type="string"),
+                LiftingRule(json_path="url", ontology_predicate="fin:sourceUrl", data_type="string"),
+                LiftingRule(json_path="content", ontology_predicate="fin:sourceExcerpt", data_type="string"),
+                LiftingRule(json_path="score", ontology_predicate="fin:credibilityScore", data_type="decimal"),
+            ],
+        ),
+
+        extraction_mode="none",
+        merge_policy="workbench",
+        staging_on_fail=True,
+
+        control_effects=[
+            ControlFact(predicate="ex:balanceSheetReady", value=True),
+            ControlFact(predicate="ex:dbQueryReady", value=True),
+            ControlFact(predicate="ex:retrievalReady", value=True),
+        ],
+        expected_effects=[
+            "Balance sheet data for the ticker available in working set",
+            "retrievalReady=true enables AnswerGrounded to proceed",
+        ],
+        tags=["db", "retrieve", "structured", "balance", "financials"],
     ),
 
     OperatorSpec(
@@ -156,7 +296,7 @@ OPERATORS = [
             PREFIX ex:  <http://fin-agent.org/memory/>
             ASK {
               ?ctx a fin:DeliberativeContext ;
-                   ex:searchResultsReady true ;
+                   ex:retrievalReady true ;
                    ex:latestUserMessage ?m .
               ?s a ex:Session ;
                  ex:hasDeliberativeContext ?ctx .

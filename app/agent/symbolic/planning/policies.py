@@ -150,6 +150,17 @@ class LLMPolicy:
             "  contain a ticker or entity.\n"
             "- Prefer operators NOT present in execution_history_tail (novelty).\n"
             "- Prefer operators whose expected_effects directly advance the goal.\n"
+            "\n"
+            "## Multi-source retrieval\n"
+            "Operators tagged ['db', 'financials'] query an internal structured database.\n"
+            "Operators tagged ['web'] search the internet for recent/qualitative information.\n"
+            "Both types write to the same WorkingSet and are consumed by the same answer operator.\n"
+            "Decision criteria:\n"
+            "- If the goal has a ticker AND the question needs structured financial data: prefer DB operators first.\n"
+            "- If the question needs recent news or qualitative context: prefer web operators.\n"
+            "- Both can run in the same session; running one does NOT prevent running the other.\n"
+            "- After at least one retrieval has run (retrievalReady=true in effects), "
+            "you may answer immediately OR run a second source for richer context.\n"
         )
 
         user = json.dumps(

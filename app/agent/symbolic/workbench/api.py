@@ -23,6 +23,11 @@ CONTROL_FACT_PREDICATES = [
     EX.rateLimited,
     EX.lastPlannerDecision,
     EX.lastTargetGoal,
+    EX.webSearchReady,
+    EX.dbQueryReady,
+    EX.retrievalReady,
+    EX.incomeStatementReady,
+    EX.balanceSheetReady,
 ]
 
 

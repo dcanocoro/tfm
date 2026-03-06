@@ -138,7 +138,7 @@ class SemanticExecutor:
                 )
                 self._replace_session_link_if_needed(operator, merge_target)
                 self.belief_base.merge_graph(output_graph, target=merge_target)
-                self._write_control_fact(operator, run_id)
+                self._write_all_control_facts(operator, run_id)
                 self._clear_tool_failed()
                 self._append_execution_step(operator.id)
                 logger.info(
@@ -159,7 +159,7 @@ class SemanticExecutor:
                         operator.id, len(output_graph), errors_str,
                     )
                     if self._has_meaningful_output(canonical_data):
-                        self._write_control_fact(operator, run_id, override_value="partial")
+                        self._write_all_control_facts(operator, run_id, override_value="partial")
                     self._append_execution_step(operator.id)
                     return (
                         f"Lifted to workbench due to validation errors: {errors_str}"
@@ -179,32 +179,36 @@ class SemanticExecutor:
 
         return raw_result_str
 
-    def _write_control_fact(
+    def _write_all_control_facts(
         self,
         operator: OperatorSpec,
         run_id: str,
         override_value: Optional[Any] = None,
     ) -> None:
-        effect = operator.control_effect
-        if effect is None:
+        effects = list(operator.control_effects)
+        if operator.control_effect and operator.control_effect not in effects:
+            effects.append(operator.control_effect)
+
+        if not effects:
             return
 
-        value = override_value if override_value is not None else effect.value
-        if isinstance(value, str):
-            value = value.replace("{run_id}", run_id)
+        for effect in effects:
+            value = override_value if override_value is not None else effect.value
+            if isinstance(value, str):
+                value = value.replace("{run_id}", run_id)
 
-        try:
-            self.workbench_api.write_control_fact(
-                predicate=effect.predicate,
-                value=value,
-                scope=effect.scope,
-            )
-        except Exception as exc:
-            logger.warning(
-                "Control fact write failed for operator '%s': %s",
-                operator.id,
-                exc,
-            )
+            try:
+                self.workbench_api.write_control_fact(
+                    predicate=effect.predicate,
+                    value=value,
+                    scope=effect.scope,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Control fact write failed for operator '%s': %s",
+                    operator.id,
+                    exc,
+                )
 
     def _mark_tool_failed(self) -> None:
         try:

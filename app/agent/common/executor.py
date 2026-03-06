@@ -18,12 +18,6 @@ import app.tools.neural.web_research as tool_web
 import app.tools.neural.education as tool_education
 import app.tools.neural.kg_ops as tool_kg
 
-import app.tools.symbolic.strategy as tool_strategy
-import app.tools.symbolic.analysis as tool_analysis
-import app.tools.symbolic.thesis as tool_thesis
-import app.tools.symbolic.screening as tool_screening
-import app.tools.symbolic.web_search as tool_web_search
-import app.tools.symbolic.goal_ops as tool_goal_ops
 import app.tools.symbolic.response_ops as tool_response_ops
 
 TOOL_REGISTRY: Dict[str, Callable] = {
@@ -32,23 +26,14 @@ TOOL_REGISTRY: Dict[str, Callable] = {
     "ask_database": tool_nl_query.ask_database,
     "parse_investor_profile": tool_profile.parse_investor_profile,
     "persist_investor_profile": tool_kg.persist_investor_profile,
-    "generate_investment_thesis": tool_thesis.generate_investment_thesis,
-    "screen_companies": tool_screening.screen_companies,
     "compute_price_metrics": compute_metrics.compute_price_metrics,
     "search_market_news": tool_web.search_market_news,
     "explain_financial_concept": tool_education.explain_financial_concept,
-    "create_quant_strategy": tool_strategy.create_quant_strategy,
-    "analyze_universe_metrics": tool_analysis.analyze_universe_metrics,
-    "materialize_and_generate_thesis": tool_thesis.materialize_and_generate_thesis,
-    "web_search_company": tool_web_search.web_search_company,
-    "resolve_focus_entity": tool_goal_ops.resolve_focus_entity,
-    "ask_clarifying_question": tool_goal_ops.ask_clarifying_question,
     "answer_directly": tool_response_ops.answer_directly,
     "web_search_general": tool_response_ops.web_search_general,
     "web_search_focused": tool_response_ops.web_search_focused,
-    "synthesize_answer": tool_response_ops.synthesize_answer,
-    "structure_response": tool_response_ops.structure_response,
-    "finalize_answer": tool_response_ops.finalize_answer,
+    "get_income_statements": tool_response_ops.get_income_statements,
+    "get_balance_sheets": tool_response_ops.get_balance_sheets,
 }
 
 

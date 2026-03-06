@@ -97,6 +97,8 @@ class OperatorSpec(BaseModel):
 
     control_effect: Optional["ControlFact"] = None
     """Optional control-layer fact to write in workbench when operator completes successfully."""
+    control_effects: List["ControlFact"] = Field(default_factory=list)
+    """All control effects are applied. If only control_effect exists, it behaves like a single-item list."""
 
     expected_effects: List[str] = Field(default_factory=list)
     """Optional textual effects to help learned/LLM policies choose better actions."""

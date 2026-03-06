@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
+from sqlalchemy import text
 from tavily import TavilyClient
 
 from app.agent.symbolic.knowledge_model import ARTIFACT_SPECS, resolve_artifact_spec
+from app.db.session import SessionLocal
 from app.llm_client.llm_client import LLMClient
 from app.tools.neural.context import ToolContext
 
@@ -278,3 +280,104 @@ def web_search_focused(
             }
         ]
     return json.dumps(output, ensure_ascii=False)
+
+
+def get_financial_statements(
+    symbol: str,
+    statement_type: Literal["income_statements", "balance_sheets"],
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    limit: int = 4,
+) -> str:
+    if statement_type not in {"income_statements", "balance_sheets"}:
+        return json.dumps(
+            [
+                {
+                    "title": "Invalid statement type",
+                    "url": "",
+                    "content": f"Unsupported statement_type='{statement_type}'.",
+                    "score": 0.0,
+                }
+            ],
+            ensure_ascii=False,
+        )
+
+    date_field = "fiscal_date_ending"
+    query_str = f"SELECT * FROM {statement_type} WHERE symbol = :symbol"
+    params: Dict[str, Any] = {"symbol": symbol.upper()}
+
+    if start_date:
+        query_str += f" AND {date_field} >= :start_date"
+        params["start_date"] = start_date
+    if end_date:
+        query_str += f" AND {date_field} < :end_date"
+        params["end_date"] = end_date
+
+    query_str += f" ORDER BY {date_field} DESC LIMIT :limit"
+    params["limit"] = max(1, min(limit, 20))
+
+    try:
+        with SessionLocal() as session:
+            result = session.execute(text(query_str), params)
+            rows = [dict(row) for row in result.mappings()]
+
+        if not rows:
+            return json.dumps(
+                [
+                    {
+                        "title": f"No {statement_type} found for {symbol}",
+                        "url": f"internal://db/{statement_type}/{symbol}",
+                        "content": f"No records found for symbol={symbol}.",
+                        "score": 0.0,
+                    }
+                ],
+                ensure_ascii=False,
+            )
+
+        output = []
+        for row in rows:
+            period = str(row.get("fiscal_date_ending", "unknown"))
+            output.append(
+                {
+                    "title": f"{symbol} {statement_type.replace('_', ' ').title()} {period}",
+                    "url": f"internal://db/{statement_type}/{symbol}/{period}",
+                    "content": json.dumps(
+                        {k: v for k, v in row.items() if v is not None},
+                        ensure_ascii=False,
+                        default=str,
+                    ),
+                    "score": 1.0,
+                }
+            )
+        return json.dumps(output, ensure_ascii=False)
+
+    except Exception as exc:
+        return json.dumps(
+            [
+                {
+                    "title": "Database query error",
+                    "url": "",
+                    "content": str(exc),
+                    "score": 0.0,
+                }
+            ],
+            ensure_ascii=False,
+        )
+
+
+def get_income_statements(
+    symbol: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    limit: int = 4,
+) -> str:
+    return get_financial_statements(symbol, "income_statements", start_date, end_date, limit)
+
+
+def get_balance_sheets(
+    symbol: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    limit: int = 4,
+) -> str:
+    return get_financial_statements(symbol, "balance_sheets", start_date, end_date, limit)

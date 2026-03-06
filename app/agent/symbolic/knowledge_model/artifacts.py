@@ -3,18 +3,42 @@ from app.agent.symbolic.knowledge_model.schema import ArtifactSpec, ArtifactSect
 ARTIFACT_SPECS = {
     "WebGroundedAnswer": ArtifactSpec(
         id="WebGroundedAnswer",
-        description="Answer the user after a minimal web search.",
+        description="Answer the user grounded on retrieved data from web and/or internal DB.",
         sections=[
             ArtifactSectionSpec(
-                id="search",
-                label="Web search",
+                id="retrieval",
+                label="Data retrieval",
                 required=True,
                 completion_condition="""
                     PREFIX fin: <http://fin-agent.org/ontology/>
                     PREFIX ex:  <http://fin-agent.org/memory/>
                     ASK {
                       ?ctx a fin:DeliberativeContext ;
-                           ex:searchResultsReady true .
+                           ex:retrievalReady true .
+                    }
+                """,
+            ),
+            ArtifactSectionSpec(
+                id="income_data",
+                label="Income statement data",
+                required=False,
+                completion_condition="""
+                    PREFIX ex: <http://fin-agent.org/memory/>
+                    ASK {
+                      ?ctx a <http://fin-agent.org/ontology/DeliberativeContext> ;
+                           ex:incomeStatementReady true .
+                    }
+                """,
+            ),
+            ArtifactSectionSpec(
+                id="balance_data",
+                label="Balance sheet data",
+                required=False,
+                completion_condition="""
+                    PREFIX ex: <http://fin-agent.org/memory/>
+                    ASK {
+                      ?ctx a <http://fin-agent.org/ontology/DeliberativeContext> ;
+                           ex:balanceSheetReady true .
                     }
                 """,
             ),

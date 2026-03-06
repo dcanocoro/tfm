@@ -345,6 +345,26 @@ ex:searchResultsReady a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range xsd:boolean .
 
+ex:webSearchReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:dbQueryReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:retrievalReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:incomeStatementReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
+ex:balanceSheetReady a owl:DatatypeProperty ;
+    rdfs:domain fin:DeliberativeContext ;
+    rdfs:range xsd:boolean .
+
 ex:metricsReady a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range xsd:boolean .
