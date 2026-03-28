@@ -1,6 +1,7 @@
 # memory/belief.py
 import os
 import pathlib
+from collections.abc import Iterable
 from rdflib import Graph, Literal, RDF, URIRef, Namespace
 from rdflib.namespace import OWL, RDFS, XSD
 import logging
@@ -12,11 +13,29 @@ EX = Namespace("http://fin-agent.org/memory/")
 USER = Namespace("http://fin-agent.org/user/")
 
 class BeliefBase:
-    def __init__(self, session_id: str = "default", tbox_file: str = "app/agent/symbolic/ontology_v0.ttl"):
+    def __init__(
+        self,
+        session_id: str = "default",
+        tbox_file: str | None = None,
+        tbox_files: list[str] | None = None,
+    ):
         self.session_id = session_id
-        
+
+        configured_files: list[str] = []
+        if tbox_files:
+            configured_files.extend(str(item) for item in tbox_files if item)
+        elif tbox_file:
+            configured_files.append(str(tbox_file))
+        else:
+            configured_files.extend(
+                [
+                    "app/agent/symbolic/ontology_ops/ontology_v0.ttl",
+                    "app/agent/symbolic/ontology_ops/ontology_epistemic.ttl",
+                ]
+            )
+
         # Define file paths
-        self.tbox_file = self._resolve_tbox_path(tbox_file)
+        self.tbox_files = self._resolve_tbox_paths(configured_files)
         _ttl_dir = pathlib.Path(os.getenv("TTL_OUTPUT_DIR", "data/memory")).resolve()
         _ttl_dir.mkdir(parents=True, exist_ok=True)
         self.world_file = (_ttl_dir / f"world_{session_id}.ttl").resolve().as_posix()
@@ -29,10 +48,11 @@ class BeliefBase:
 
         # 1) Load TBox (schema)
         try:
-            self.tbox_graph.parse(self.tbox_file, format="turtle")
-            logger.info(f"Loaded TBox from {self.tbox_file}")
+            for tbox_path in self.tbox_files:
+                self.tbox_graph.parse(tbox_path, format="turtle")
+            logger.info("Loaded TBox files: %s", self.tbox_files)
         except Exception as e:
-            logger.warning(f"Could not load TBox '{self.tbox_file}': {e}")
+            logger.warning("Could not load TBox files %s: %s", self.tbox_files, e)
 
         # 2) Load World ABox
         try:
@@ -68,28 +88,38 @@ class BeliefBase:
         g.bind("rdfs", RDFS)
         g.bind("xsd", XSD)
 
-    def _resolve_tbox_path(self, configured_path: str) -> str:
+    def _resolve_tbox_paths(self, configured_paths: Iterable[str]) -> list[str]:
+        configured = [path for path in configured_paths if path]
         candidate_paths = []
-        if configured_path:
+        for configured_path in configured:
             candidate_paths.append(pathlib.Path(configured_path))
-        # Preferred current layout in this repository.
-        candidate_paths.append(pathlib.Path("app/agent/symbolic/ontology_ops/ontology_v0.ttl"))
-        # Legacy location (kept for backwards compatibility).
-        candidate_paths.append(pathlib.Path("app/agent/symbolic/ontology_v0.ttl"))
+        if not configured:
+            candidate_paths.extend(
+                [
+                    pathlib.Path("app/agent/symbolic/ontology_ops/ontology_v0.ttl"),
+                    pathlib.Path("app/agent/symbolic/ontology_ops/ontology_epistemic.ttl"),
+                    pathlib.Path("app/agent/symbolic/ontology_v0.ttl"),
+                ]
+            )
 
         base_dir = pathlib.Path(__file__).resolve().parents[3]
-        resolved_candidates = []
+        resolved_candidates: list[pathlib.Path] = []
         for candidate in candidate_paths:
             resolved_candidates.append(candidate)
             if not candidate.is_absolute():
                 resolved_candidates.append((base_dir / candidate).resolve())
 
+        resolved_files: list[str] = []
         for path in resolved_candidates:
             if path.exists():
-                return str(path)
+                normalized = str(path)
+                if normalized not in resolved_files:
+                    resolved_files.append(normalized)
 
-        # Keep original behavior when none exist; parser will log the failure path.
-        return str(candidate_paths[0]) if candidate_paths else configured_path
+        if resolved_files:
+            return resolved_files
+
+        return [str(candidate_paths[0])] if candidate_paths else []
 
     def _parse_local_turtle(self, graph: Graph, file_path: str) -> None:
         path = pathlib.Path(file_path)
@@ -189,6 +219,26 @@ class BeliefBase:
         except Exception as e:
             logger.error(f"SPARQL SELECT failed (target={target}): {e}")
             return []
+
+    def count(self, sparql_select_with_count: str, target: str = "workbench") -> int:
+        rows = self.select(sparql_select_with_count, target=target)
+        if not rows:
+            return 0
+        first_row = rows[0]
+        if not first_row:
+            return 0
+        raw = next(iter(first_row.values()), 0)
+        try:
+            return int(float(str(raw)))
+        except Exception:
+            return 0
+
+    def select_one(self, sparql_query: str, variable: str, target: str = "workbench") -> str | None:
+        rows = self.select(sparql_query, target=target)
+        if not rows:
+            return None
+        value = rows[0].get(variable)
+        return str(value) if value is not None else None
 
     # ✅ For SemanticRetriever compatibility
     def execute_sparql(self, sparql_query: str, target: str = "union") -> str:

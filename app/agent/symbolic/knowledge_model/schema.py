@@ -106,6 +106,15 @@ class OperatorSpec(BaseModel):
     tags: List[str] = Field(default_factory=list)
     """Optional lightweight labels for planning policies."""
 
+    precondition_kind: str = "sparql"
+    epistemic_preconditions: List["EpistemicPrecondition"] = Field(default_factory=list)
+    epistemic_effects: List["EpistemicEffectSpec"] = Field(default_factory=list)
+    expected_h_delta: Optional[float] = None
+    narrative_contract: Optional[str] = None
+    output_contract: str = "legacy"
+    tool_binding_source: str = "sparql"
+    sufficiency_required: bool = False
+
 class GoalSpec(BaseModel):
     """Minimal declarative goal contract."""
     id: str
@@ -177,3 +186,21 @@ class ControlFact(BaseModel):
     predicate: str
     value: Any = True
     scope: Optional[str] = None
+
+
+class EpistemicEffectSpec(BaseModel):
+    action: str
+    concept_type: Optional[str] = None
+    predicate: Optional[str] = None
+    expected_status_change: Optional[str] = None
+    h_contribution: float = 0.0
+
+
+class EpistemicPrecondition(BaseModel):
+    concept_type: str
+    status: Optional[str] = None
+    relation: Optional[str] = None
+    negated: bool = False
+
+
+OperatorSpec.model_rebuild()

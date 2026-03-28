@@ -34,6 +34,11 @@ TOOL_REGISTRY: Dict[str, Callable] = {
     "web_search_focused": tool_response_ops.web_search_focused,
     "get_income_statements": tool_response_ops.get_income_statements,
     "get_balance_sheets": tool_response_ops.get_balance_sheets,
+    "formulate_hypothesis_epistemic": tool_response_ops.formulate_hypothesis_epistemic,
+    "gather_evidence_epistemic": tool_response_ops.gather_evidence_epistemic,
+    "evaluate_evidence_epistemic": tool_response_ops.evaluate_evidence_epistemic,
+    "construct_warrant_epistemic": tool_response_ops.construct_warrant_epistemic,
+    "commit_answer_epistemic": tool_response_ops.commit_answer_epistemic,
 }
 
 

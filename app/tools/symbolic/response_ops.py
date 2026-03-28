@@ -8,6 +8,7 @@ from sqlalchemy import text
 from tavily import TavilyClient
 
 from app.agent.symbolic.knowledge_model import ARTIFACT_SPECS, resolve_artifact_spec
+from app.agent.symbolic.epistemic.registry import EvidenceModality, EvidenceStatus, HypothesisStatus, QuestionStatus
 from app.db.session import SessionLocal
 from app.llm_client.llm_client import LLMClient
 from app.tools.neural.context import ToolContext
@@ -381,3 +382,225 @@ def get_balance_sheets(
     limit: int = 4,
 ) -> str:
     return get_financial_statements(symbol, "balance_sheets", start_date, end_date, limit)
+
+
+def formulate_hypothesis_epistemic(
+    question_uri: str,
+    question_text: str,
+    ctx: Optional[ToolContext] = None,
+) -> str:
+    text = f"Hypothesis: a grounded answer to '{question_text}' can be established from available evidence."
+    payload = {
+        "epistemic": {
+            "effects": [
+                {
+                    "action": "create",
+                    "concept_type": "EpistemicHypothesis",
+                    "local_id": "h1",
+                    "attributes": {
+                        "content": text,
+                        "confidence": 0.5,
+                        "status": HypothesisStatus.OPEN.value,
+                    },
+                },
+                {
+                    "action": "link",
+                    "source_ref": question_uri,
+                    "predicate": "fin:addressedBy",
+                    "target_ref": "h1",
+                },
+            ]
+        },
+        "narrative": text,
+    }
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def gather_evidence_epistemic(
+    question_uri: str,
+    question_text: str,
+    hypothesis_uri: str,
+    hypothesis_text: str,
+    max_sources: int = 3,
+    ctx: Optional[ToolContext] = None,
+) -> str:
+    web_json = web_search_general(query=question_text, max_sources=max_sources)
+    try:
+        items = json.loads(web_json)
+    except Exception:
+        items = []
+    first = items[0] if items else {
+        "title": "No results",
+        "url": "",
+        "content": f"No se obtuvo evidencia externa para: {question_text}",
+        "score": 0.1,
+    }
+    payload = {
+        "epistemic": {
+            "effects": [
+                {
+                    "action": "create",
+                    "concept_type": "EpistemicEvidence",
+                    "local_id": "e1",
+                    "attributes": {
+                        "content": first.get("content") or first.get("title") or question_text,
+                        "source": first.get("url") or "internal://no-source",
+                        "strength": float(first.get("score") or 0.3),
+                        "modality": EvidenceModality.DOCUMENT.value,
+                        "status": EvidenceStatus.RAW.value,
+                        "description": first.get("title") or "Web evidence",
+                    },
+                }
+            ]
+        },
+        "narrative": f"Evidencia adquirida desde {first.get('url') or 'fuente no disponible'}.",
+    }
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def evaluate_evidence_epistemic(
+    question_uri: str,
+    question_text: str,
+    hypothesis_uri: str,
+    hypothesis_text: str,
+    evidence_uri: str,
+    evidence_content: str,
+    evidence_source: Optional[str] = None,
+    ctx: Optional[ToolContext] = None,
+) -> str:
+    payload = {
+        "epistemic": {
+            "effects": [
+                {
+                    "action": "link",
+                    "source_ref": evidence_uri,
+                    "predicate": "fin:supportsHypothesis",
+                    "target_ref": hypothesis_uri,
+                },
+                {
+                    "action": "link",
+                    "source_ref": hypothesis_uri,
+                    "predicate": "fin:supportedBy",
+                    "target_ref": evidence_uri,
+                },
+                {
+                    "action": "transition",
+                    "concept_ref": evidence_uri,
+                    "new_status": EvidenceStatus.LINKED.value,
+                    "metadata": {},
+                },
+                {
+                    "action": "transition",
+                    "concept_ref": hypothesis_uri,
+                    "new_status": HypothesisStatus.SUPPORTED.value,
+                    "metadata": {"confidence": 0.8},
+                },
+            ]
+        },
+        "narrative": f"La evidencia apunta a soporte para la hipotesis actual. Fuente: {evidence_source or 'N/A'}",
+    }
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def construct_warrant_epistemic(
+    question_uri: str,
+    question_text: str,
+    hypothesis_uri: str,
+    hypothesis_text: str,
+    evidence_uri: str,
+    evidence_content: str,
+    ctx: Optional[ToolContext] = None,
+) -> str:
+    payload = {
+        "epistemic": {
+            "effects": [
+                {
+                    "action": "create",
+                    "concept_type": "EpistemicWarrant",
+                    "local_id": "w1",
+                    "attributes": {
+                        "rule": "If a relevant source supports the hypothesis, the question can be treated as answered.",
+                        "domain": "general",
+                        "strength": 0.8,
+                        "defeasible": True,
+                    },
+                },
+                {
+                    "action": "link",
+                    "source_ref": "w1",
+                    "predicate": "fin:connectsEvidence",
+                    "target_ref": evidence_uri,
+                },
+                {
+                    "action": "link",
+                    "source_ref": "w1",
+                    "predicate": "fin:connectsHypothesis",
+                    "target_ref": hypothesis_uri,
+                },
+                {
+                    "action": "link",
+                    "source_ref": question_uri,
+                    "predicate": "fin:answeredBy",
+                    "target_ref": hypothesis_uri,
+                },
+                {
+                    "action": "transition",
+                    "concept_ref": question_uri,
+                    "new_status": QuestionStatus.ANSWERED.value,
+                    "metadata": {},
+                },
+            ]
+        },
+        "narrative": "Se explicito el warrant y la pregunta pasa a estado respondido.",
+    }
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def commit_answer_epistemic(
+    question_texts: list[str],
+    hypothesis_texts: list[str],
+    evidence_contents: list[str],
+    evidence_sources: list[str] | None = None,
+    ctx: Optional[ToolContext] = None,
+) -> str:
+    evidence_lines = []
+    for index, content in enumerate(evidence_contents or []):
+        source = (evidence_sources or [None] * len(evidence_contents))[index]
+        evidence_lines.append(f"- {content} ({source or 'sin fuente'})")
+    question = (question_texts or [""])[0]
+    hypothesis = (hypothesis_texts or [""])[0]
+    messages = [
+        {
+            "role": "system",
+            "content": "Redacta una respuesta final breve en espanol basada en la hipotesis y evidencia dadas.",
+        },
+        {
+            "role": "user",
+            "content": f"Pregunta: {question}\nHipotesis: {hypothesis}\nEvidencia:\n" + "\n".join(evidence_lines),
+        },
+    ]
+    if ctx is not None or LLMClient is not None:
+        try:
+            content = _llm_generate(messages, ctx=ctx).strip()
+        except Exception:
+            content = hypothesis
+    else:
+        content = hypothesis
+    payload = {
+        "epistemic": {
+            "effects": [
+                {
+                    "action": "create",
+                    "concept_type": "AgentResponse",
+                    "local_id": "r1",
+                    "attributes": {
+                        "content": content,
+                        "status": "Delivered",
+                        "response_type": "DirectAnswer",
+                    },
+                }
+            ]
+        },
+        "narrative": content,
+    }
+    return json.dumps(payload, ensure_ascii=False)

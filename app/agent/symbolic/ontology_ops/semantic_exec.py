@@ -23,6 +23,8 @@ from typing import Any, Dict, List, Optional
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.state import Action
+from app.agent.symbolic.epistemic.invariants import InvariantChecker
+from app.agent.symbolic.epistemic.payload import OperatorOutput
 from app.agent.symbolic.knowledge_model import InputBinding, OperatorSpec
 from app.agent.symbolic.ontology_ops.semantic_lifter import SemanticLifter
 from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
@@ -57,6 +59,7 @@ class SemanticExecutor:
         self.lifter = SemanticLifter(belief_base)
         self.extractor = extractor
         self.workbench_api = WorkbenchAPI(belief_base)
+        self.invariant_checker = InvariantChecker(self.workbench_api)
 
     # ------------------------------------------------------------------
     # Public API
@@ -100,6 +103,13 @@ class SemanticExecutor:
 
         # Steps 37  Normalize  Extract  Validate  Lift  Merge
         try:
+            if operator.output_contract in {"epistemic", "epistemic+narrative"}:
+                operator_output = OperatorOutput.model_validate_json(raw_result_str)
+                self._apply_epistemic_effects(operator_output, operator)
+                self._clear_tool_failed()
+                self._append_execution_step(operator.id)
+                return raw_result_str
+
             # Step 3  Normalize
             canonical_data = self.lifter.normalize(raw_result_str)
 
@@ -178,6 +188,37 @@ class SemanticExecutor:
             return f"Lifting Error: {exc}"
 
         return raw_result_str
+
+    def _apply_epistemic_effects(self, operator_output: OperatorOutput, operator: OperatorSpec) -> None:
+        created_in_batch: Dict[str, str] = {}
+        for effect in operator_output.epistemic.effects:
+            try:
+                if effect.action == "create":
+                    uri = self.workbench_api.create_concept(effect.concept_type, effect.local_id, effect.attributes)
+                    created_in_batch[effect.local_id] = uri
+                elif effect.action == "link":
+                    self.workbench_api.link_concepts(
+                        self.workbench_api.resolve_local_ref(effect.source_ref, created_in_batch),
+                        effect.predicate,
+                        self.workbench_api.resolve_local_ref(effect.target_ref, created_in_batch),
+                    )
+                elif effect.action == "transition":
+                    self.workbench_api.transition_concept(
+                        self.workbench_api.resolve_local_ref(effect.concept_ref, created_in_batch),
+                        effect.new_status,
+                        effect.metadata,
+                    )
+            except Exception as exc:
+                logger.warning("Epistemic effect failed for operator '%s': %s", operator.id, exc)
+
+        self.workbench_api.clear_invariant_violations()
+        violations = self.invariant_checker.check_all(self.belief_base)
+        for violation in violations:
+            self.workbench_api.record_invariant_violation(
+                violation.concept_uri,
+                violation.rule,
+                violation.detail,
+            )
 
     def _write_all_control_facts(
         self,

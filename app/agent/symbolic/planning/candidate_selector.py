@@ -5,11 +5,35 @@ from typing import List, Optional
 
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.symbolic.knowledge_model import OperatorSpec
+from app.agent.symbolic.epistemic.registry import REGISTRY
 from app.agent.symbolic.planning.state import PlanningState, TargetGoal
 
 logger = logging.getLogger(__name__)
 
 FINALIZER_OPERATOR_IDS = {"AnswerWebGrounded", "GenerateThesis"}
+
+
+class EpistemicPreconditionEvaluator:
+    def evaluate(self, op: OperatorSpec, belief_base: BeliefBase, planning_state: PlanningState) -> bool:
+        if getattr(op, "sufficiency_required", False) and not (planning_state.sufficiency and planning_state.sufficiency.sufficient):
+            return False
+        if op.precondition_kind == "sparql":
+            return belief_base.ask(op.precondition)
+        return self._evaluate_epistemic(op.epistemic_preconditions, belief_base)
+
+    def _evaluate_epistemic(self, preconditions, belief_base: BeliefBase) -> bool:
+        for precondition in preconditions:
+            spec = REGISTRY.get(precondition.concept_type)
+            filters = [f"?node a <{spec.rdf_class.replace('fin:', 'http://fin-agent.org/ontology/')}> ."]
+            if precondition.status:
+                filters.append(f'?node <http://fin-agent.org/ontology/status> "{precondition.status}" .')
+            relation_block = ""
+            if precondition.relation:
+                relation_block = f"?node <{precondition.relation.replace('fin:', 'http://fin-agent.org/ontology/')}> ?related ."
+            query = "ASK { " + " ".join(filters) + (" FILTER NOT EXISTS { " + relation_block + " } " if precondition.negated and relation_block else relation_block) + " }"
+            if not belief_base.ask(query, target="workbench"):
+                return False
+        return True
 
 
 class CandidateSelector:
@@ -26,6 +50,7 @@ class CandidateSelector:
         self.operators = operators
         self.loop_guard_window = loop_guard_window
         self.loop_guard_max_repeats = loop_guard_max_repeats
+        self.precondition_evaluator = EpistemicPreconditionEvaluator()
 
     def select(
         self,
@@ -33,7 +58,10 @@ class CandidateSelector:
         planning_state: PlanningState,
         artifact_complete: bool = False,
     ) -> List[OperatorSpec]:
-        executable = [op for op in self.operators if self.belief_base.ask(op.precondition)]
+        executable = [
+            op for op in self.operators
+            if self.precondition_evaluator.evaluate(op, self.belief_base, planning_state)
+        ]
         if not executable:
             return []
 
@@ -41,8 +69,8 @@ class CandidateSelector:
         if non_clarifying:
             executable = non_clarifying
 
-        non_finalizers = [op for op in executable if op.id not in FINALIZER_OPERATOR_IDS]
-        finalizers = [op for op in executable if op.id in FINALIZER_OPERATOR_IDS]
+        non_finalizers = [op for op in executable if op.id not in FINALIZER_OPERATOR_IDS and not getattr(op, "sufficiency_required", False)]
+        finalizers = [op for op in executable if op.id in FINALIZER_OPERATOR_IDS or getattr(op, "sufficiency_required", False)]
         if finalizers and non_finalizers and not artifact_complete:
             executable = non_finalizers
         elif finalizers and not non_finalizers:

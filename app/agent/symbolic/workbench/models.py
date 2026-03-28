@@ -1,6 +1,10 @@
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
 
+from app.agent.symbolic.epistemic.invariants import InvariantViolation
+from app.agent.symbolic.planning.heuristics import HeuristicEvaluation
+from app.agent.symbolic.planning.sufficiency_evaluator import SufficiencyState
+
 class ActiveGoal(BaseModel):
     id: str
     uri: Optional[str] = None
@@ -53,3 +57,7 @@ class WorkbenchSnapshot(BaseModel):
     active_artifact: Optional[ActiveArtifact] = None
     control_facts: Dict[str, Any] = Field(default_factory=dict)
     execution_history: List[str] = Field(default_factory=list)
+    heuristic: Optional[HeuristicEvaluation] = None
+    sufficiency: Optional[SufficiencyState] = None
+    epistemic_summary: Dict[str, int] = Field(default_factory=dict)
+    invariant_violations: List[InvariantViolation] = Field(default_factory=list)

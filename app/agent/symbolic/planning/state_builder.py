@@ -5,7 +5,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.symbolic.knowledge_model import ARTIFACT_SPECS, GOAL_SPECS, resolve_artifact_spec
 from app.agent.symbolic.knowledge_model.schema import ArtifactSpec, GoalSpec
+from app.agent.symbolic.planning.heuristics import HeuristicEvaluation, HeuristicTerms
 from app.agent.symbolic.planning.state import PlanningState
+from app.agent.symbolic.planning.sufficiency_evaluator import SufficiencyState
 
 
 class PlanningStateBuilder:
@@ -20,6 +22,18 @@ class PlanningStateBuilder:
     ) -> PlanningState:
         root_goal, root_goal_spec = self._active_root_goal(workbench_snapshot)
         artifact_state, artifact_spec = self._active_artifact(workbench_snapshot, root_goal_spec)
+        heuristic_raw = (workbench_snapshot or {}).get("heuristic")
+        sufficiency_raw = (workbench_snapshot or {}).get("sufficiency")
+        heuristic_eval = None
+        if isinstance(heuristic_raw, dict):
+            terms_raw = heuristic_raw.get("terms") or {}
+            heuristic_eval = HeuristicEvaluation(
+                value=float(heuristic_raw.get("value") or 0.0),
+                terms=HeuristicTerms(**terms_raw),
+            )
+        else:
+            heuristic_eval = heuristic_raw
+        sufficiency = SufficiencyState(**sufficiency_raw) if isinstance(sufficiency_raw, dict) else sufficiency_raw
         control_facts = dict((workbench_snapshot or {}).get("control_facts") or {})
         execution_history = list((workbench_snapshot or {}).get("execution_history") or [])
         params = dict((root_goal or {}).get("params") or {})
@@ -37,6 +51,10 @@ class PlanningStateBuilder:
             intent_type=intent_type,
             has_draft_answer=bool((workbench_snapshot or {}).get("active_draft_exists") is True),
             has_final_answer=bool((workbench_snapshot or {}).get("has_final_answer") is True),
+            heuristic_value=float(getattr(heuristic_eval, "value", 0.0) or 0.0),
+            heuristic_terms=getattr(heuristic_eval, "terms", None),
+            sufficiency=sufficiency,
+            invariant_violations=list((workbench_snapshot or {}).get("invariant_violations") or []),
         )
 
     def _active_root_goal(

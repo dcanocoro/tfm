@@ -3,6 +3,11 @@ import json
 import logging
 
 from app.agent.common.memory.belief import BeliefBase
+from app.agent.symbolic.epistemic.invariants import InvariantChecker, InvariantViolation
+from app.agent.symbolic.epistemic.registry import REGISTRY
+from app.agent.symbolic.planning.heuristics import HeuristicFunction
+from app.agent.symbolic.planning.sufficiency_evaluator import SufficiencyEvaluator
+from app.agent.symbolic.workbench.api import WorkbenchAPI
 from app.agent.symbolic.workbench.api import CONTROL_FACT_PREDICATES
 from app.agent.symbolic.workbench.models import (
     ActiveArtifact,
@@ -18,6 +23,9 @@ logger = logging.getLogger(__name__)
 class WorkbenchSnapshotBuilder:
     def __init__(self, belief_base: BeliefBase):
         self.belief_base = belief_base
+        self.heuristic = HeuristicFunction()
+        self.sufficiency = SufficiencyEvaluator()
+        self.invariant_checker = InvariantChecker(WorkbenchAPI(belief_base))
 
     def build(self) -> WorkbenchSnapshot:
         snapshot = WorkbenchSnapshot()
@@ -34,6 +42,10 @@ class WorkbenchSnapshotBuilder:
         snapshot.active_draft_exists = self._has_draft_response()
         snapshot.has_final_answer, snapshot.active_response_type = self._fetch_final_answer_state()
         snapshot.active_artifact = self._fetch_active_artifact(context_uri)
+        snapshot.heuristic = self.heuristic.evaluate(self.belief_base)
+        snapshot.sufficiency = self.sufficiency.evaluate(self.belief_base)
+        snapshot.epistemic_summary = self._epistemic_summary()
+        snapshot.invariant_violations = self.invariant_checker.check_all(self.belief_base)
         return snapshot
 
     def _get_context_uri(self) -> Optional[str]:
@@ -284,3 +296,12 @@ class WorkbenchSnapshotBuilder:
             if op_id:
                 history.append(str(op_id))
         return history
+
+    def _epistemic_summary(self) -> dict[str, int]:
+        summary: dict[str, int] = {}
+        for spec in REGISTRY.iter_specs():
+            summary[spec.type_id] = self.belief_base.count(
+                f"SELECT (COUNT(?node) AS ?count) WHERE {{ ?node a <{spec.rdf_class.replace('fin:', 'http://fin-agent.org/ontology/')}> . }}",
+                target="workbench",
+            )
+        return summary

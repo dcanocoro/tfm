@@ -5,12 +5,14 @@ Exporta esquemas, operadores, objetivos y utilidades de mapeo de intenciones par
 
 from .goals import GOAL_SPECS
 from .artifacts import ARTIFACT_SPECS
-from .operators import OPERATORS
+from .operators import DELIBERATIVE_OPERATORS, OPERATORS
 from .schema import (
     ArtifactSectionSpec,
     ArtifactSpec,
     ControlFact,
     CrossReferenceRule,
+    EpistemicEffectSpec,
+    EpistemicPrecondition,
     GoalActivation,
     GoalSpec,
     GraphTemplate,
@@ -41,6 +43,9 @@ __all__ = [
     "ArtifactSpec",
     "ControlFact",
     "CrossReferenceRule",
+    "DELIBERATIVE_OPERATORS",
+    "EpistemicEffectSpec",
+    "EpistemicPrecondition",
     "GOAL_SPECS",
     "GoalActivation",
     "GoalSpec",

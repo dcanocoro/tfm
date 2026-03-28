@@ -9,6 +9,7 @@ from rdflib import Graph, Literal, RDF, URIRef
 from rdflib.namespace import XSD
 
 from app.agent.common.memory.belief import BeliefBase
+from app.agent.symbolic.epistemic.registry import REGISTRY
 from app.agent.symbolic.knowledge_model import GoalActivation, resolve_artifact_spec
 from app.agent.symbolic.ontology_ops.namespaces import EX, FIN
 
@@ -322,6 +323,138 @@ class WorkbenchAPI:
             self.session_id,
         )
 
+    def clear_epistemic_session_content(self) -> None:
+        concept_classes = " ".join(
+            spec.rdf_class for spec in REGISTRY.iter_specs() if spec.rdf_class.startswith("fin:")
+        )
+        self.belief_base.update(
+            f"""
+            PREFIX fin: <{FIN}>
+            PREFIX ex: <{EX}>
+            DELETE {{
+                ?owner ?link ?concept .
+                ?concept ?p ?o .
+                ?violation ?vp ?vo .
+            }}
+            WHERE {{
+                VALUES ?conceptClass {{ {concept_classes} ex:InvariantViolation }}
+                ?concept a ?conceptClass .
+                OPTIONAL {{ ?concept ?p ?o }}
+                OPTIONAL {{ ?owner ?link ?concept }}
+                OPTIONAL {{
+                    ?violation ex:forConcept ?concept .
+                    ?violation ?vp ?vo .
+                }}
+            }}
+            """,
+            target="workbench",
+        )
+
+    def create_concept(
+        self,
+        concept_type: str,
+        local_id: str,
+        attributes: dict,
+        links: list[tuple[str, str]] | None = None,
+    ) -> str:
+        if concept_type == "AgentResponse":
+            return self._create_agent_response(attributes)
+
+        REGISTRY.validate_attributes(concept_type, attributes)
+        uri = EX[f"{concept_type}_{self.session_id}_{local_id}_{uuid.uuid4().hex[:8]}"]
+        graph = self._build_concept_graph(concept_type, uri, attributes)
+        self.belief_base.merge_graph(graph, target="workbench")
+        for predicate, target_uri in links or []:
+            self.link_concepts(str(uri), predicate, target_uri)
+        return str(uri)
+
+    def create_question(self, local_id: str, attributes: dict) -> str:
+        return self.create_concept("EpistemicQuestion", local_id, attributes)
+
+    def create_hypothesis(self, local_id: str, attributes: dict) -> str:
+        return self.create_concept("EpistemicHypothesis", local_id, attributes)
+
+    def create_assumption(self, local_id: str, attributes: dict) -> str:
+        return self.create_concept("EpistemicAssumption", local_id, attributes)
+
+    def resolve_local_ref(self, local_id: str, created_in_batch: dict[str, str]) -> str:
+        if local_id in created_in_batch:
+            return created_in_batch[local_id]
+        return local_id
+
+    def transition_concept(self, uri: str, new_status: str, metadata: dict = {}) -> None:
+        self.belief_base.update(
+            f"""
+            PREFIX fin: <{FIN}>
+            DELETE {{ <{uri}> fin:status ?old }}
+            INSERT {{ <{uri}> fin:status "{new_status}" }}
+            WHERE  {{ OPTIONAL {{ <{uri}> fin:status ?old }} }}
+            """,
+            target="workbench",
+        )
+        for key, value in metadata.items():
+            predicate = self._resolve_control_predicate(key)
+            self.belief_base.update(
+                f"""
+                DELETE {{ <{uri}> <{predicate}> ?old }}
+                INSERT {{ <{uri}> <{predicate}> {self._to_rdf_literal(value).n3()} }}
+                WHERE  {{ OPTIONAL {{ <{uri}> <{predicate}> ?old }} }}
+                """,
+                target="workbench",
+            )
+
+    def link_concepts(self, source_uri: str, predicate: str, target_uri: str) -> None:
+        graph = Graph()
+        graph.bind("fin", FIN)
+        graph.bind("ex", EX)
+        graph.add((URIRef(source_uri), self._resolve_control_predicate(predicate), URIRef(target_uri)))
+        self.belief_base.merge_graph(graph, target="workbench")
+
+    def unlink_concepts(self, source_uri: str, predicate: str, target_uri: str) -> None:
+        self.belief_base.update(
+            f"DELETE WHERE {{ <{source_uri}> <{self._resolve_control_predicate(predicate)}> <{target_uri}> }}",
+            target="workbench",
+        )
+
+    def list_concepts(self, concept_type: str, status: str | None = None) -> list[dict]:
+        spec = REGISTRY.get(concept_type)
+        status_filter = f'?uri <{FIN.status}> "{status}" .' if status else ""
+        query = f"""
+        PREFIX fin: <{FIN}>
+        SELECT ?uri ?status ?content ?description WHERE {{
+            ?uri a {spec.rdf_class} .
+            OPTIONAL {{ ?uri fin:status ?status }}
+            OPTIONAL {{ ?uri fin:content ?content }}
+            OPTIONAL {{ ?uri fin:description ?description }}
+            {status_filter}
+        }}
+        """
+        return self.belief_base.select(query, target="workbench")
+
+    def record_invariant_violation(self, concept_uri: str, rule: str, detail: str) -> None:
+        violation_uri = EX[f"InvariantViolation_{self.session_id}_{uuid.uuid4().hex[:8]}"]
+        graph = Graph()
+        graph.bind("ex", EX)
+        graph.add((violation_uri, RDF.type, EX.InvariantViolation))
+        graph.add((violation_uri, EX.forConcept, URIRef(concept_uri)))
+        graph.add((violation_uri, EX.rule, Literal(rule)))
+        graph.add((violation_uri, EX.detail, Literal(detail)))
+        graph.add((violation_uri, FIN.createdAt, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
+        self.belief_base.merge_graph(graph, target="workbench")
+
+    def clear_invariant_violations(self) -> None:
+        self.belief_base.update(
+            f"""
+            PREFIX ex: <{EX}>
+            DELETE {{ ?v ?p ?o }}
+            WHERE {{
+              ?v a ex:InvariantViolation ;
+                 ?p ?o .
+            }}
+            """,
+            target="workbench",
+        )
+
     def append_execution_step(self, operator_id: str) -> None:
         """Appends an executed operator ID to the execution log in workbench."""
         if not operator_id:
@@ -338,6 +471,65 @@ class WorkbenchAPI:
         g.add((step_uri, FIN.createdAt, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
         g.add((context_uri, EX.hasExecutionStep, step_uri))
         self.belief_base.merge_graph(g, target="workbench")
+
+    def _create_agent_response(self, attributes: dict) -> str:
+        response_uri = EX[f"AgentResponse_{self.session_id}_{uuid.uuid4().hex[:8]}"]
+        session_uri = self.belief_base.get_session_uri()
+        graph = Graph()
+        graph.bind("ex", EX)
+        graph.bind("fin", FIN)
+        graph.add((response_uri, RDF.type, FIN.AgentResponse))
+        graph.add((response_uri, FIN.answerContent, Literal(str(attributes.get("content", "")))))
+        graph.add((response_uri, FIN.answerStatus, Literal(str(attributes.get("status", "Delivered")))))
+        graph.add((response_uri, FIN.responseType, Literal(str(attributes.get("response_type", "DirectAnswer")))))
+        graph.add((session_uri, EX.hasAnswer, response_uri))
+        self.belief_base.update(f"DELETE WHERE {{ <{session_uri}> <{EX.hasAnswer}> ?old . }}", target="world")
+        self.belief_base.merge_graph(graph, target="world")
+        return str(response_uri)
+
+    def _build_concept_graph(self, concept_type: str, uri: URIRef, attributes: dict) -> Graph:
+        spec = REGISTRY.get(concept_type)
+        graph = Graph()
+        graph.bind("fin", FIN)
+        graph.bind("ex", EX)
+        graph.add((uri, RDF.type, self._resolve_prefixed_uri(spec.rdf_class)))
+        graph.add((uri, FIN.createdAt, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
+        for key, value in attributes.items():
+            if value is None:
+                continue
+            predicate = self._attribute_predicate(key)
+            if isinstance(value, str) and (value.startswith("http://") or value.startswith("https://") or value.startswith("internal://")) and key == "source":
+                graph.add((uri, predicate, URIRef(value)))
+                continue
+            graph.add((uri, predicate, self._to_rdf_literal(value)))
+        return graph
+
+    def _attribute_predicate(self, key: str) -> URIRef:
+        mapping = {
+            "content": FIN.content,
+            "description": FIN.description,
+            "status": FIN.status,
+            "strength": FIN.strength,
+            "criticality": FIN.criticality,
+            "severity": FIN.severity,
+            "defeasible": FIN.defeasible,
+            "origin": FIN.origin,
+            "modality": FIN.modality,
+            "rule": FIN.rule,
+            "domain": FIN.domain,
+            "questionType": FIN.questionType,
+            "confidence": FIN.confidence,
+            "source": FIN.sourceUrl,
+            "response_type": FIN.responseType,
+        }
+        return mapping.get(key, EX[key])
+
+    def _resolve_prefixed_uri(self, value: str) -> URIRef:
+        if value.startswith("fin:"):
+            return FIN[value.split(":", 1)[1]]
+        if value.startswith("ex:"):
+            return EX[value.split(":", 1)[1]]
+        return URIRef(value)
 
     def read_execution_history(self) -> List[str]:
         """Returns ordered list of executed operator IDs for this session."""

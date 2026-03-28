@@ -4,13 +4,13 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.knowledge_model import OPERATORS, OperatorSpec
+from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS, OPERATORS, OperatorSpec
 from app.agent.symbolic.planning.candidate_selector import CandidateSelector
-from app.agent.symbolic.planning.finish_evaluator import FinishEvaluator
 from app.agent.symbolic.planning.focus_resolver import FocusResolver
 from app.agent.symbolic.planning.policies import HeuristicPolicy, PlannerPolicy, PolicyDecision
 from app.agent.symbolic.planning.state import PlanningState, TargetGoal
 from app.agent.symbolic.planning.state_builder import PlanningStateBuilder
+from app.agent.symbolic.planning.sufficiency_evaluator import SufficiencyEvaluator
 
 
 @dataclass
@@ -37,11 +37,12 @@ class SymbolicPlanner:
         self,
         belief_base: BeliefBase,
         policy: Optional[PlannerPolicy] = None,
+        operators: Optional[List[OperatorSpec]] = None,
         loop_guard_window: int = 8,
         loop_guard_max_repeats: int = 3,
     ) -> None:
         self.belief_base = belief_base
-        self.operators = OPERATORS
+        self.operators = operators or OPERATORS
         self.operator_by_id = {op.id: op for op in self.operators}
         self.policy = policy or HeuristicPolicy()
         self.state_builder = PlanningStateBuilder(belief_base)
@@ -52,7 +53,7 @@ class SymbolicPlanner:
             loop_guard_window=loop_guard_window,
             loop_guard_max_repeats=loop_guard_max_repeats,
         )
-        self.finish_evaluator = FinishEvaluator(belief_base)
+        self.sufficiency_evaluator = SufficiencyEvaluator()
 
     async def aplan(
         self,
@@ -88,10 +89,23 @@ class SymbolicPlanner:
                 target_goal=target,
             )
 
-        if self.finish_evaluator.is_finished(state):
+        if self.sufficiency_evaluator.is_sufficient(self.belief_base):
+            commit_answer = next((op for op in self.operators if op.id == "CommitAnswer"), None)
+            if commit_answer:
+                return SymbolicPlanResult(
+                    kind="action",
+                    selected_operator=commit_answer,
+                    valid_operators=[commit_answer],
+                    why="Sufficiency(W)=true. CommitAnswer selected.",
+                    policy_name="guardrail",
+                    target_goal_id=target.goal_id,
+                    planning_state=state,
+                    target_goal=target,
+                )
             return SymbolicPlanResult(
-                kind="finish",
-                why=f"Artifact '{state.artifact_spec.id if state.artifact_spec else None}' is complete.",
+                kind="fail",
+                answer="Sufficiency reached but CommitAnswer is not available.",
+                why="Sufficiency(W)=true without CommitAnswer candidate.",
                 policy_name="guardrail",
                 target_goal_id=target.goal_id,
                 planning_state=state,
@@ -116,6 +130,9 @@ class SymbolicPlanner:
             "intent_type": state.intent_type,
             "has_draft_answer": state.has_draft_answer,
             "has_final_answer": state.has_final_answer,
+            "heuristic_value": state.heuristic_value,
+            "heuristic_terms": state.heuristic_terms,
+            "sufficiency": state.sufficiency,
         }
         policy_decision = await self.policy.adecide(
             target_goal=self._target_to_policy_payload(target),
@@ -134,7 +151,7 @@ class SymbolicPlanner:
         candidate_ids = {op.id for op in candidates}
         if decision.kind == "action" and decision.operator_id in candidate_ids:
             return decision
-        if decision.kind == "finish" and self.finish_evaluator.is_finished(planning_state):
+        if decision.kind == "finish" and self.sufficiency_evaluator.is_sufficient(self.belief_base):
             return decision
         if decision.kind == "ask_user":
             return decision

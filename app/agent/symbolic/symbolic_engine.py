@@ -7,14 +7,13 @@ from typing import Any, AsyncIterator, Optional
 from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.retriever import SemanticRetriever
-from app.agent.symbolic.knowledge_model import GoalActivation, resolve_artifact_spec
+from app.agent.symbolic.intake import IntakeProcessor
+from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS, resolve_artifact_spec
 from app.agent.symbolic.planning import (
-    ArtifactPresenter,
     FallbackPolicy,
     HeuristicPolicy,
     LLMPolicy,
     PlanningStateBuilder,
-    TransitionApplier,
 )
 from app.agent.symbolic.ontology_ops.semantic_exec import SemanticExecutor
 from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
@@ -78,6 +77,7 @@ class SymbolicEngine:
             target="world",
         )
         wb_api.clear_all_content_from_workbench()
+        wb_api.clear_epistemic_session_content()
 
         # 4. Planning Policy Setup (Heuristic/LLM)
         heuristic_policy = HeuristicPolicy()
@@ -90,10 +90,9 @@ class SymbolicEngine:
             except Exception as exc:
                 logger.warning("Could not create planning LLM policy, using heuristic only: %s", exc)
 
-        planner = SymbolicPlanner(belief_base, policy=planning_policy)
+        planner = SymbolicPlanner(belief_base, policy=planning_policy, operators=DELIBERATIVE_OPERATORS)
         planning_state_builder = PlanningStateBuilder(belief_base)
-        transition_applier = TransitionApplier(wb_api)
-        artifact_presenter = ArtifactPresenter(belief_base)
+        intake_processor = IntakeProcessor(llm_client=llm_client, workbench_api=wb_api)
 
         # 5. Semantic Extractor Initialization
         extractor = None
@@ -114,34 +113,8 @@ class SymbolicEngine:
         # 7. User Input Processing
         if user_input:
             wb_api.set_latest_user_message(user_input)
-
-        # 8. Goal Activation (Retrieval or Fallback)
-        activation = await asyncio.to_thread(
-            self.retriever.activate_goal_from_input,
-            user_input,
-            recorder,
-        )
-        if not activation:
-            activation = GoalActivation(
-                goal_id="AnswerUser",
-                user_summary=(user_input or "")[:200],
-                confidence=0.5,
-            )
-        resolved_artifact = resolve_artifact_spec(activation.goal_id, activation.artifact_type)
-        activation.artifact_type = resolved_artifact.id
-
-        # 9. Update Goals in Workbench
-        wb_api.set_goal_activation(activation)
-        root_goal_params = {
-            **(activation.params or {}),
-            "artifact_type": activation.artifact_type,
-            "confidence": float(activation.confidence),
-        }
-        if activation.entity:
-            root_goal_params["entity"] = activation.entity
-        wb_api.replace_active_goals(
-            [(activation.goal_id, 1.0, root_goal_params)],
-        )
+        await intake_processor.process(user_input, belief_base, recorder)
+        wb_api.set_active_artifact("AnswerUser", resolve_artifact_spec("AnswerUser", None).id)
 
         # 10. Initial Snapshot
         workbench_snapshot = None
@@ -193,8 +166,7 @@ class SymbolicEngine:
 
             # b. Handle Plan Results
             if plan_result.kind == "finish":
-                final_answer = artifact_presenter.render(plan_result.planning_state.artifact_spec if plan_result.planning_state else None)
-                transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
+                final_answer = self._fetch_final_answer(belief_base) or "No final answer available."
                 self.last_answer = final_answer
                 self.last_terminal_kind = "finish"
                 yield AnswerFinal(answer=final_answer).to_event().to_sse()
@@ -202,7 +174,6 @@ class SymbolicEngine:
 
             if plan_result.kind == "ask_user":
                 answer = plan_result.answer or "Necesito mas contexto para continuar."
-                transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
                 self.last_answer = answer
                 self.last_terminal_kind = "ask_user"
                 yield AnswerFinal(answer=answer).to_event().to_sse()
@@ -210,7 +181,6 @@ class SymbolicEngine:
 
             if plan_result.kind == "fail":
                 error_msg = f"Cannot proceed: {plan_result.answer}"
-                transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
                 self.last_terminal_kind = "fail"
                 yield ErrorEvent(error=error_msg).to_event().to_sse()
                 return
@@ -230,13 +200,16 @@ class SymbolicEngine:
                             f"{result_text}"
                         )
                         logger.error(error_msg)
-                        transition_applier.apply("fail", plan_result.planning_state or planning_state, plan_result.target_goal)
                         self.last_terminal_kind = "fail"
                         yield ErrorEvent(error=error_msg).to_event().to_sse()
                         return
                     yield ToolEnd(tool_id=tool_id, tool_name=op.tool_name, result=result_text[:200]).to_event().to_sse()
-
-                    transition_applier.apply(plan_result.kind, plan_result.planning_state or planning_state, plan_result.target_goal)
+                    if op.id == "CommitAnswer":
+                        final_answer = self._fetch_final_answer(belief_base) or result_text
+                        self.last_answer = final_answer
+                        self.last_terminal_kind = "finish"
+                        yield AnswerFinal(answer=final_answer).to_event().to_sse()
+                        return
                 except Exception as exc:
                     logger.error("Semantic execution error: %s", exc)
                     self.last_terminal_kind = "fail"
@@ -270,3 +243,14 @@ class SymbolicEngine:
             "error: tool ",
         )
         return lowered.startswith(error_prefixes)
+
+    def _fetch_final_answer(self, belief_base: BeliefBase) -> Optional[str]:
+        query = """
+        PREFIX ex: <http://fin-agent.org/memory/>
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        SELECT ?content WHERE {
+          ?s a ex:Session ; ex:hasAnswer ?a .
+          ?a a fin:AgentResponse ; fin:answerContent ?content .
+        } LIMIT 1
+        """
+        return belief_base.select_one(query, variable="content", target="world")
