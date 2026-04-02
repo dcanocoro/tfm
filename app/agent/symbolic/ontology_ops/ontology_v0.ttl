@@ -261,8 +261,6 @@ fin:Question a owl:Class .
 fin:UserMessage a owl:Class .
 fin:PolicyState a owl:Class .
 fin:ApprovalRequest a owl:Class .
-fin:ActiveArtifact a owl:Class .
-ex:ControlFact a owl:Class .
 
 ### DeliberativeContext Properties ###
 fin:activeGoals a owl:ObjectProperty ;
@@ -276,10 +274,6 @@ fin:currentFocus a owl:ObjectProperty ;
 fin:workingSet a owl:ObjectProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range fin:WorkingSet .
-
-fin:activeArtifact a owl:ObjectProperty ;
-    rdfs:domain fin:DeliberativeContext ;
-    rdfs:range fin:ActiveArtifact .
 
 ex:latestUserMessage a owl:ObjectProperty ;
     rdfs:domain fin:DeliberativeContext ;
@@ -301,10 +295,6 @@ ex:activationSummary a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range xsd:string .
 
-ex:activationArtifactType a owl:DatatypeProperty ;
-    rdfs:domain fin:DeliberativeContext ;
-    rdfs:range xsd:string .
-
 ex:activationAmbiguous a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range xsd:boolean .
@@ -312,10 +302,6 @@ ex:activationAmbiguous a owl:DatatypeProperty ;
 ex:activationConfidence a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range xsd:decimal .
-
-ex:hasControlScope a owl:ObjectProperty ;
-    rdfs:domain fin:DeliberativeContext ;
-    rdfs:range ex:ControlFact .
 
 ex:profileReady a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
@@ -379,31 +365,6 @@ ex:finalAnswerReady a owl:DatatypeProperty ;
 
 ex:thesisReady a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
-    rdfs:range xsd:boolean .
-
-ex:artifactTypeId a owl:DatatypeProperty ;
-    rdfs:domain fin:ActiveArtifact ;
-    rdfs:range xsd:string .
-
-ex:completionCondition a owl:DatatypeProperty ;
-    rdfs:domain fin:ActiveArtifact ;
-    rdfs:range xsd:string .
-
-ex:maxDepthHint a owl:DatatypeProperty ;
-    rdfs:domain fin:ActiveArtifact ;
-    rdfs:range xsd:integer .
-
-ex:hasSection a owl:ObjectProperty ;
-    rdfs:domain fin:ActiveArtifact ;
-    rdfs:range owl:Thing .
-
-ex:sectionId a owl:DatatypeProperty ;
-    rdfs:range xsd:string .
-
-ex:sectionLabel a owl:DatatypeProperty ;
-    rdfs:range xsd:string .
-
-ex:sectionRequired a owl:DatatypeProperty ;
     rdfs:range xsd:boolean .
 
 ex:sectionStatus a owl:DatatypeProperty ;

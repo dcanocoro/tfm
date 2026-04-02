@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS, OPERATORS, OperatorSpec
+from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS, OperatorSpec
 from app.agent.symbolic.planning.candidate_selector import CandidateSelector
 from app.agent.symbolic.planning.focus_resolver import FocusResolver
 from app.agent.symbolic.planning.policies import HeuristicPolicy, PlannerPolicy, PolicyDecision
@@ -42,7 +42,7 @@ class SymbolicPlanner:
         loop_guard_max_repeats: int = 3,
     ) -> None:
         self.belief_base = belief_base
-        self.operators = operators or OPERATORS
+        self.operators = operators or DELIBERATIVE_OPERATORS
         self.operator_by_id = {op.id: op for op in self.operators}
         self.policy = policy or HeuristicPolicy()
         self.state_builder = PlanningStateBuilder(belief_base)
@@ -76,17 +76,6 @@ class SymbolicPlanner:
                 why="Missing active goal in planning state.",
                 policy_name="guardrail",
                 planning_state=state,
-            )
-
-        if state.artifact_spec is None:
-            return SymbolicPlanResult(
-                kind="fail",
-                answer=f"No artifact is bound to goal '{target.goal_id}'.",
-                why="Emergent mode requires goal.artifact_id.",
-                policy_name="guardrail",
-                target_goal_id=target.goal_id,
-                planning_state=state,
-                target_goal=target,
             )
 
         if self.sufficiency_evaluator.is_sufficient(self.belief_base):
@@ -126,7 +115,6 @@ class SymbolicPlanner:
 
         policy_context = {
             "execution_history": state.execution_history,
-            "artifact_id": state.artifact_spec.id if state.artifact_spec else None,
             "intent_type": state.intent_type,
             "has_draft_answer": state.has_draft_answer,
             "has_final_answer": state.has_final_answer,

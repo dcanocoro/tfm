@@ -13,7 +13,6 @@ Pipeline v2
 5. **Validate**   (NEW) check required_fields + min_confidence.
 6. **Lift**       map canonical data to RDF Graph (GraphTemplate).
 7. **Merge**      commit to world or workbench depending on validation.
-8. **Control**    write control facts to workbench when operator declares them.
 """
 
 import logging
@@ -83,7 +82,6 @@ class SemanticExecutor:
             )
             logger.info("Bound args: %s", tool_args)
         except Exception as exc:
-            self._mark_tool_failed()
             logger.error("Binding failed for '%s': %s", operator.id, exc)
             return f"Binding Error: {exc}"
 
@@ -92,12 +90,10 @@ class SemanticExecutor:
         try:
             raw_result_str = await self.tool_executor.aexecute(action)
         except Exception as exc:
-            self._mark_tool_failed()
             logger.error("Tool execution failed for '%s': %s", operator.tool_name, exc)
             return f"Tool Error: {exc}"
 
         if self._is_tool_error_result(raw_result_str):
-            self._mark_tool_failed()
             logger.error("Tool returned error-like payload for '%s': %s", operator.tool_name, raw_result_str)
             return f"Tool Error: {raw_result_str}"
 
@@ -106,7 +102,6 @@ class SemanticExecutor:
             if operator.output_contract in {"epistemic", "epistemic+narrative"}:
                 operator_output = OperatorOutput.model_validate_json(raw_result_str)
                 self._apply_epistemic_effects(operator_output, operator)
-                self._clear_tool_failed()
                 self._append_execution_step(operator.id)
                 return raw_result_str
 
@@ -148,8 +143,6 @@ class SemanticExecutor:
                 )
                 self._replace_session_link_if_needed(operator, merge_target)
                 self.belief_base.merge_graph(output_graph, target=merge_target)
-                self._write_all_control_facts(operator, run_id)
-                self._clear_tool_failed()
                 self._append_execution_step(operator.id)
                 logger.info(
                     "Operator '%s' produced %d triples merged into %s graph.",
@@ -168,8 +161,6 @@ class SemanticExecutor:
                         "Operator '%s': validation failed  %d triples sent to workbench. Errors: %s",
                         operator.id, len(output_graph), errors_str,
                     )
-                    if self._has_meaningful_output(canonical_data):
-                        self._write_all_control_facts(operator, run_id, override_value="partial")
                     self._append_execution_step(operator.id)
                     return (
                         f"Lifted to workbench due to validation errors: {errors_str}"
@@ -183,7 +174,6 @@ class SemanticExecutor:
                     return f"Validation Error: {errors_str}"
 
         except Exception as exc:
-            self._mark_tool_failed()
             logger.error("Semantic lifting failed for '%s': %s", operator.id, exc)
             return f"Lifting Error: {exc}"
 
@@ -220,43 +210,6 @@ class SemanticExecutor:
                 violation.detail,
             )
 
-    def _write_all_control_facts(
-        self,
-        operator: OperatorSpec,
-        run_id: str,
-        override_value: Optional[Any] = None,
-    ) -> None:
-        effects = list(operator.control_effects)
-        if operator.control_effect and operator.control_effect not in effects:
-            effects.append(operator.control_effect)
-
-        if not effects:
-            return
-
-        for effect in effects:
-            value = override_value if override_value is not None else effect.value
-            if isinstance(value, str):
-                value = value.replace("{run_id}", run_id)
-
-            try:
-                self.workbench_api.write_control_fact(
-                    predicate=effect.predicate,
-                    value=value,
-                    scope=effect.scope,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "Control fact write failed for operator '%s': %s",
-                    operator.id,
-                    exc,
-                )
-
-    def _mark_tool_failed(self) -> None:
-        try:
-            self.workbench_api.write_control_fact(predicate="ex:toolFailed", value=True)
-        except Exception:
-            pass
-
     def _append_execution_step(self, operator_id: str) -> None:
         try:
             self.workbench_api.append_execution_step(operator_id)
@@ -266,12 +219,6 @@ class SemanticExecutor:
                 operator_id,
                 exc,
             )
-
-    def _clear_tool_failed(self) -> None:
-        try:
-            self.workbench_api.clear_control_fact(predicate="ex:toolFailed")
-        except Exception:
-            pass
 
     def _is_tool_error_result(self, raw_result: Any) -> bool:
         if not isinstance(raw_result, str):
@@ -310,17 +257,6 @@ class SemanticExecutor:
             if prefix == "fin":
                 return str(FIN[local])
         return str(EX[predicate])
-
-    def _has_meaningful_output(self, canonical_data: Any) -> bool:
-        if canonical_data is None:
-            return False
-        if isinstance(canonical_data, str):
-            return bool(canonical_data.strip())
-        if isinstance(canonical_data, dict):
-            return any(v is not None and (not isinstance(v, str) or v.strip()) for v in canonical_data.values())
-        if isinstance(canonical_data, list):
-            return len(canonical_data) > 0
-        return True
 
     # ------------------------------------------------------------------
     # Argument binding (Pillar 3  Deterministic Binding Strategies)

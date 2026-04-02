@@ -10,8 +10,6 @@ from app.agent.symbolic.planning.state import PlanningState, TargetGoal
 
 logger = logging.getLogger(__name__)
 
-FINALIZER_OPERATOR_IDS = {"AnswerWebGrounded", "GenerateThesis"}
-
 
 class EpistemicPreconditionEvaluator:
     def evaluate(self, op: OperatorSpec, belief_base: BeliefBase, planning_state: PlanningState) -> bool:
@@ -69,8 +67,8 @@ class CandidateSelector:
         if non_clarifying:
             executable = non_clarifying
 
-        non_finalizers = [op for op in executable if op.id not in FINALIZER_OPERATOR_IDS and not getattr(op, "sufficiency_required", False)]
-        finalizers = [op for op in executable if op.id in FINALIZER_OPERATOR_IDS or getattr(op, "sufficiency_required", False)]
+        non_finalizers = [op for op in executable if not getattr(op, "sufficiency_required", False)]
+        finalizers = [op for op in executable if getattr(op, "sufficiency_required", False)]
         if finalizers and non_finalizers and not artifact_complete:
             executable = non_finalizers
         elif finalizers and not non_finalizers:
@@ -87,7 +85,7 @@ class CandidateSelector:
                 [op.id for op in executable],
             )
             if non_finalizers:
-                executable = [op for op in executable if op.id in FINALIZER_OPERATOR_IDS]
+                executable = [op for op in executable if getattr(op, "sufficiency_required", False)]
             if not executable:
                 logger.info("Depth exhausted and no finalizers available for target=%s", target.goal_id if target else None)
                 return []
@@ -106,11 +104,7 @@ class CandidateSelector:
         return len(planning_state.execution_history) >= max_depth
 
     def _resolved_max_depth(self, planning_state: PlanningState) -> int:
-        artifact = planning_state.artifact_state or {}
-        spec = planning_state.artifact_spec
-        max_depth = artifact.get("max_depth_hint")
-        if max_depth is None and spec is not None:
-            max_depth = spec.max_depth_hint
+        max_depth = (planning_state.root_goal or {}).get("max_depth_hint")
         try:
             max_depth = int(max_depth or 0)
         except Exception:

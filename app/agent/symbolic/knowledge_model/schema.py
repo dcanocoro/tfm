@@ -95,11 +95,6 @@ class OperatorSpec(BaseModel):
     staging_on_fail: bool = True
     """If True, failed validation/extraction sends data to workbench instead of aborting."""
 
-    control_effect: Optional["ControlFact"] = None
-    """Optional control-layer fact to write in workbench when operator completes successfully."""
-    control_effects: List["ControlFact"] = Field(default_factory=list)
-    """All control effects are applied. If only control_effect exists, it behaves like a single-item list."""
-
     expected_effects: List[str] = Field(default_factory=list)
     """Optional textual effects to help learned/LLM policies choose better actions."""
 
@@ -119,7 +114,6 @@ class GoalSpec(BaseModel):
     """Minimal declarative goal contract."""
     id: str
     description: str
-    artifact_id: str
     condition: Optional[str] = None
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
@@ -128,65 +122,14 @@ class GoalSpec(BaseModel):
         value = self.metadata.get("intent_types")
         return list(value) if isinstance(value, list) else []
 
-
-class ArtifactSectionSpec(BaseModel):
-    """Declarative section definition for an output artifact."""
-    id: str
-    label: str
-    required: bool = True
-    description: Optional[str] = None
-    completion_condition: str
-
-
-class ArtifactSpec(BaseModel):
-    """Minimal artifact contract used by planner/executor/presenter."""
-    id: str
-    description: str
-    sections: List[ArtifactSectionSpec] = Field(default_factory=list)
-    completion_condition: str
-    result_query: str
-    metadata: Dict[str, Any] = Field(default_factory=dict)
-
-    @property
-    def max_depth_hint(self) -> int:
-        try:
-            return int(self.metadata.get("max_depth_hint", 4))
-        except Exception:
-            return 4
-
-    @property
-    def content_schema(self) -> Dict[str, Any]:
-        value = self.metadata.get("content_schema")
-        return dict(value) if isinstance(value, dict) else {}
-
-    @property
-    def response_type(self) -> Optional[str]:
-        value = self.metadata.get("response_type")
-        return str(value) if value is not None else None
-
-    @property
-    def goal_types(self) -> List[str]:
-        value = self.metadata.get("goal_types")
-        return list(value) if isinstance(value, list) else []
-
-
 class GoalActivation(BaseModel):
     goal_id: str
     params: Dict[str, Any] = Field(default_factory=dict)
-    artifact_type: Optional[str] = None
     user_summary: str = ""
     confidence: float = 1.0
     ambiguous: bool = False
     ambiguity_reason: Optional[str] = None
     entity: Optional[str] = None
-
-
-class ControlFact(BaseModel):
-    """Declarative control-layer fact emitted by an operator."""
-    predicate: str
-    value: Any = True
-    scope: Optional[str] = None
-
 
 class EpistemicEffectSpec(BaseModel):
     action: str

@@ -8,11 +8,8 @@ from app.agent.symbolic.epistemic.registry import REGISTRY
 from app.agent.symbolic.planning.heuristics import HeuristicFunction
 from app.agent.symbolic.planning.sufficiency_evaluator import SufficiencyEvaluator
 from app.agent.symbolic.workbench.api import WorkbenchAPI
-from app.agent.symbolic.workbench.api import CONTROL_FACT_PREDICATES
 from app.agent.symbolic.workbench.models import (
-    ActiveArtifact,
     ActiveGoal,
-    ArtifactSectionState,
     GoalActivationMeta,
     WorkbenchSnapshot,
 )
@@ -37,11 +34,9 @@ class WorkbenchSnapshotBuilder:
         snapshot.active_goals = self._fetch_active_goals(context_uri)
         snapshot.activation = self._fetch_goal_activation(context_uri)
         snapshot.latest_user_message = self._fetch_latest_user_message(context_uri)
-        snapshot.control_facts = self._fetch_control_facts(context_uri)
         snapshot.execution_history = self._fetch_execution_history(context_uri)
         snapshot.active_draft_exists = self._has_draft_response()
         snapshot.has_final_answer, snapshot.active_response_type = self._fetch_final_answer_state()
-        snapshot.active_artifact = self._fetch_active_artifact(context_uri)
         snapshot.heuristic = self.heuristic.evaluate(self.belief_base)
         snapshot.sufficiency = self.sufficiency.evaluate(self.belief_base)
         snapshot.epistemic_summary = self._epistemic_summary()
@@ -104,11 +99,10 @@ class WorkbenchSnapshotBuilder:
     def _fetch_goal_activation(self, context_uri: str) -> Optional[GoalActivationMeta]:
         query = f"""
         PREFIX ex: <http://fin-agent.org/memory/>
-        SELECT ?goal_id ?summary ?artifact_type ?ambiguous ?confidence
+        SELECT ?goal_id ?summary ?ambiguous ?confidence
         WHERE {{
             OPTIONAL {{ <{context_uri}> ex:activationGoalId ?goal_id }}
             OPTIONAL {{ <{context_uri}> ex:activationSummary ?summary }}
-            OPTIONAL {{ <{context_uri}> ex:activationArtifactType ?artifact_type }}
             OPTIONAL {{ <{context_uri}> ex:activationAmbiguous ?ambiguous }}
             OPTIONAL {{ <{context_uri}> ex:activationConfidence ?confidence }}
         }}
@@ -130,7 +124,6 @@ class WorkbenchSnapshotBuilder:
         return GoalActivationMeta(
             goal_id=row.get("goal_id"),
             summary=row.get("summary"),
-            artifact_type=row.get("artifact_type"),
             ambiguous=ambiguous_raw in {"1", "true", "yes"},
             confidence=parsed_confidence,
         )
@@ -174,110 +167,6 @@ class WorkbenchSnapshotBuilder:
         if not rows:
             return False, None
         return True, rows[0].get("response_type")
-
-    def _fetch_control_facts(self, context_uri: str) -> dict:
-        predicate_filter = ", ".join(f"<{str(p)}>" for p in CONTROL_FACT_PREDICATES)
-        query = f"""
-        SELECT ?p ?v WHERE {{
-            {{
-                <{context_uri}> ?p ?v .
-            }}
-            UNION
-            {{
-                <{context_uri}> <http://fin-agent.org/memory/hasControlScope> ?scope .
-                ?scope ?p ?v .
-            }}
-            FILTER(?p IN ({predicate_filter}))
-        }}
-        """
-        rows = self.belief_base.select(query, target="workbench")
-        facts: dict = {}
-        for row in rows:
-            pred_uri = row.get("p") or ""
-            local = self._predicate_local_name(pred_uri)
-            facts[local] = self._parse_literal_value(row.get("v"))
-        return facts
-
-    def _predicate_local_name(self, predicate_uri: str) -> str:
-        if "#" in predicate_uri:
-            return predicate_uri.rsplit("#", 1)[-1]
-        if "/" in predicate_uri:
-            return predicate_uri.rsplit("/", 1)[-1]
-        return predicate_uri
-
-    def _parse_literal_value(self, raw: Optional[str]):
-        if raw is None:
-            return None
-        normalized = str(raw).strip()
-        lowered = normalized.lower()
-        if lowered in {"true", "false"}:
-            return lowered == "true"
-        return normalized
-
-    def _fetch_active_artifact(self, context_uri: str) -> Optional[ActiveArtifact]:
-        query = f"""
-        PREFIX ex: <http://fin-agent.org/memory/>
-        PREFIX fin: <http://fin-agent.org/ontology/>
-        SELECT ?art ?type_id ?completion ?max_depth ?sec ?sec_id ?sec_label ?sec_required ?sec_completion
-        WHERE {{
-            OPTIONAL {{
-                <{context_uri}> fin:activeArtifact ?art .
-                ?art ex:artifactTypeId ?type_id .
-                OPTIONAL {{ ?art ex:completionCondition ?completion }}
-                OPTIONAL {{ ?art ex:maxDepthHint ?max_depth }}
-                OPTIONAL {{
-                    ?art ex:hasSection ?sec .
-                    ?sec ex:sectionId ?sec_id ;
-                         ex:sectionLabel ?sec_label ;
-                         ex:sectionRequired ?sec_required ;
-                         ex:sectionCompletionCondition ?sec_completion .
-                }}
-            }}
-        }}
-        """
-        rows = self.belief_base.select(query, target="workbench")
-        if not rows:
-            return None
-
-        seed = rows[0]
-        artifact_uri = seed.get("art")
-        artifact_type = seed.get("type_id")
-        if not artifact_uri or not artifact_type:
-            return None
-
-        sections: List[ArtifactSectionState] = []
-        seen: set[str] = set()
-        for row in rows:
-            sec_id = row.get("sec_id")
-            if not sec_id or sec_id in seen:
-                continue
-            required_raw = str(row.get("sec_required") or "false").strip().lower()
-            completion_condition = row.get("sec_completion")
-            is_complete = bool(self.belief_base.ask(completion_condition)) if completion_condition else False
-            sections.append(
-                ArtifactSectionState(
-                    id=sec_id,
-                    label=row.get("sec_label") or sec_id,
-                    required=required_raw in {"1", "true", "yes"},
-                    status="complete" if is_complete else "missing",
-                )
-            )
-            seen.add(sec_id)
-
-        max_depth_value = None
-        if seed.get("max_depth") is not None:
-            try:
-                max_depth_value = int(float(seed["max_depth"]))
-            except Exception:
-                max_depth_value = None
-
-        return ActiveArtifact(
-            uri=artifact_uri,
-            artifact_type_id=artifact_type,
-            completion_condition=seed.get("completion"),
-            max_depth_hint=max_depth_value,
-            sections=sections,
-        )
 
     def _fetch_execution_history(self, context_uri: str) -> List[str]:
         query = f"""

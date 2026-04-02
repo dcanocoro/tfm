@@ -16,27 +16,8 @@ class ActiveGoal(BaseModel):
 class GoalActivationMeta(BaseModel):
     goal_id: Optional[str] = None
     summary: Optional[str] = None
-    artifact_type: Optional[str] = None
     ambiguous: bool = False
     confidence: Optional[float] = None
-
-
-class ArtifactSectionState(BaseModel):
-    id: str
-    label: str
-    required: bool = True
-    status: str = "missing"
-
-
-class ActiveArtifact(BaseModel):
-    uri: Optional[str] = None
-    artifact_type_id: str
-    completion_condition: Optional[str] = None
-    max_depth_hint: Optional[int] = None
-    sections: List[ArtifactSectionState] = Field(default_factory=list)
-
-class ControlFactSnapshot(BaseModel):
-    facts: Dict[str, Any] = Field(default_factory=dict)
 
 
 class WorkbenchSnapshot(BaseModel):
@@ -54,8 +35,6 @@ class WorkbenchSnapshot(BaseModel):
     has_final_answer: bool = False
     active_response_type: Optional[str] = None
     active_draft_exists: bool = False
-    active_artifact: Optional[ActiveArtifact] = None
-    control_facts: Dict[str, Any] = Field(default_factory=dict)
     execution_history: List[str] = Field(default_factory=list)
     heuristic: Optional[HeuristicEvaluation] = None
     sufficiency: Optional[SufficiencyState] = None

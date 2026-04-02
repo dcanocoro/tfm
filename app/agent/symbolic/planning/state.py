@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from app.agent.symbolic.knowledge_model import ArtifactSpec, GoalSpec
+from app.agent.symbolic.knowledge_model import GoalSpec
 from app.agent.symbolic.epistemic.invariants import InvariantViolation
 from app.agent.symbolic.planning.heuristics import HeuristicTerms
 from app.agent.symbolic.planning.sufficiency_evaluator import SufficiencyState
@@ -15,9 +15,6 @@ class PlanningState:
     execution_history: List[str]
     root_goal: Optional[Dict[str, Any]]
     root_goal_spec: Optional[GoalSpec]
-    artifact_spec: Optional[ArtifactSpec]
-    artifact_state: Optional[Dict[str, Any]]
-    control_facts: Dict[str, Any] = field(default_factory=dict)
     params: Dict[str, Any] = field(default_factory=dict)
     intent_type: Optional[str] = None
     has_draft_answer: bool = False

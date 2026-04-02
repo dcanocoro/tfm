@@ -8,7 +8,7 @@ from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.agent.symbolic.intake import IntakeProcessor
-from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS, resolve_artifact_spec
+from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS
 from app.agent.symbolic.planning import (
     FallbackPolicy,
     HeuristicPolicy,
@@ -49,6 +49,7 @@ class SymbolicEngine:
         session_id: Optional[str] = None,
         recorder: Any = None,
     ) -> AsyncIterator[str]:
+    
         # 1. Session and Belief Base Initialization
         session_id = session_id or "default"
         steps = 0
@@ -68,10 +69,6 @@ class SymbolicEngine:
             self.retriever.belief_base = belief_base
 
         # 3. Memory Cleanup
-        belief_base.update(
-            "PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:latestThesisRun ?o }",
-            target="world",
-        )
         belief_base.update(
             "PREFIX ex: <http://fin-agent.org/memory/> DELETE WHERE { ?s ex:hasAnswer ?o }",
             target="world",
@@ -114,7 +111,6 @@ class SymbolicEngine:
         if user_input:
             wb_api.set_latest_user_message(user_input)
         await intake_processor.process(user_input, belief_base, recorder)
-        wb_api.set_active_artifact("AnswerUser", resolve_artifact_spec("AnswerUser", None).id)
 
         # 10. Initial Snapshot
         workbench_snapshot = None

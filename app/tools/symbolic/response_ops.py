@@ -7,7 +7,6 @@ from typing import Any, Dict, List, Literal, Optional
 from sqlalchemy import text
 from tavily import TavilyClient
 
-from app.agent.symbolic.knowledge_model import ARTIFACT_SPECS, resolve_artifact_spec
 from app.agent.symbolic.epistemic.registry import EvidenceModality, EvidenceStatus, HypothesisStatus, QuestionStatus
 from app.db.session import SessionLocal
 from app.llm_client.llm_client import LLMClient
@@ -51,14 +50,10 @@ def _llm_generate(messages: list[dict[str, str]], ctx: Optional[ToolContext] = N
 
 def _resolve_response_type(
     goal_type: Optional[str],
-    artifact_type: Optional[str] = None,
     fallback: Optional[str] = None,
 ) -> str:
     if fallback:
         return str(fallback)
-    spec = resolve_artifact_spec(goal_type, artifact_type)
-    if spec.response_type:
-        return spec.response_type
     normalized_goal = (goal_type or "").strip().lower()
     if normalized_goal == "explaincompany":
         return "CompanyOverview"
@@ -90,14 +85,12 @@ def answer_directly(
     goal_params_json: Optional[str] = None,
     activation_summary: Optional[str] = None,
     web_context: Optional[str] = None,
-    artifact_type: Optional[str] = None,
     sections_spec: Optional[str] = None,
     status_override: Optional[str] = None,
     ctx: Optional[ToolContext] = None,
 ) -> Dict[str, Any]:
     parsed_params = _parse_json(goal_params_json)
     resolved_goal_type = goal_type or parsed_params.get("goal_type")
-    resolved_artifact = artifact_type or parsed_params.get("artifact_type")
     sections = _parse_sections_spec(sections_spec)
 
     has_web_context = bool((web_context or "").strip())
@@ -118,7 +111,6 @@ def answer_directly(
     user_prompt = (
         f"Consulta: {user_text}\n"
         f"Resumen de activacion: {activation_summary or 'N/A'}\n"
-        f"Tipo de artefacto: {resolved_artifact or 'DirectAnswer'}\n"
         f"WEB_CONTEXT:\n{web_context or 'N/A'}"
     )
     content = _llm_generate(
@@ -134,7 +126,6 @@ def answer_directly(
         "status": str(status_override or "Draft"),
         "response_type": _resolve_response_type(
             resolved_goal_type,
-            artifact_type=resolved_artifact,
             fallback=parsed_params.get("response_type"),
         ),
     }

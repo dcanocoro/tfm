@@ -1,35 +1,18 @@
 import json
 import logging
-import re
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Tuple
+from typing import Dict, List, Tuple
 
 from rdflib import Graph, Literal, RDF, URIRef
 from rdflib.namespace import XSD
 
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.symbolic.epistemic.registry import REGISTRY
-from app.agent.symbolic.knowledge_model import GoalActivation, resolve_artifact_spec
+from app.agent.symbolic.knowledge_model import GoalActivation
 from app.agent.symbolic.ontology_ops.namespaces import EX, FIN
 
 logger = logging.getLogger(__name__)
-
-CONTROL_FACT_PREDICATES = [
-    EX.finalAnswerReady,
-    EX.awaitingUserInput,
-    EX.ambiguous,
-    EX.needsUserInput,
-    EX.toolFailed,
-    EX.rateLimited,
-    EX.lastPlannerDecision,
-    EX.lastTargetGoal,
-    EX.webSearchReady,
-    EX.dbQueryReady,
-    EX.retrievalReady,
-    EX.incomeStatementReady,
-    EX.balanceSheetReady,
-]
 
 
 class WorkbenchAPI:
@@ -127,14 +110,6 @@ class WorkbenchAPI:
         self.belief_base.update(
             f"""
             PREFIX ex: <{EX}>
-            DELETE {{ <{context_uri}> ex:activationArtifactType ?artifact_type }}
-            WHERE  {{ OPTIONAL {{ <{context_uri}> ex:activationArtifactType ?artifact_type }} }}
-            """,
-            target="workbench",
-        )
-        self.belief_base.update(
-            f"""
-            PREFIX ex: <{EX}>
             DELETE {{ <{context_uri}> ex:activationAmbiguous ?ambiguous }}
             WHERE  {{ OPTIONAL {{ <{context_uri}> ex:activationAmbiguous ?ambiguous }} }}
             """,
@@ -156,12 +131,9 @@ class WorkbenchAPI:
         g.add((context_uri, EX.activationGoalId, Literal(activation.goal_id)))
         g.add((context_uri, EX.activationSummary, Literal(activation.user_summary or "")))
         g.add((context_uri, EX.activationConfidence, Literal(float(activation.confidence), datatype=XSD.decimal)))
-        if activation.artifact_type:
-            g.add((context_uri, EX.activationArtifactType, Literal(activation.artifact_type)))
 
         self.belief_base.merge_graph(g, target="workbench")
         logger.info("Set goal activation metadata for session=%s goal=%s", self.session_id, activation.goal_id)
-        self.set_active_artifact(activation.goal_id, activation.artifact_type)
 
     def activate_goal(self, goal_type: str, priority: float = 1.0, params: Dict[str, Any] = None):
         """Backward-compatible wrapper for single-goal activation."""
@@ -227,77 +199,6 @@ class WorkbenchAPI:
     def set_focus(self, focus_uri_or_liteal: str):
         # Stub for future phase
         pass
-
-    def write_control_fact(self, predicate: str, value: Any = True, scope: str | None = None) -> None:
-        """Writes a control fact in workbench with idempotent DELETE+INSERT semantics."""
-        self._warn_if_missing_context()
-        subject_uri = self._control_subject_uri(scope)
-        if scope:
-            self._ensure_control_scope(subject_uri)
-        predicate_uri = self._resolve_control_predicate(predicate)
-        value_term = self._to_rdf_literal(value)
-        value_n3 = value_term.n3()
-
-        self.belief_base.update(
-            f"""
-            DELETE {{ <{subject_uri}> <{predicate_uri}> ?old }}
-            INSERT {{ <{subject_uri}> <{predicate_uri}> {value_n3} }}
-            WHERE  {{ OPTIONAL {{ <{subject_uri}> <{predicate_uri}> ?old }} }}
-            """,
-            target="workbench",
-        )
-        logger.info(
-            "Wrote control fact session=%s predicate=%s scope=%s value=%s",
-            self.session_id,
-            predicate_uri,
-            scope,
-            value,
-        )
-
-    def clear_control_fact(self, predicate: str, scope: str | None = None) -> None:
-        """Removes a control fact from workbench."""
-        self._warn_if_missing_context()
-        subject_uri = self._control_subject_uri(scope)
-        predicate_uri = self._resolve_control_predicate(predicate)
-        self.belief_base.update(
-            f"""
-            DELETE {{ <{subject_uri}> <{predicate_uri}> ?old }}
-            WHERE  {{ OPTIONAL {{ <{subject_uri}> <{predicate_uri}> ?old }} }}
-            """,
-            target="workbench",
-        )
-        logger.info(
-            "Cleared control fact session=%s predicate=%s scope=%s",
-            self.session_id,
-            predicate_uri,
-            scope,
-        )
-
-    def read_control_facts(self) -> Dict[str, Any]:
-        """Returns active control facts in the current session context."""
-        self._warn_if_missing_context()
-        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
-        predicate_filter = ", ".join(f"<{str(p)}>" for p in CONTROL_FACT_PREDICATES)
-        query = f"""
-        SELECT ?scope ?p ?v WHERE {{
-            {{
-                VALUES ?scope {{ <{context_uri}> }}
-            }}
-            UNION
-            {{
-                <{context_uri}> <{EX.hasControlScope}> ?scope .
-            }}
-            ?scope ?p ?v .
-            FILTER(?p IN ({predicate_filter}))
-        }}
-        """
-        rows = self.belief_base.select(query, target="workbench")
-        facts: Dict[str, Any] = {}
-        for row in rows:
-            predicate_uri = row.get("p") or ""
-            local = self._predicate_local_name(predicate_uri)
-            facts[local] = self._parse_literal_value(row.get("v"))
-        return facts
 
     def clear_all_content_from_workbench(self) -> None:
         """Deletes rich content nodes that should no longer live in workbench."""
@@ -546,15 +447,6 @@ class WorkbenchAPI:
         rows = self.belief_base.select(query, target="workbench")
         return [str(row["operator_id"]) for row in rows if row.get("operator_id")]
 
-    def _to_rdf_literal(self, value: Any) -> Literal:
-        if isinstance(value, bool):
-            return Literal(value, datatype=XSD.boolean)
-        if isinstance(value, int):
-            return Literal(value, datatype=XSD.integer)
-        if isinstance(value, float):
-            return Literal(value, datatype=XSD.decimal)
-        return Literal(str(value))
-
     def _resolve_control_predicate(self, predicate: str) -> URIRef:
         if predicate.startswith("http://") or predicate.startswith("https://"):
             return URIRef(predicate)
@@ -565,45 +457,6 @@ class WorkbenchAPI:
             if prefix == "fin":
                 return FIN[local]
         return EX[predicate]
-
-    def _control_subject_uri(self, scope: str | None) -> URIRef:
-        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
-        if not scope:
-            return context_uri
-        safe_scope = re.sub(r"[^A-Za-z0-9_\\-]+", "_", str(scope)).strip("_") or "scope"
-        return EX[f"ControlScope_{self.session_id}_{safe_scope}"]
-
-    def _ensure_control_scope(self, scope_uri: URIRef) -> None:
-        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
-        g = Graph()
-        g.bind("ex", EX)
-        g.add((context_uri, EX.hasControlScope, scope_uri))
-        self.belief_base.merge_graph(g, target="workbench")
-
-    def _warn_if_missing_context(self) -> None:
-        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
-        if (context_uri, RDF.type, FIN.DeliberativeContext) not in self.belief_base.workbench_graph:
-            logger.warning(
-                "DeliberativeContext not present in workbench for session=%s. "
-                "Control fact operation may be ignored.",
-                self.session_id,
-            )
-
-    def _predicate_local_name(self, predicate_uri: str) -> str:
-        if "#" in predicate_uri:
-            return predicate_uri.rsplit("#", 1)[-1]
-        if "/" in predicate_uri:
-            return predicate_uri.rsplit("/", 1)[-1]
-        return predicate_uri
-
-    def _parse_literal_value(self, raw: Any) -> Any:
-        if raw is None:
-            return None
-        normalized = str(raw).strip()
-        lowered = normalized.lower()
-        if lowered in {"true", "false"}:
-            return lowered == "true"
-        return normalized
 
     def _next_step_index(self) -> int:
         context_uri = EX[f"DeliberativeContext_{self.session_id}"]
@@ -625,48 +478,3 @@ class WorkbenchAPI:
         except Exception:
             return 0
 
-    def set_active_artifact(self, goal_id: str, artifact_type: str | None) -> None:
-        spec = resolve_artifact_spec(goal_id, artifact_type)
-        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
-        artifact_uri = EX[f"ActiveArtifact_{self.session_id}"]
-
-        self.belief_base.update(
-            f"""
-            PREFIX fin: <{FIN}>
-            PREFIX ex: <{EX}>
-            DELETE {{
-                <{context_uri}> fin:activeArtifact ?art .
-                ?art ?p ?o .
-                ?sec ?sp ?so .
-            }}
-            WHERE {{
-                OPTIONAL {{
-                    <{context_uri}> fin:activeArtifact ?art .
-                    OPTIONAL {{ ?art ?p ?o }}
-                    OPTIONAL {{ ?art ex:hasSection ?sec . ?sec ?sp ?so }}
-                }}
-            }}
-            """,
-            target="workbench",
-        )
-
-        g = Graph()
-        g.bind("ex", EX)
-        g.bind("fin", FIN)
-        g.add((context_uri, FIN.activeArtifact, artifact_uri))
-        g.add((artifact_uri, RDF.type, FIN.ActiveArtifact))
-        g.add((artifact_uri, EX.artifactTypeId, Literal(spec.id)))
-        g.add((artifact_uri, EX.completionCondition, Literal(spec.completion_condition)))
-        g.add((artifact_uri, EX.maxDepthHint, Literal(int(spec.max_depth_hint), datatype=XSD.integer)))
-
-        for section in spec.sections:
-            sec_uri = EX[f"ArtifactSection_{section.id}"]
-            g.add((artifact_uri, EX.hasSection, sec_uri))
-            g.add((sec_uri, RDF.type, EX.ArtifactSection))
-            g.add((sec_uri, EX.sectionId, Literal(section.id)))
-            g.add((sec_uri, EX.sectionLabel, Literal(section.label)))
-            g.add((sec_uri, EX.sectionRequired, Literal(bool(section.required), datatype=XSD.boolean)))
-            g.add((sec_uri, EX.sectionCompletionCondition, Literal(section.completion_condition)))
-
-        self.belief_base.merge_graph(g, target="workbench")
-        logger.info("Set active artifact for session=%s artifact=%s", self.session_id, spec.id)

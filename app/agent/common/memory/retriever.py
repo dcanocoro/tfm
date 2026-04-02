@@ -80,7 +80,7 @@ class SemanticRetriever:
         """
         safe_text = (user_text or "").strip()
         if not safe_text:
-            return GoalActivation(goal_id="AnswerUser", user_summary="", confidence=0.5)
+            return GoalActivation(goal_id="ResolveQuestion", user_summary="", confidence=0.5)
 
         goal_options = ", ".join(sorted(GOAL_SPECS.keys()))
         prompt = (
@@ -90,14 +90,13 @@ class SemanticRetriever:
             "{\n"
             f"  \"goal_id\": one of [{goal_options}],\n"
             "  \"params\": object,\n"
-            "  \"artifact_type\": string | null,\n"
             "  \"user_summary\": string,\n"
             "  \"confidence\": number between 0 and 1,\n"
             "  \"ambiguity_reason\": string | null,\n"
             "  \"entity\": string | null\n"
             "}\n"
             "Rules:\n"
-            "- If uncertain, use goal_id='AnswerUser'.\n"
+            "- If uncertain, use goal_id='ResolveQuestion'.\n"
             "- If a ticker/symbol is present, include params.ticker in uppercase.\n"
             "- For 'entity': extract the single most salient named entity in the message "
             "  (company name, person, place, product, ticker). Use canonical form "
@@ -132,17 +131,8 @@ class SemanticRetriever:
 
     def _fallback_goal_activation(self, user_text: str) -> GoalActivation:
         ticker = self._extract_ticker(user_text)
-        lowered = user_text.lower()
-        if ticker and any(token in lowered for token in ("explica", "explain", "empresa", "company")):
-            return GoalActivation(
-                goal_id="ExplainCompany",
-                params={"ticker": ticker},
-                artifact_type="CompanyOverview",
-                user_summary=user_text[:200],
-                confidence=0.6,
-            )
         return GoalActivation(
-            goal_id="AnswerUser",
+            goal_id="ResolveQuestion",
             params={"ticker": ticker} if ticker else {},
             user_summary=user_text[:200],
             confidence=0.5,
@@ -155,27 +145,15 @@ class SemanticRetriever:
     def _normalize_goal_id(self, raw_goal_id: str) -> str:
         normalized = re.sub(r"[\s_-]+", "", str(raw_goal_id or "")).lower()
         alias_map = {
-            "thesisgenerated": "ThesisGenerated",
-            "generatethesis": "ThesisGenerated",
-            "fullanalysis": "ThesisGenerated",
-            "explainticker": "ExplainCompany",
-            "companyquery": "ExplainCompany",
-            "explaincompany": "ExplainCompany",
-            "companyoverview": "ExplainCompany",
-            "updateprofile": "UpdateProfile",
-            "adjustrisk": "UpdateProfile",
-            "answeruser": "AnswerUser",
-            "generalquery": "AnswerUser",
-            "generalquestion": "AnswerUser",
-            "profileready": "ProfileReady",
-            "strategyready": "StrategyReady",
-            "universeready": "UniverseReady",
-            "enrichmentready": "EnrichmentReady",
+            "answeruser": "ResolveQuestion",
+            "generalquery": "ResolveQuestion",
+            "generalquestion": "ResolveQuestion",
+            "resolvequestion": "ResolveQuestion",
         }
         mapped = alias_map.get(normalized)
         if mapped in GOAL_SPECS:
             return mapped
-        return "AnswerUser"
+        return "ResolveQuestion"
 
     def _normalize_params(self, params: Dict[str, Any]) -> Dict[str, Any]:
         normalized = dict(params or {})
