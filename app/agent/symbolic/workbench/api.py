@@ -2,7 +2,7 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Any
 
 from rdflib import Graph, Literal, RDF, URIRef
 from rdflib.namespace import XSD
@@ -424,6 +424,21 @@ class WorkbenchAPI:
             "response_type": FIN.responseType,
         }
         return mapping.get(key, EX[key])
+
+    def _to_rdf_literal(self, value: Any):
+        if isinstance(value, (Literal, URIRef)):
+            return value
+        if isinstance(value, bool):
+            return Literal(value, datatype=XSD.boolean)
+        if isinstance(value, int):
+            return Literal(value, datatype=XSD.integer)
+        if isinstance(value, float):
+            return Literal(value, datatype=XSD.decimal)
+        if isinstance(value, datetime):
+            return Literal(value.isoformat(), datatype=XSD.dateTime)
+        if isinstance(value, (dict, list, tuple)):
+            return Literal(json.dumps(value))
+        return Literal(str(value))
 
     def _resolve_prefixed_uri(self, value: str) -> URIRef:
         if value.startswith("fin:"):

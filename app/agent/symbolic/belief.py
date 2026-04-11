@@ -163,18 +163,6 @@ class BeliefBase:
             
     def get_union_graph(self) -> Graph:
         """Returns a read-only union of TBox + World + Workbench."""
-        # Note: rdflib 'magic' union is inefficient for large graphs but fine for Phase 1.
-        # Ideally: use ConjunctiveGraph or Dataset.
-        # For now, we simulate union by creating a new graph on demand or chaining queries?
-        # Creating a combined graph is expensive every time.
-        # Lightweight approach for Phase 1: create a fresh graph and bind it to memory (read-only)
-        # Or use + operator (creates new graph).
-        # Better: use 'operator union' via rdflib ConjunctiveGraph or simply merging for the query.
-        
-        # To avoid performance hit on every query, let's just make a composite graph 
-        # that includes triples from all 3. 
-        # WARNING: This is slow if graphs are big. Phase 1 assumes small graphs.
-        
         union_g = Graph()
         union_g += self.tbox_graph
         union_g += self.world_graph

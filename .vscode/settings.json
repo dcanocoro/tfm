@@ -1,6 +1,6 @@
 {
   // 🔧 Editor & Theme
-  "workbench.colorTheme": "Default Dark Modern",
+  "workbench.colorTheme": "Dark Modern",
   "editor.semanticHighlighting.enabled": "configuredByTheme",
   // 🧠 Python & Pylance
   "python.languageServer": "Pylance",
