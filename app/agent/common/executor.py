@@ -17,6 +17,7 @@ import app.tools.neural.compute_metrics as compute_metrics
 import app.tools.neural.web_research as tool_web
 import app.tools.neural.education as tool_education
 import app.tools.neural.kg_ops as tool_kg
+import app.tools.neural.deliberative as tool_deliberative
 
 import app.tools.symbolic.response_ops as tool_response_ops
 
@@ -39,6 +40,11 @@ TOOL_REGISTRY: Dict[str, Callable] = {
     "evaluate_evidence_epistemic": tool_response_ops.evaluate_evidence_epistemic,
     "construct_warrant_epistemic": tool_response_ops.construct_warrant_epistemic,
     "commit_answer_epistemic": tool_response_ops.commit_answer_epistemic,
+    "frame_question": tool_deliberative.frame_question,
+    "probe_target": tool_deliberative.probe_target,
+    "synthesize_state": tool_deliberative.synthesize_state,
+    "reconsider_state": tool_deliberative.reconsider_state,
+    "commit_answer": tool_deliberative.commit_answer,
 }
 
 

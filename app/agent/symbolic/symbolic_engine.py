@@ -7,7 +7,6 @@ from typing import Any, AsyncIterator, Optional
 from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.retriever import SemanticRetriever
-from app.agent.symbolic.intake import IntakeProcessor
 from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS
 from app.agent.symbolic.planning import (
     FallbackPolicy,
@@ -18,7 +17,8 @@ from app.agent.symbolic.planning import (
 from app.agent.symbolic.ontology_ops.semantic_exec import SemanticExecutor
 from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
 from app.agent.symbolic.planning.planner import SymbolicPlanner
-from app.agent.symbolic.workbench import WorkbenchAPI, WorkbenchSnapshotBuilder
+from app.agent.symbolic.workbench.api import WorkbenchAPI
+from app.agent.symbolic.workbench.snapshot import WorkbenchSnapshotBuilder
 from app.schemas.events import AnswerFinal, ErrorEvent, StatusUpdate, ToolEnd, ToolStart
 from app.tools.neural.context import ToolContext
 
@@ -89,8 +89,6 @@ class SymbolicEngine:
 
         planner = SymbolicPlanner(belief_base, policy=planning_policy, operators=DELIBERATIVE_OPERATORS)
         planning_state_builder = PlanningStateBuilder(belief_base)
-        intake_processor = IntakeProcessor(llm_client=llm_client, workbench_api=wb_api)
-
         # 5. Semantic Extractor Initialization
         extractor = None
         if llm_client is not None:
@@ -110,7 +108,7 @@ class SymbolicEngine:
         # 7. User Input Processing
         if user_input:
             wb_api.set_latest_user_message(user_input)
-        await intake_processor.process(user_input, belief_base, recorder)
+        wb_api.replace_active_goals([("ResolveQuestion", 1.0, {})])
 
         # 10. Initial Snapshot
         workbench_snapshot = None
@@ -176,7 +174,7 @@ class SymbolicEngine:
                 return
 
             if plan_result.kind == "fail":
-                error_msg = f"Cannot proceed: {plan_result.answer}"
+                error_msg = plan_result.answer or "no candidates"
                 self.last_terminal_kind = "fail"
                 yield ErrorEvent(error=error_msg).to_event().to_sse()
                 return

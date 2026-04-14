@@ -6,6 +6,7 @@ openai
 python-dotenv
 pydantic_settings
 httpx
+requests
 sqlalchemy
 psycopg2
 passlib
@@ -13,3 +14,5 @@ structlog
 email-validator
 python-multipart
 rdflib
+tavily-python
+pytest

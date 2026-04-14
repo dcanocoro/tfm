@@ -40,6 +40,9 @@ class WorkbenchSnapshotBuilder:
         snapshot.heuristic = self.heuristic.evaluate(self.belief_base)
         snapshot.sufficiency = self.sufficiency.evaluate(self.belief_base)
         snapshot.epistemic_summary = self._epistemic_summary()
+        snapshot.active_hypotheses = self._fetch_active_hypotheses()
+        snapshot.open_gaps = self._fetch_open_gaps()
+        snapshot.active_conflicts = self._fetch_active_conflicts()
         snapshot.invariant_violations = self.invariant_checker.check_all(self.belief_base)
         return snapshot
 
@@ -194,3 +197,54 @@ class WorkbenchSnapshotBuilder:
                 target="workbench",
             )
         return summary
+
+    def _fetch_active_hypotheses(self) -> List[dict]:
+        query = """
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        SELECT ?uri ?content ?confidence ?status WHERE {
+            ?uri a fin:EpistemicHypothesis ;
+                 fin:content ?content ;
+                 fin:status ?status .
+            OPTIONAL { ?uri fin:confidence ?confidence }
+            FILTER(STR(?status) IN ("Open", "Supported", "Uncertain", "Challenged"))
+        }
+        ORDER BY DESC(?confidence) ?uri
+        """
+        rows = self.belief_base.select(query, target="workbench")
+        return [
+            {
+                "uri": row.get("uri"),
+                "content": row.get("content"),
+                "confidence": float(row.get("confidence") or 0.0),
+                "status": row.get("status"),
+            }
+            for row in rows
+        ]
+
+    def _fetch_open_gaps(self) -> List[dict]:
+        query = """
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        SELECT ?uri ?description ?criticality ?status WHERE {
+            ?uri a fin:EpistemicGap ;
+                 fin:description ?description ;
+                 fin:criticality ?criticality ;
+                 fin:status ?status .
+            FILTER(STR(?status) = "Open")
+        }
+        ORDER BY ?criticality ?uri
+        """
+        return [dict(row) for row in self.belief_base.select(query, target="workbench")]
+
+    def _fetch_active_conflicts(self) -> List[dict]:
+        query = """
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        SELECT ?uri ?description ?severity ?status WHERE {
+            ?uri a fin:EpistemicConflict ;
+                 fin:description ?description ;
+                 fin:severity ?severity ;
+                 fin:status ?status .
+            FILTER(STR(?status) = "Active")
+        }
+        ORDER BY ?severity ?uri
+        """
+        return [dict(row) for row in self.belief_base.select(query, target="workbench")]

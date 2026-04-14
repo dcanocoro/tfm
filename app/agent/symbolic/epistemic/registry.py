@@ -23,6 +23,8 @@ class HypothesisStatus(str, Enum):
     SUPPORTED = "Supported"
     REFUTED = "Refuted"
     UNCERTAIN = "Uncertain"
+    RETRACTED = "Retracted"
+    CHALLENGED = "Challenged"
 
 
 class EvidenceStatus(str, Enum):
@@ -119,12 +121,20 @@ REGISTRY = EpistemicConceptRegistry(
             optional_attributes=("confidence",),
             valid_relations=("fin:addressedBy", "fin:answeredBy"),
         ),
+        "EpistemicSubQuestion": EpistemicConceptSpec(
+            type_id="EpistemicSubQuestion",
+            rdf_class="fin:EpistemicSubQuestion",
+            valid_statuses=tuple(status.value for status in QuestionStatus),
+            required_attributes=("content", "status", "questionType"),
+            optional_attributes=("confidence", "priority", "coverageDelta"),
+            valid_relations=("fin:addressedBy", "fin:answeredBy", "fin:parentQuestion"),
+        ),
         "EpistemicHypothesis": EpistemicConceptSpec(
             type_id="EpistemicHypothesis",
             rdf_class="fin:EpistemicHypothesis",
             valid_statuses=tuple(status.value for status in HypothesisStatus),
             required_attributes=("content", "status", "confidence"),
-            optional_attributes=("description",),
+            optional_attributes=("description", "priority", "coverageDelta"),
             valid_relations=("fin:supportedBy", "fin:contradictedBy", "fin:requiresGap"),
         ),
         "EpistemicEvidence": EpistemicConceptSpec(
@@ -132,7 +142,7 @@ REGISTRY = EpistemicConceptRegistry(
             rdf_class="fin:EpistemicEvidence",
             valid_statuses=tuple(status.value for status in EvidenceStatus),
             required_attributes=("content", "status", "strength", "modality"),
-            optional_attributes=("source", "description"),
+            optional_attributes=("source", "description", "relevance", "coverageDelta"),
             valid_relations=("fin:supportsHypothesis", "fin:contradictsHypothesis", "fin:resolvesGap"),
         ),
         "EpistemicWarrant": EpistemicConceptSpec(
@@ -156,7 +166,7 @@ REGISTRY = EpistemicConceptRegistry(
             rdf_class="fin:EpistemicConflict",
             valid_statuses=tuple(status.value for status in ConflictStatus),
             required_attributes=("description", "severity", "status"),
-            optional_attributes=(),
+            optional_attributes=("resolution",),
             valid_relations=("fin:conflictBetween", "fin:conflictResolution"),
         ),
         "EpistemicAssumption": EpistemicConceptSpec(

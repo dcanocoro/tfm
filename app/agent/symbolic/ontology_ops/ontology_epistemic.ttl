@@ -6,6 +6,8 @@
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
 
 fin:EpistemicQuestion a owl:Class .
+fin:EpistemicSubQuestion a owl:Class ;
+    rdfs:subClassOf fin:EpistemicQuestion .
 fin:EpistemicHypothesis a owl:Class .
 fin:EpistemicEvidence a owl:Class .
 fin:EpistemicWarrant a owl:Class .
@@ -16,6 +18,7 @@ fin:ArtifactFragment a owl:Class .
 
 fin:addressedBy a owl:ObjectProperty .
 fin:answeredBy a owl:ObjectProperty .
+fin:parentQuestion a owl:ObjectProperty .
 fin:supportedBy a owl:ObjectProperty .
 fin:contradictedBy a owl:ObjectProperty .
 fin:requiresGap a owl:ObjectProperty .
@@ -59,3 +62,7 @@ fin:domain a owl:DatatypeProperty ;
     rdfs:range xsd:string .
 fin:questionType a owl:DatatypeProperty ;
     rdfs:range xsd:string .
+fin:coverageDelta a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal .
+fin:relevance a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal .

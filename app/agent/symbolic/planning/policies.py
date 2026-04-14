@@ -2,12 +2,25 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import asdict, is_dataclass
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
 from app.agent.symbolic.knowledge_model import OperatorSpec
 
 logger = logging.getLogger(__name__)
+
+
+def _json_ready(value: Any) -> Any:
+    if value is None:
+        return None
+    if is_dataclass(value):
+        return asdict(value)
+    if hasattr(value, "model_dump"):
+        return value.model_dump()
+    if hasattr(value, "__dict__"):
+        return dict(value.__dict__)
+    return value
 
 
 @dataclass
@@ -169,9 +182,12 @@ class LLMPolicy:
                 "target_goal_id": target_id,
                 "intent_type": intent,
                 "heuristic_value": context.get("heuristic_value"),
-                "heuristic_terms": context.get("heuristic_terms"),
+                "heuristic_terms": _json_ready(context.get("heuristic_terms")),
                 "sufficiency": context.get("sufficiency"),
                 "execution_history_tail": history[-8:],
+                "active_hypotheses": context.get("active_hypotheses") or [],
+                "open_gaps": context.get("open_gaps") or [],
+                "active_conflicts": context.get("active_conflicts") or [],
                 "candidates": operators_payload,
                 "candidate_ids": candidate_ids,  # repeated explicitly to reduce hallucination
             },

@@ -16,10 +16,13 @@ class EpistemicPreconditionEvaluator:
         if getattr(op, "sufficiency_required", False) and not (planning_state.sufficiency and planning_state.sufficiency.sufficient):
             return False
         if op.precondition_kind == "sparql":
-            return belief_base.ask(op.precondition)
-        return self._evaluate_epistemic(op.epistemic_preconditions, belief_base)
+            return belief_base.ask(op.precondition, target="workbench")
+        return self._evaluate_epistemic(op.epistemic_preconditions, belief_base, mode=getattr(op, "precondition_mode", "all"))
 
-    def _evaluate_epistemic(self, preconditions, belief_base: BeliefBase) -> bool:
+    def _evaluate_epistemic(self, preconditions, belief_base: BeliefBase, mode: str = "all") -> bool:
+        if not preconditions:
+            return True
+        results = []
         for precondition in preconditions:
             spec = REGISTRY.get(precondition.concept_type)
             filters = [f"?node a <{spec.rdf_class.replace('fin:', 'http://fin-agent.org/ontology/')}> ."]
@@ -29,9 +32,10 @@ class EpistemicPreconditionEvaluator:
             if precondition.relation:
                 relation_block = f"?node <{precondition.relation.replace('fin:', 'http://fin-agent.org/ontology/')}> ?related ."
             query = "ASK { " + " ".join(filters) + (" FILTER NOT EXISTS { " + relation_block + " } " if precondition.negated and relation_block else relation_block) + " }"
-            if not belief_base.ask(query, target="workbench"):
-                return False
-        return True
+            results.append(bool(belief_base.ask(query, target="workbench")))
+        if mode == "any":
+            return any(results)
+        return all(results)
 
 
 class CandidateSelector:

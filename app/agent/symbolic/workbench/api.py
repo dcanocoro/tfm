@@ -275,6 +275,9 @@ class WorkbenchAPI:
     def create_hypothesis(self, local_id: str, attributes: dict) -> str:
         return self.create_concept("EpistemicHypothesis", local_id, attributes)
 
+    def create_subquestion(self, local_id: str, attributes: dict) -> str:
+        return self.create_concept("EpistemicSubQuestion", local_id, attributes)
+
     def create_assumption(self, local_id: str, attributes: dict) -> str:
         return self.create_concept("EpistemicAssumption", local_id, attributes)
 
@@ -310,6 +313,24 @@ class WorkbenchAPI:
         graph.bind("ex", EX)
         graph.add((URIRef(source_uri), self._resolve_control_predicate(predicate), URIRef(target_uri)))
         self.belief_base.merge_graph(graph, target="workbench")
+
+    def cascade_retraction(self, uri: str) -> None:
+        self.belief_base.update(
+            f"""
+            PREFIX fin: <{FIN}>
+            DELETE {{
+                ?w ?wp ?wo .
+                ?owner ?link ?w .
+            }}
+            WHERE {{
+                ?w a fin:EpistemicWarrant ;
+                   fin:connectsHypothesis <{uri}> ;
+                   ?wp ?wo .
+                OPTIONAL {{ ?owner ?link ?w }}
+            }}
+            """,
+            target="workbench",
+        )
 
     def unlink_concepts(self, source_uri: str, predicate: str, target_uri: str) -> None:
         self.belief_base.update(
@@ -394,6 +415,8 @@ class WorkbenchAPI:
         graph.bind("fin", FIN)
         graph.bind("ex", EX)
         graph.add((uri, RDF.type, self._resolve_prefixed_uri(spec.rdf_class)))
+        if concept_type == "EpistemicSubQuestion":
+            graph.add((uri, RDF.type, FIN.EpistemicQuestion))
         graph.add((uri, FIN.createdAt, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
         for key, value in attributes.items():
             if value is None:
@@ -421,6 +444,11 @@ class WorkbenchAPI:
             "questionType": FIN.questionType,
             "confidence": FIN.confidence,
             "source": FIN.sourceUrl,
+            "coverageDelta": FIN.coverageDelta,
+            "relevance": FIN.relevance,
+            "priority": EX.priority,
+            "rationale": EX.rationale,
+            "resolution": EX.resolution,
             "response_type": FIN.responseType,
         }
         return mapping.get(key, EX[key])

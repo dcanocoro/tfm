@@ -10,6 +10,7 @@ class CreateConceptEffect(BaseModel):
     concept_type: str
     local_id: str
     attributes: dict[str, Any] = Field(default_factory=dict)
+    h_contribution: float | None = None
 
 
 class LinkConceptsEffect(BaseModel):
@@ -17,6 +18,7 @@ class LinkConceptsEffect(BaseModel):
     source_ref: str
     predicate: str
     target_ref: str
+    h_contribution: float | None = None
 
 
 class TransitionConceptEffect(BaseModel):
@@ -24,6 +26,7 @@ class TransitionConceptEffect(BaseModel):
     concept_ref: str
     new_status: str
     metadata: dict[str, Any] = Field(default_factory=dict)
+    h_contribution: float | None = None
 
 
 class EpistemicPayload(BaseModel):

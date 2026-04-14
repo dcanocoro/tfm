@@ -181,7 +181,12 @@ class SemanticExecutor:
 
     def _apply_epistemic_effects(self, operator_output: OperatorOutput, operator: OperatorSpec) -> None:
         created_in_batch: Dict[str, str] = {}
+        actual_h_delta = 0.0
+        used_dynamic_h = False
         for effect in operator_output.epistemic.effects:
+            if getattr(effect, "h_contribution", None) is not None:
+                actual_h_delta += float(effect.h_contribution)
+                used_dynamic_h = True
             try:
                 if effect.action == "create":
                     uri = self.workbench_api.create_concept(effect.concept_type, effect.local_id, effect.attributes)
@@ -193,13 +198,19 @@ class SemanticExecutor:
                         self.workbench_api.resolve_local_ref(effect.target_ref, created_in_batch),
                     )
                 elif effect.action == "transition":
+                    concept_uri = self.workbench_api.resolve_local_ref(effect.concept_ref, created_in_batch)
                     self.workbench_api.transition_concept(
-                        self.workbench_api.resolve_local_ref(effect.concept_ref, created_in_batch),
+                        concept_uri,
                         effect.new_status,
                         effect.metadata,
                     )
+                    if bool((effect.metadata or {}).get("cascade_retraction")):
+                        self.workbench_api.cascade_retraction(concept_uri)
             except Exception as exc:
                 logger.warning("Epistemic effect failed for operator '%s': %s", operator.id, exc)
+
+        if used_dynamic_h:
+            operator.expected_h_delta = actual_h_delta
 
         self.workbench_api.clear_invariant_violations()
         violations = self.invariant_checker.check_all(self.belief_base)

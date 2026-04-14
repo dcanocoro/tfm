@@ -104,8 +104,8 @@ class SymbolicPlanner:
         candidates = self.candidate_selector.select(target, state, artifact_complete=False)
         if not candidates:
             return SymbolicPlanResult(
-                kind="ask_user",
-                answer=self._clarifying_question(target.params),
+                kind="fail",
+                answer="no candidates",
                 why=f"No executable operators for target '{target.goal_id}'.",
                 policy_name="guardrail",
                 target_goal_id=target.goal_id,
@@ -121,6 +121,9 @@ class SymbolicPlanner:
             "heuristic_value": state.heuristic_value,
             "heuristic_terms": state.heuristic_terms,
             "sufficiency": state.sufficiency,
+            "active_hypotheses": state.active_hypotheses,
+            "open_gaps": state.open_gaps,
+            "active_conflicts": state.active_conflicts,
         }
         policy_decision = await self.policy.adecide(
             target_goal=self._target_to_policy_payload(target),

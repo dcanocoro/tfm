@@ -102,6 +102,7 @@ class OperatorSpec(BaseModel):
     """Optional lightweight labels for planning policies."""
 
     precondition_kind: str = "sparql"
+    precondition_mode: str = "all"
     epistemic_preconditions: List["EpistemicPrecondition"] = Field(default_factory=list)
     epistemic_effects: List["EpistemicEffectSpec"] = Field(default_factory=list)
     expected_h_delta: Optional[float] = None

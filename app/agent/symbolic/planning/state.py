@@ -22,6 +22,9 @@ class PlanningState:
     heuristic_value: float = 0.0
     heuristic_terms: Optional[HeuristicTerms] = None
     sufficiency: Optional[SufficiencyState] = None
+    active_hypotheses: List[Dict[str, Any]] = field(default_factory=list)
+    open_gaps: List[Dict[str, Any]] = field(default_factory=list)
+    active_conflicts: List[Dict[str, Any]] = field(default_factory=list)
     invariant_violations: List[InvariantViolation] = field(default_factory=list)
 
 

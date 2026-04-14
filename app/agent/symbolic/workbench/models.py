@@ -39,4 +39,7 @@ class WorkbenchSnapshot(BaseModel):
     heuristic: Optional[HeuristicEvaluation] = None
     sufficiency: Optional[SufficiencyState] = None
     epistemic_summary: Dict[str, int] = Field(default_factory=dict)
+    active_hypotheses: List[Dict[str, Any]] = Field(default_factory=list)
+    open_gaps: List[Dict[str, Any]] = Field(default_factory=list)
+    active_conflicts: List[Dict[str, Any]] = Field(default_factory=list)
     invariant_violations: List[InvariantViolation] = Field(default_factory=list)

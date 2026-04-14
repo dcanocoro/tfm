@@ -16,6 +16,10 @@ class SufficiencyState:
 class SufficiencyEvaluator:
     def evaluate(self, belief_base: BeliefBase) -> SufficiencyState:
         details = {
+            "root_question_present": self._count(
+                belief_base,
+                'SELECT (COUNT(?q) AS ?count) WHERE { ?q a <http://fin-agent.org/ontology/EpistemicQuestion> . FILTER NOT EXISTS { ?q a <http://fin-agent.org/ontology/EpistemicSubQuestion> } }',
+            ) > 0,
             "questions_answered": self._count(
                 belief_base,
                 f'SELECT (COUNT(?q) AS ?count) WHERE {{ ?q a <http://fin-agent.org/ontology/EpistemicQuestion> ; <http://fin-agent.org/ontology/status> "{QuestionStatus.OPEN.value}" . }}',

@@ -49,6 +49,9 @@ class PlanningStateBuilder:
             heuristic_value=float(getattr(heuristic_eval, "value", 0.0) or 0.0),
             heuristic_terms=getattr(heuristic_eval, "terms", None),
             sufficiency=sufficiency,
+            active_hypotheses=list((workbench_snapshot or {}).get("active_hypotheses") or []),
+            open_gaps=list((workbench_snapshot or {}).get("open_gaps") or []),
+            active_conflicts=list((workbench_snapshot or {}).get("active_conflicts") or []),
             invariant_violations=list((workbench_snapshot or {}).get("invariant_violations") or []),
         )
 
