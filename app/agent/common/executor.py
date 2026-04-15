@@ -77,7 +77,7 @@ class ToolExecutor:
             # Run blocking tool in thread pool with timeout safety
             result = await asyncio.wait_for(
                 loop.run_in_executor(self._pool, self._execute_sync, action),
-                timeout=60.0 # Global timeout for tools
+                timeout=90.0 # Global timeout for tools
             )
             return result
         except asyncio.TimeoutError:

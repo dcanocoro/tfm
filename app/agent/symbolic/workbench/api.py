@@ -2,7 +2,7 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Dict, List, Tuple, Any
+from typing import Dict, List, Tuple, Any, Optional
 
 from rdflib import Graph, Literal, RDF, URIRef
 from rdflib.namespace import XSD
@@ -286,16 +286,17 @@ class WorkbenchAPI:
             return created_in_batch[local_id]
         return local_id
 
-    def transition_concept(self, uri: str, new_status: str, metadata: dict = {}) -> None:
-        self.belief_base.update(
-            f"""
-            PREFIX fin: <{FIN}>
-            DELETE {{ <{uri}> fin:status ?old }}
-            INSERT {{ <{uri}> fin:status "{new_status}" }}
-            WHERE  {{ OPTIONAL {{ <{uri}> fin:status ?old }} }}
-            """,
-            target="workbench",
-        )
+    def transition_concept(self, uri: str, new_status: Optional[str], metadata: dict = {}) -> None:
+        if new_status is not None:
+            self.belief_base.update(
+                f"""
+                PREFIX fin: <{FIN}>
+                DELETE {{ <{uri}> fin:status ?old }}
+                INSERT {{ <{uri}> fin:status "{new_status}" }}
+                WHERE  {{ OPTIONAL {{ <{uri}> fin:status ?old }} }}
+                """,
+                target="workbench",
+            )
         for key, value in metadata.items():
             predicate = self._resolve_control_predicate(key)
             self.belief_base.update(
@@ -491,6 +492,15 @@ class WorkbenchAPI:
         return [str(row["operator_id"]) for row in rows if row.get("operator_id")]
 
     def _resolve_control_predicate(self, predicate: str) -> URIRef:
+        meta_mapping = {
+            "coverageDelta": FIN.coverageDelta,
+            "confidence": FIN.confidence,
+            "rationale": EX.rationale,
+            "resolution": EX.resolution,
+            "cascade_retraction": EX.cascadeRetraction,
+        }
+        if predicate in meta_mapping:
+            return meta_mapping[predicate]
         if predicate.startswith("http://") or predicate.startswith("https://"):
             return URIRef(predicate)
         if ":" in predicate:

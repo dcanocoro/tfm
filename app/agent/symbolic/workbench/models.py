@@ -31,7 +31,6 @@ class WorkbenchSnapshot(BaseModel):
     focus: Optional[str] = None
     gaps: List[str] = Field(default_factory=list)
     candidates: List[str] = Field(default_factory=list)
-    policy_state: Optional[str] = None
     has_final_answer: bool = False
     active_response_type: Optional[str] = None
     active_draft_exists: bool = False

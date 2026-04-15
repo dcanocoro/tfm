@@ -37,29 +37,22 @@ def _source_exists(source_url: str, ctx: Optional[ToolContext]) -> bool:
     return bool(belief_base.ask(query, target="workbench"))
 
 
-def _fallback_eval(result: Dict[str, Any], hypotheses: List[Dict[str, Any]]) -> Dict[str, Any]:
-    first_hypothesis = hypotheses[0] if hypotheses else {"uri": "", "content": ""}
-    text = f"{result.get('title') or ''}. {result.get('content') or ''}".strip()
-    lowered = text.lower()
-    polarity = "supports"
-    if any(token in lowered for token in [" not ", " false", " deny", " contradict", " risk", " downside"]):
-        polarity = "contradicts"
-    evaluation = {
-        "content": text or "Relevant evidence",
-        "source": result.get("url") or "internal://source",
-        "relevance": clamp(result.get("score") or 0.5),
-        "coverage_delta": 0.75 if (result.get("score") or 0.0) > 0.6 else 0.45,
-        "polarity_per_hypothesis": [],
-    }
-    if first_hypothesis.get("uri"):
-        evaluation["polarity_per_hypothesis"].append(
-            {
-                "hypothesis_uri": first_hypothesis["uri"],
-                "polarity": polarity,
-                "strength": clamp(0.7 if polarity == "supports" else 0.6),
-            }
-        )
-    return evaluation
+def _read_coverage(uri: str, ctx: Optional[ToolContext]) -> float:
+    belief_base = ctx.belief_base if ctx else None
+    if belief_base is None or not uri:
+        return 0.0
+    query = f"""
+    PREFIX fin: <http://fin-agent.org/ontology/>
+    SELECT ?cov WHERE {{
+        OPTIONAL {{ <{uri}> fin:coverageDelta ?cov }}
+    }}
+    LIMIT 1
+    """
+    raw = belief_base.select_one(query, variable="cov", target="workbench")
+    try:
+        return clamp(float(raw or 0.0))
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def probe_target(
@@ -82,7 +75,6 @@ def probe_target(
         source = str(result.get("url") or "")
         if source and source.startswith("http") and _source_exists(source, ctx):
             continue
-        fallback = _fallback_eval(result, hypotheses)
         evaluation = llm_json(
             [
                 {
@@ -119,7 +111,6 @@ def probe_target(
                 },
             ],
             ctx=ctx,
-            fallback=fallback,
         )
         polarities = evaluation.get("polarity_per_hypothesis") or []
         actionable = [item for item in polarities if item.get("polarity") in {"supports", "contradicts"} and item.get("hypothesis_uri")]
@@ -172,7 +163,19 @@ def probe_target(
         cumulative_coverage = clamp(cumulative_coverage + coverage_delta)
         result_count += 1
 
-    target_status = QuestionStatus.ANSWERED.value if cumulative_coverage >= 0.7 and "SubQuestion" in target_type else QuestionStatus.PARTIALLY_ANSWERED.value
+    if result_count == 0:
+        cumulative_coverage = max(cumulative_coverage, _read_coverage(target_uri, ctx))
+
+    if "SubQuestion" in target_type:
+        if cumulative_coverage >= 0.7:
+            target_status = QuestionStatus.ANSWERED.value
+        elif cumulative_coverage > 0.0:
+            target_status = QuestionStatus.PARTIALLY_ANSWERED.value
+        else:
+            target_status = QuestionStatus.OPEN.value
+    else:
+        target_status = QuestionStatus.OPEN.value
+
     transition_metadata: Dict[str, Any] = {"coverageDelta": cumulative_coverage}
     if "SubQuestion" in target_type:
         transition_metadata["confidence"] = cumulative_coverage
@@ -190,7 +193,7 @@ def probe_target(
             {
                 "action": "transition",
                 "concept_ref": hypothesis_uri,
-                "new_status": "Open",
+                "new_status": None,
                 "metadata": {"coverageDelta": clamp(hypothesis_delta)},
                 "h_contribution": -0.5 if hypothesis_delta >= 0.7 else 0.0,
             }

@@ -24,7 +24,7 @@ class LinkConceptsEffect(BaseModel):
 class TransitionConceptEffect(BaseModel):
     action: Literal["transition"]
     concept_ref: str
-    new_status: str
+    new_status: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
     h_contribution: float | None = None
 

@@ -170,7 +170,6 @@ DELIBERATIVE_OPERATORS = [
         epistemic_preconditions=[
             EpistemicPrecondition(concept_type="EpistemicConflict", status=ConflictStatus.ACTIVE.value),
             EpistemicPrecondition(concept_type="EpistemicAssumption", status=AssumptionStatus.CHALLENGED.value),
-            EpistemicPrecondition(concept_type="EpistemicHypothesis", relation="fin:contradictedBy"),
         ],
         argument_query="""
             PREFIX fin: <http://fin-agent.org/ontology/>
@@ -181,10 +180,6 @@ DELIBERATIVE_OPERATORS = [
               UNION
               {
                 ?conflict_uri a fin:EpistemicAssumption ; fin:status "Challenged" .
-              }
-              UNION
-              {
-                ?conflict_uri a fin:EpistemicHypothesis ; fin:contradictedBy ?e .
               }
             }
             LIMIT 1

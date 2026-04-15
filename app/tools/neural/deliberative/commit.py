@@ -97,30 +97,8 @@ def _serialize_graph(question_uri: str, ctx: Optional[ToolContext]) -> Dict[str,
         "assumptions": [dict(row) for row in assumptions],
         "conflicts": [dict(row) for row in conflicts],
     }
-
-
-def _fallback_answer(state: Dict[str, Any]) -> str:
-    question = state.get("question") or {}
-    supported = [item for item in state.get("hypotheses") or [] if item.get("status") == "Supported"]
-    uncertain = [item for item in state.get("hypotheses") or [] if item.get("status") == "Uncertain"]
-    resolved_conflicts = [item for item in state.get("conflicts") or [] if item.get("status") == "Resolved"]
-    lines = [f"Answer: {question.get('content') or ''}".strip()]
-    if supported:
-        lines.append(f"Best-supported hypothesis: {supported[0].get('content')}")
-    elif uncertain:
-        lines.append(f"Current best interpretation remains uncertain: {uncertain[0].get('content')}")
-    if state.get("subquestions"):
-        lines.append("Resolved subquestions:")
-        for item in state["subquestions"][:3]:
-            lines.append(f"- {item.get('content')} [{item.get('status')}]")
-    if resolved_conflicts:
-        lines.append(f"Conflict resolved: {resolved_conflicts[0].get('resolution') or resolved_conflicts[0].get('description')}")
-    return "\n".join(lines)
-
-
 def commit_answer(question_uri: str, ctx: Optional[ToolContext] = None) -> str:
     state = _serialize_graph(question_uri, ctx)
-    fallback = {"content": _fallback_answer(state)}
     answer = llm_json(
         [
             {
@@ -147,8 +125,10 @@ def commit_answer(question_uri: str, ctx: Optional[ToolContext] = None) -> str:
             },
         ],
         ctx=ctx,
-        fallback=fallback,
     )
+    content = str(answer.get("content") or "").strip()
+    if not content:
+        raise ValueError("CommitAnswer requires non-empty content from the LLM.")
     return json.dumps(
         {
             "epistemic": {
@@ -158,14 +138,14 @@ def commit_answer(question_uri: str, ctx: Optional[ToolContext] = None) -> str:
                         "concept_type": "AgentResponse",
                         "local_id": "response1",
                         "attributes": {
-                            "content": str(answer.get("content") or fallback["content"]),
+                            "content": content,
                             "status": "Delivered",
                             "response_type": "DirectAnswer",
                         },
                     }
                 ]
             },
-            "narrative": str(answer.get("content") or fallback["content"]),
+            "narrative": content,
         },
         ensure_ascii=False,
     )

@@ -13,7 +13,7 @@ class OpenAIAdapter(BaseAdapter):
         self,
         model: str = "gpt-5.2",
         temperature: float = 0,
-        timeout: int = 30,
+        timeout: int = 90,
         api_key: Optional[str] = None,
     ) -> None:
         super().__init__(model, temperature)

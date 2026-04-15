@@ -1,22 +1,205 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
-from app.agent.common.executor import ToolExecutor
+import pytest
+
+from app.agent.common.executor import TOOL_REGISTRY, ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.planning.heuristics import HeuristicTerms
-from app.agent.symbolic.planning.policies import LLMPolicy
+from app.agent.symbolic.intake import IntakeProcessor
+from app.agent.symbolic.knowledge_model.schema import GraphTemplate, InputBinding, OperatorSpec
+from app.agent.symbolic.ontology_ops.semantic_exec import SemanticExecutor
+from app.agent.symbolic.planning.planner import SymbolicPlanner
+from app.agent.symbolic.planning.policies import PolicyDecision
 from app.agent.symbolic.symbolic_engine import SymbolicEngine
+from app.agent.symbolic.workbench.api import WorkbenchAPI
+from app.agent.symbolic.workbench.snapshot import WorkbenchSnapshotBuilder
 from app.tools.neural.context import ToolContext
-import app.agent.symbolic.symbolic_engine as symbolic_engine_module
+from app.tools.neural.deliberative.commit import commit_answer
+from app.tools.neural.deliberative.frame import frame_question
+from app.tools.neural.deliberative.probe import probe_target
+from app.tools.neural.deliberative.reconsider import reconsider_state
+from app.tools.neural.deliberative.synthesize import synthesize_state
 import app.tools.neural.deliberative.probe as probe_module
 
 
 class DummyRetriever:
     def __init__(self) -> None:
         self.belief_base = None
+
+
+class DeterministicLLM:
+    def chat(self, messages, response_format=None):
+        payload = self._respond(messages)
+        return {"message": SimpleNamespace(content=json.dumps(payload, ensure_ascii=False))}
+
+    def _respond(self, messages):
+        system = messages[0]["content"]
+        user_payload = json.loads(messages[1]["content"])
+
+        if "epistemic frames" in system:
+            user_input = user_payload["user_input"]
+            lowered = user_input.lower()
+            complex_question = any(token in lowered for token in ["should", "better", "vs", "versus"])
+            if complex_question:
+                return {
+                    "canonical_question": user_input,
+                    "question_type": "Evaluative",
+                    "subquestions": [
+                        {"content": f"Subquestion {idx}: {user_input}", "priority": float(5 - idx)}
+                        for idx in range(1, 4)
+                    ],
+                    "hypotheses": [
+                        {"content": f"Hypothesis {idx}: {user_input}", "initial_confidence": 0.45 - ((idx - 1) * 0.05)}
+                        for idx in range(1, 4)
+                    ],
+                    "assumptions": [{"content": "The answer should be grounded in explicit evidence.", "defeasible": True}],
+                }
+            return {
+                "canonical_question": user_input,
+                "question_type": "Factual",
+                "subquestions": [{"content": f"What directly answers: {user_input}?", "priority": 5.0}],
+                "hypotheses": [{"content": f"A specific verifiable fact directly answers '{user_input}'.", "initial_confidence": 0.45}],
+                "assumptions": [{"content": "The answer should be grounded in explicit evidence.", "defeasible": True}],
+            }
+
+        if "Evaluate one evidence item" in system:
+            result = user_payload["result"]
+            hypotheses = user_payload["competing_hypotheses"]
+            first_hypothesis = hypotheses[0]["uri"] if hypotheses else ""
+            text = f"{result.get('title') or ''}. {result.get('content') or ''}".strip()
+            polarity = "contradicts" if "contradict" in text.lower() or "downside" in text.lower() else "supports"
+            payload = {
+                "content": text,
+                "source": result.get("url"),
+                "relevance": float(result.get("score") or 0.8),
+                "coverage_delta": 0.8,
+                "polarity_per_hypothesis": [],
+            }
+            if first_hypothesis:
+                payload["polarity_per_hypothesis"].append(
+                    {
+                        "hypothesis_uri": first_hypothesis,
+                        "polarity": polarity,
+                        "strength": 0.8 if polarity == "supports" else 0.7,
+                    }
+                )
+            return payload
+
+        if "Synthesize the epistemic state" in system:
+            state = user_payload["state"]
+            assessments = []
+            warrants = []
+            gaps = []
+            conflicts = []
+            for hypothesis in state.get("hypotheses") or []:
+                evidence = hypothesis.get("evidence") or []
+                supports = [item for item in evidence if item.get("supports")]
+                contradicts = [item for item in evidence if item.get("contradicts")]
+                if supports and contradicts:
+                    assessments.append(
+                        {
+                            "uri": hypothesis["uri"],
+                            "new_confidence": 0.45,
+                            "rationale": "Evidence is mixed and unresolved.",
+                        }
+                    )
+                    conflicts.append(
+                        {
+                            "description": f"Conflicting evidence remains around hypothesis: {hypothesis.get('content')}",
+                            "between": [item["e"] for item in (supports[:1] + contradicts[:1]) if item.get("e")],
+                            "severity": "Critical",
+                        }
+                    )
+                elif supports:
+                    assessments.append(
+                        {
+                            "uri": hypothesis["uri"],
+                            "new_confidence": 0.82,
+                            "rationale": "Evidence converges in favor of the hypothesis.",
+                        }
+                    )
+                    warrants.append(
+                        {
+                            "content": f"The cited evidence supports: {hypothesis.get('content')}",
+                            "connects_evidence": [item["e"] for item in supports[:3] if item.get("e")],
+                            "connects_hypothesis": hypothesis["uri"],
+                            "strength": 0.82,
+                        }
+                    )
+                elif contradicts:
+                    assessments.append(
+                        {
+                            "uri": hypothesis["uri"],
+                            "new_confidence": 0.2,
+                            "rationale": "Available evidence weighs against the hypothesis.",
+                        }
+                    )
+                else:
+                    assessments.append(
+                        {
+                            "uri": hypothesis["uri"],
+                            "new_confidence": float(hypothesis.get("confidence") or 0.4),
+                            "rationale": "No evidence yet; more probing is needed.",
+                        }
+                    )
+                    gaps.append(
+                        {
+                            "description": f"Missing evidence to assess hypothesis: {hypothesis.get('content')}",
+                            "blocks_hypothesis": hypothesis["uri"],
+                            "criticality": "Important",
+                        }
+                    )
+            return {
+                "hypothesis_assessments": assessments,
+                "warrants": warrants,
+                "gaps": gaps,
+                "conflicts": conflicts,
+            }
+
+        if "Reconsider the epistemic state conservatively" in system:
+            state = user_payload["state"]
+            conflicts = state.get("conflicts") or []
+            hypotheses = state.get("hypotheses") or []
+            if not conflicts or not hypotheses:
+                return {"retractions": [], "new_status_by_uri": {}, "conflict_resolutions": []}
+            hypothesis_uri = str(hypotheses[0]["uri"])
+            conflict_uri = str(conflicts[0]["uri"])
+            return {
+                "retractions": [
+                    {
+                        "uri": hypothesis_uri,
+                        "reason": "Conflicting evidence warrants retraction.",
+                        "cascade": True,
+                    }
+                ],
+                "new_status_by_uri": {hypothesis_uri: "Retracted"},
+                "conflict_resolutions": [
+                    {
+                        "conflict_uri": conflict_uri,
+                        "resolution": "Retracted the unstable hypothesis pending stronger evidence.",
+                    }
+                ],
+            }
+
+        if "Write the final answer from the epistemic graph" in system:
+            state = user_payload["state"]
+            question = state.get("question") or {}
+            supported = [item for item in state.get("hypotheses") or [] if item.get("status") == "Supported"]
+            lines = [f"Answer: {question.get('content') or ''}".strip()]
+            if supported:
+                lines.append(f"Best-supported hypothesis: {supported[0].get('content')}")
+            if state.get("subquestions"):
+                lines.append("Resolved subquestions:")
+                for item in state["subquestions"][:3]:
+                    lines.append(f"- {item.get('content')} [{item.get('status')}]")
+            return {"content": "\n".join(lines)}
+
+        raise AssertionError(f"Unexpected prompt: {system}")
 
 
 def _session_id(prefix: str) -> str:
@@ -31,8 +214,11 @@ def _cleanup_session_files(session_id: str) -> None:
 
 
 def _run_engine(user_input: str, session_id: str, max_steps: int = 12) -> SymbolicEngine:
-    symbolic_engine_module._HAS_LLM_CLIENT = False
-    engine = SymbolicEngine(DummyRetriever(), ToolExecutor(ctx=ToolContext()), max_steps=max_steps)
+    engine = SymbolicEngine(
+        DummyRetriever(),
+        ToolExecutor(ctx=ToolContext(llm_client=DeterministicLLM())),
+        max_steps=max_steps,
+    )
 
     async def _consume() -> None:
         async for _ in engine.astream_loop(user_input, session_id=session_id):
@@ -92,14 +278,9 @@ def _supportive_search_factory():
     return _supportive_search
 
 
-def test_llm_policy_messages_serialize_heuristic_terms() -> None:
-    policy = LLMPolicy(llm_client=object())
-    messages = policy._messages(
-        target_goal={"goal_id": "ResolveQuestion"},
-        candidate_operators=[],
-        context={"heuristic_terms": HeuristicTerms(questions_open=1)},
-    )
-    assert '"questions_open": 1' in messages[1]["content"]
+class InvalidPolicy:
+    async def adecide(self, target_goal, candidate_operators, context):
+        return PolicyDecision(kind="action", operator_id="MissingOperator", why="Invalid on purpose.")
 
 
 def test_simple_factual_flow_runs_in_four_steps(monkeypatch) -> None:
@@ -171,4 +352,147 @@ def test_conflict_flow_triggers_reconsider_and_then_probes_again(monkeypatch) ->
         first_reconsider = history.index("Reconsider")
         assert "Probe" in history[first_reconsider + 1 :]
     finally:
+        _cleanup_session_files(session_id)
+
+
+def test_planner_fails_on_invalid_policy_decision() -> None:
+    session_id = _session_id("planner")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    wb_api.set_latest_user_message("What is the capital of Portugal?")
+    wb_api.replace_active_goals([("ResolveQuestion", 1.0, {})])
+    try:
+        snapshot = WorkbenchSnapshotBuilder(belief_base).build().model_dump()
+        result = asyncio.run(SymbolicPlanner(belief_base, policy=InvalidPolicy()).aplan(workbench_snapshot=snapshot))
+        assert result.kind == "fail"
+        assert result.answer == "invalid policy decision"
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_frame_question_requires_llm_client() -> None:
+    with pytest.raises(RuntimeError, match="llm_client"):
+        frame_question("What is the capital of Portugal?", ctx=ToolContext())
+
+
+def test_probe_target_requires_external_web_search(monkeypatch) -> None:
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="TAVILY_API_KEY"):
+        probe_target(
+            target_uri="urn:test:target",
+            target_text="What is the capital of Portugal?",
+            target_type="EpistemicSubQuestion",
+            ctx=ToolContext(llm_client=DeterministicLLM()),
+        )
+
+
+def test_deliberative_tools_fail_without_llm_client() -> None:
+    with pytest.raises(RuntimeError, match="llm_client"):
+        synthesize_state("urn:test:question", ctx=ToolContext())
+    with pytest.raises(RuntimeError, match="llm_client"):
+        reconsider_state("urn:test:conflict", ctx=ToolContext())
+    with pytest.raises(RuntimeError, match="llm_client"):
+        commit_answer("urn:test:question", ctx=ToolContext())
+
+
+def test_intake_processor_delegates_to_deliberative_frame() -> None:
+    session_id = _session_id("intake")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    processor = IntakeProcessor(llm_client=DeterministicLLM(), workbench_api=wb_api)
+    try:
+        result = asyncio.run(processor.process("What is the capital of Portugal?", belief_base))
+        assert result.question_uri
+        assert result.narrative_fragment
+        rows = belief_base.select(
+            """
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            SELECT ?content WHERE {
+                ?q a fin:EpistemicQuestion ;
+                   fin:content ?content .
+                FILTER NOT EXISTS { ?q a fin:EpistemicSubQuestion }
+            }
+            """,
+            target="workbench",
+        )
+        assert any("What is the capital of Portugal?" in str(row["content"]) for row in rows)
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_semantic_executor_rejects_unknown_binding_strategy() -> None:
+    session_id = _session_id("binding")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    wb_api.set_latest_user_message("hello")
+    executor = SemanticExecutor(ToolExecutor(ctx=ToolContext(llm_client=DeterministicLLM())), belief_base)
+    operator = OperatorSpec(
+        id="BadBinding",
+        description="invalid binding strategy",
+        tool_name="frame_question",
+        precondition="ASK {}",
+        argument_query="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            SELECT ?user_input WHERE {
+                ?m a <http://fin-agent.org/ontology/UserMessage> ;
+                   ex:text ?user_input .
+            }
+            LIMIT 1
+        """,
+        argument_query_target="workbench",
+        inputs=[InputBinding(query_variable="user_input", arg_name="user_input", strategy="BOGUS")],
+        output_template=GraphTemplate(root_class="fin:EpistemicQuestion"),
+        output_contract="epistemic",
+        merge_policy="workbench",
+    )
+    try:
+        result = asyncio.run(executor.execute_operator(operator))
+        assert result.startswith("Binding Error:")
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_semantic_executor_aborts_when_epistemic_effect_application_fails(monkeypatch) -> None:
+    session_id = _session_id("effects")
+    belief_base = BeliefBase(session_id=session_id)
+    executor = SemanticExecutor(ToolExecutor(ctx=ToolContext(llm_client=DeterministicLLM())), belief_base)
+
+    def _broken_effect_tool():
+        return json.dumps(
+            {
+                "epistemic": {
+                    "effects": [
+                        {
+                            "action": "create",
+                            "concept_type": "MissingConceptType",
+                            "local_id": "broken1",
+                            "attributes": {"content": "broken"},
+                        }
+                    ]
+                },
+                "narrative": "broken",
+            }
+        )
+
+    monkeypatch.setitem(TOOL_REGISTRY, "broken_epistemic_tool", _broken_effect_tool)
+    operator = OperatorSpec(
+        id="BrokenEffects",
+        description="broken epistemic effects",
+        tool_name="broken_epistemic_tool",
+        precondition="ASK {}",
+        argument_query="SELECT * WHERE {}",
+        inputs=[],
+        output_template=GraphTemplate(root_class="fin:EpistemicQuestion"),
+        output_contract="epistemic",
+        merge_policy="workbench",
+    )
+
+    try:
+        result = asyncio.run(executor.execute_operator(operator))
+        assert result.startswith("Lifting Error:")
+    finally:
+        TOOL_REGISTRY.pop("broken_epistemic_tool", None)
         _cleanup_session_files(session_id)

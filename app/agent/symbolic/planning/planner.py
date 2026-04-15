@@ -22,9 +22,7 @@ class SymbolicPlanResult:
     valid_operators: List[OperatorSpec] = field(default_factory=list)
     answer: Optional[str] = None
     why: str = ""
-    policy_name: Optional[str] = None
     decision: Dict[str, Any] = field(default_factory=dict)
-    fallback_used: bool = False
     target_goal_id: Optional[str] = None
     planning_state: Optional[PlanningState] = None
     target_goal: Optional[TargetGoal] = None
@@ -74,7 +72,6 @@ class SymbolicPlanner:
                 kind="fail",
                 answer="I cannot proceed. There is no active root goal.",
                 why="Missing active goal in planning state.",
-                policy_name="guardrail",
                 planning_state=state,
             )
 
@@ -86,7 +83,6 @@ class SymbolicPlanner:
                     selected_operator=commit_answer,
                     valid_operators=[commit_answer],
                     why="Sufficiency(W)=true. CommitAnswer selected.",
-                    policy_name="guardrail",
                     target_goal_id=target.goal_id,
                     planning_state=state,
                     target_goal=target,
@@ -95,7 +91,6 @@ class SymbolicPlanner:
                 kind="fail",
                 answer="Sufficiency reached but CommitAnswer is not available.",
                 why="Sufficiency(W)=true without CommitAnswer candidate.",
-                policy_name="guardrail",
                 target_goal_id=target.goal_id,
                 planning_state=state,
                 target_goal=target,
@@ -107,7 +102,6 @@ class SymbolicPlanner:
                 kind="fail",
                 answer="no candidates",
                 why=f"No executable operators for target '{target.goal_id}'.",
-                policy_name="guardrail",
                 target_goal_id=target.goal_id,
                 planning_state=state,
                 target_goal=target,
@@ -146,18 +140,16 @@ class SymbolicPlanner:
             return decision
         if decision.kind == "ask_user":
             return decision
-        fallback = candidates[0] if candidates else None
-        if fallback is None:
-            return PolicyDecision(kind="fail", why="No valid decision and no candidates.", policy_name="guardrail")
         return PolicyDecision(
-            kind="action",
-            operator_id=fallback.id,
-            why=f"Policy decision normalized to first valid candidate '{fallback.id}'.",
-            policy_name=(decision.policy_name or "policy") + "+guardrail",
-            fallback_used=True,
+            kind="fail",
+            answer="invalid policy decision",
+            why=(
+                f"Policy returned invalid decision kind='{decision.kind}' "
+                f"operator_id='{decision.operator_id}' for candidates={sorted(candidate_ids)}."
+            ),
             raw_decision={
                 "original": decision.raw_decision or {"kind": decision.kind, "operator_id": decision.operator_id},
-                "normalized_to": fallback.id,
+                "valid_candidates": sorted(candidate_ids),
             },
         )
 
@@ -179,9 +171,7 @@ class SymbolicPlanner:
             valid_operators=valid_operators,
             answer=decision.answer,
             why=decision.why,
-            policy_name=decision.policy_name,
             decision=decision.raw_decision or {"kind": decision.kind, "operator_id": decision.operator_id},
-            fallback_used=decision.fallback_used,
             target_goal_id=target.goal_id,
             planning_state=planning_state,
             target_goal=target,

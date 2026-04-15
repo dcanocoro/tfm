@@ -8,12 +8,7 @@ from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS
-from app.agent.symbolic.planning import (
-    FallbackPolicy,
-    HeuristicPolicy,
-    LLMPolicy,
-    PlanningStateBuilder,
-)
+from app.agent.symbolic.planning import HeuristicPolicy, PlanningStateBuilder
 from app.agent.symbolic.ontology_ops.semantic_exec import SemanticExecutor
 from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
 from app.agent.symbolic.planning.planner import SymbolicPlanner
@@ -23,14 +18,6 @@ from app.schemas.events import AnswerFinal, ErrorEvent, StatusUpdate, ToolEnd, T
 from app.tools.neural.context import ToolContext
 
 logger = logging.getLogger(__name__)
-
-try:
-    from app.llm_client.llm_client import LLMClient
-
-    _HAS_LLM_CLIENT = True
-except ImportError:
-    _HAS_LLM_CLIENT = False
-    logger.warning("LLMClient not available - SemanticExtractor will be disabled.")
 
 
 class SymbolicEngine:
@@ -76,26 +63,14 @@ class SymbolicEngine:
         wb_api.clear_all_content_from_workbench()
         wb_api.clear_epistemic_session_content()
 
-        # 4. Planning Policy Setup (Heuristic/LLM)
-        heuristic_policy = HeuristicPolicy()
-        planning_policy = heuristic_policy
-        llm_client = None
-        if _HAS_LLM_CLIENT:
-            try:
-                llm_client = LLMClient(provider="openai", model="gpt-4o-mini", temperature=0)
-                planning_policy = FallbackPolicy(LLMPolicy(llm_client=llm_client), heuristic_policy)
-            except Exception as exc:
-                logger.warning("Could not create planning LLM policy, using heuristic only: %s", exc)
-
-        planner = SymbolicPlanner(belief_base, policy=planning_policy, operators=DELIBERATIVE_OPERATORS)
+        # 4. Planning Policy Setup
+        llm_client = self.tool_executor.ctx.llm_client if getattr(self.tool_executor, "ctx", None) else None
+        planner = SymbolicPlanner(belief_base, policy=HeuristicPolicy(), operators=DELIBERATIVE_OPERATORS)
         planning_state_builder = PlanningStateBuilder(belief_base)
         # 5. Semantic Extractor Initialization
         extractor = None
         if llm_client is not None:
-            try:
-                extractor = SemanticExtractor(llm_client=llm_client)
-            except Exception as exc:
-                logger.warning("Could not create SemanticExtractor: %s", exc)
+            extractor = SemanticExtractor(llm_client=llm_client)
 
         semantic_executor = SemanticExecutor(self.tool_executor, belief_base, extractor=extractor)
 
@@ -147,9 +122,7 @@ class SymbolicEngine:
                     "SymbolicPlanner",
                     {
                         "kind": plan_result.kind,
-                        "policy_name": plan_result.policy_name,
                         "decision": plan_result.decision,
-                        "fallback_used": plan_result.fallback_used,
                         "candidate_ops": valid_ops_ids,
                         "target_goal_id": plan_result.target_goal_id,
                         "selected_operator": selected_op_id,

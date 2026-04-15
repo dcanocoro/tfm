@@ -187,27 +187,26 @@ class SemanticExecutor:
             if getattr(effect, "h_contribution", None) is not None:
                 actual_h_delta += float(effect.h_contribution)
                 used_dynamic_h = True
-            try:
-                if effect.action == "create":
-                    uri = self.workbench_api.create_concept(effect.concept_type, effect.local_id, effect.attributes)
-                    created_in_batch[effect.local_id] = uri
-                elif effect.action == "link":
-                    self.workbench_api.link_concepts(
-                        self.workbench_api.resolve_local_ref(effect.source_ref, created_in_batch),
-                        effect.predicate,
-                        self.workbench_api.resolve_local_ref(effect.target_ref, created_in_batch),
-                    )
-                elif effect.action == "transition":
-                    concept_uri = self.workbench_api.resolve_local_ref(effect.concept_ref, created_in_batch)
-                    self.workbench_api.transition_concept(
-                        concept_uri,
-                        effect.new_status,
-                        effect.metadata,
-                    )
-                    if bool((effect.metadata or {}).get("cascade_retraction")):
-                        self.workbench_api.cascade_retraction(concept_uri)
-            except Exception as exc:
-                logger.warning("Epistemic effect failed for operator '%s': %s", operator.id, exc)
+            if effect.action == "create":
+                uri = self.workbench_api.create_concept(effect.concept_type, effect.local_id, effect.attributes)
+                created_in_batch[effect.local_id] = uri
+            elif effect.action == "link":
+                self.workbench_api.link_concepts(
+                    self.workbench_api.resolve_local_ref(effect.source_ref, created_in_batch),
+                    effect.predicate,
+                    self.workbench_api.resolve_local_ref(effect.target_ref, created_in_batch),
+                )
+            elif effect.action == "transition":
+                concept_uri = self.workbench_api.resolve_local_ref(effect.concept_ref, created_in_batch)
+                self.workbench_api.transition_concept(
+                    concept_uri,
+                    effect.new_status,
+                    effect.metadata,
+                )
+                if bool((effect.metadata or {}).get("cascade_retraction")):
+                    self.workbench_api.cascade_retraction(concept_uri)
+            else:
+                raise ValueError(f"Unsupported epistemic effect action '{effect.action}' for operator '{operator.id}'.")
 
         if used_dynamic_h:
             operator.expected_h_delta = actual_h_delta
@@ -222,14 +221,7 @@ class SemanticExecutor:
             )
 
     def _append_execution_step(self, operator_id: str) -> None:
-        try:
-            self.workbench_api.append_execution_step(operator_id)
-        except Exception as exc:
-            logger.warning(
-                "Execution step write failed for operator '%s': %s",
-                operator_id,
-                exc,
-            )
+        self.workbench_api.append_execution_step(operator_id)
 
     def _is_tool_error_result(self, raw_result: Any) -> bool:
         if not isinstance(raw_result, str):
@@ -322,10 +314,6 @@ class SemanticExecutor:
                     bound_args[arg_name] = values[0]
 
             else:
-                logger.warning(
-                    "Unknown strategy '%s' for '%s', defaulting to FIRST.", strategy, arg_name
-                )
-                if values:
-                    bound_args[arg_name] = values[0]
+                raise ValueError(f"Unknown binding strategy '{strategy}' for argument '{arg_name}'.")
 
         return bound_args

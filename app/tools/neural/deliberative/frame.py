@@ -30,58 +30,6 @@ FRAME_FEW_SHOTS = [
         "bad_hypothesis": "Rust has pros and cons.",
     },
 ]
-
-
-def _classify_question(user_input: str) -> str:
-    lowered = (user_input or "").lower()
-    if any(token in lowered for token in ["why", "por que", "cause", "causa"]):
-        return QuestionType.CAUSAL.value
-    if any(token in lowered for token in ["compare", "compar", "vs", "versus"]):
-        return QuestionType.COMPARATIVE.value
-    if any(token in lowered for token in ["should", "worth", "best", "better", "deberia", "conviene", "opinion"]):
-        return QuestionType.EVALUATIVE.value
-    return QuestionType.FACTUAL.value
-
-
-def _fallback_frame(user_input: str) -> Dict[str, Any]:
-    question_type = _classify_question(user_input)
-    is_complex = question_type in {QuestionType.COMPARATIVE.value, QuestionType.EVALUATIVE.value}
-    subquestion_count = 3 if is_complex else 1
-    hypothesis_count = 3 if is_complex else 1
-    subquestions = [
-        {"content": f"Subquestion {idx}: {user_input}", "priority": float(5 - idx)}
-        for idx in range(1, subquestion_count + 1)
-    ]
-    hypotheses = [
-        {
-            "content": (
-                f"Hypothesis {idx}: the strongest evidence-backed answer to '{user_input}' "
-                f"will favor a specific, falsifiable claim."
-                if is_complex
-                else f"The answer to '{user_input}' is a single verifiable fact."
-            ),
-            "initial_confidence": clamp(0.45 - ((idx - 1) * 0.05)),
-        }
-        for idx in range(1, hypothesis_count + 1)
-    ]
-    if question_type == QuestionType.FACTUAL.value:
-        hypotheses[0]["content"] = f"A specific verifiable fact directly answers '{user_input}'."
-        subquestions[0]["content"] = f"What directly answers: {user_input}?"
-    assumptions = [
-        {
-            "content": "The answer should be grounded in explicit evidence rather than unsupported intuition.",
-            "defeasible": True,
-        }
-    ]
-    return {
-        "canonical_question": user_input.strip(),
-        "question_type": question_type,
-        "subquestions": subquestions,
-        "hypotheses": hypotheses,
-        "assumptions": assumptions,
-    }
-
-
 def _effects_from_frame(frame: Dict[str, Any]) -> Dict[str, Any]:
     canonical_question = str(frame.get("canonical_question") or "").strip()
     question_type = str(frame.get("question_type") or QuestionType.FACTUAL.value)
@@ -173,7 +121,6 @@ def _effects_from_frame(frame: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def frame_question(user_input: str, ctx: Optional[ToolContext] = None) -> str:
-    fallback = _fallback_frame(user_input)
     prompt = {
         "task": "Frame the user question into an epistemic structure. Return JSON only.",
         "requirements": {
@@ -200,6 +147,5 @@ def frame_question(user_input: str, ctx: Optional[ToolContext] = None) -> str:
             {"role": "user", "content": json.dumps(prompt, ensure_ascii=True)},
         ],
         ctx=ctx,
-        fallback=fallback,
     )
     return json.dumps(_effects_from_frame(frame), ensure_ascii=False)
