@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 class SymbolicEngine:
     """Orchestrates Grounding -> Plan -> Execute -> Loop."""
 
-    def __init__(self, retriever: SemanticRetriever, tool_executor: ToolExecutor, max_steps: int = 10):
+    def __init__(self, retriever: SemanticRetriever, tool_executor: ToolExecutor, max_steps: int = 15):
         self.retriever = retriever
         self.tool_executor = tool_executor
         self.max_steps = max_steps

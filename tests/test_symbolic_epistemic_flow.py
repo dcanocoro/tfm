@@ -197,9 +197,66 @@ class DeterministicLLM:
                 lines.append("Resolved subquestions:")
                 for item in state["subquestions"][:3]:
                     lines.append(f"- {item.get('content')} [{item.get('status')}]")
+            if "QUALITY RULES" in system:
+                long_answer = (
+                    "\n".join(lines)
+                    + "\n\n"
+                    + "La respuesta final debe ser clara y directa desde el inicio. En este caso, la conclusion se apoya en la "
+                    "hipotesis mejor respaldada por la evidencia disponible en el grafo epistemico. Esa hipotesis no solo tiene "
+                    "apoyo explicito, sino que ademas sobrevive al contraste con alternativas menos solidas o mas inciertas. "
+                    "Por ello, la recomendacion final no debe presentarse como una simple posibilidad, sino como la mejor "
+                    "conclusion alcanzable con la evidencia reunida durante la deliberacion.\n\n"
+                    + "Tambien es importante explicar por que esa conclusion resulta preferible. Los warrants conectan la evidencia "
+                    "con la hipotesis principal y permiten justificar la respuesta de forma razonada. Cuando existen conflictos, "
+                    "la explicacion debe dejar claro como se resolvieron y por que ciertas lineas argumentales quedaron debilitadas "
+                    "o descartadas. Eso convierte la respuesta final en una conclusion explicativa, no solo en una frase breve.\n\n"
+                    + "Por ultimo, la salida debe reflejar el estado de las subpreguntas y las incertidumbres residuales. Si alguna "
+                    "subpregunta sigue abierta, eso no impide dar una respuesta util, pero si conviene mencionarlo como cautela. "
+                    "En conjunto, la respuesta final para el usuario debe ser suficientemente larga, estructurada y justificada, "
+                    "dejando clara la conclusion principal y el soporte epistemico que la sostiene."
+                )
+                return {"content": long_answer}
             return {"content": "\n".join(lines)}
 
         raise AssertionError(f"Unexpected prompt: {system}")
+
+
+class EmptyCommitLLM(DeterministicLLM):
+    def _respond(self, messages):
+        system = messages[0]["content"]
+        if "Write the final answer from the epistemic graph" in system:
+            return {"content": ""}
+        return super()._respond(messages)
+
+
+class RetryCommitLLM(DeterministicLLM):
+    def __init__(self) -> None:
+        self.commit_attempts = 0
+
+    def _respond(self, messages):
+        system = messages[0]["content"]
+        if "Write the final answer from the epistemic graph" in system:
+            self.commit_attempts += 1
+            if self.commit_attempts == 1:
+                return {"content": ""}
+            long_answer = (
+                "La mejor respuesta, en este contexto, es optar por la alternativa respaldada por la evidencia mas solida. "
+                "La conclusion principal es que la decision debe apoyarse en la hipotesis mejor sustentada y en la forma en que "
+                "se resolvieron los conflictos detectados durante la deliberacion. La evidencia disponible favorece una recomendacion "
+                "clara y no una simple enumeracion de posibilidades. "
+                "Los elementos mas fuertes del grafo epistemico muestran que la hipotesis superviviente concentra el mayor apoyo y "
+                "que los conflictos previos fueron resueltos explicitamente en el workbench. Eso permite construir una respuesta final "
+                "coherente, explicando no solo la conclusion sino tambien por que otras alternativas quedaron debilitadas o retractadas. "
+                "Ademas, las subpreguntas principales pueden mencionarse como parte de la justificacion, indicando cuales quedaron mejor "
+                "cubiertas y cuales siguen abiertas. "
+                "En terminos practicos, la recomendacion final debe exponerse de forma directa al principio, seguida de una explicacion "
+                "de los warrants, de la hipotesis mejor soportada y de las cautelas que siguen vigentes. Si hubo conflicto resuelto, "
+                "debe indicarse que la decision se tomo favoreciendo la linea argumental con mejor respaldo empírico. "
+                "Por tanto, la respuesta final para el usuario debe ser extensa, clara y razonada, dejando constancia de la conclusion, "
+                "de sus fundamentos y de las incertidumbres residuales sin bloquear la entrega de una recomendacion util."
+            )
+            return {"content": long_answer}
+        return super()._respond(messages)
 
 
 def _session_id(prefix: str) -> str:
@@ -394,6 +451,38 @@ def test_deliberative_tools_fail_without_llm_client() -> None:
         reconsider_state("urn:test:conflict", ctx=ToolContext())
     with pytest.raises(RuntimeError, match="llm_client"):
         commit_answer("urn:test:question", ctx=ToolContext())
+
+
+def test_commit_answer_retries_when_llm_returns_empty_content() -> None:
+    session_id = _session_id("commit_retry")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    question_uri = wb_api.create_question(
+        "q1",
+        {
+            "content": "What is the capital of Portugal?",
+            "status": "Answered",
+            "questionType": "Factual",
+        },
+    )
+    hypothesis_uri = wb_api.create_hypothesis(
+        "h1",
+        {
+            "content": "Lisbon is the capital of Portugal.",
+            "status": "Supported",
+            "confidence": 0.95,
+        },
+    )
+    wb_api.link_concepts(question_uri, "fin:answeredBy", hypothesis_uri)
+    try:
+        llm = RetryCommitLLM()
+        payload = json.loads(commit_answer(question_uri, ctx=ToolContext(llm_client=llm, belief_base=belief_base)))
+        content = payload["epistemic"]["effects"][0]["attributes"]["content"]
+        assert llm.commit_attempts == 2
+        assert len(content.split()) >= 180
+    finally:
+        _cleanup_session_files(session_id)
 
 
 def test_intake_processor_delegates_to_deliberative_frame() -> None:

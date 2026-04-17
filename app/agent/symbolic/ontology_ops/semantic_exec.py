@@ -59,6 +59,7 @@ class SemanticExecutor:
         self.extractor = extractor
         self.workbench_api = WorkbenchAPI(belief_base)
         self.invariant_checker = InvariantChecker(self.workbench_api)
+        self.observed_h_deltas: dict[str, list[float]] = {}
 
     # ------------------------------------------------------------------
     # Public API
@@ -209,10 +210,17 @@ class SemanticExecutor:
                 raise ValueError(f"Unsupported epistemic effect action '{effect.action}' for operator '{operator.id}'.")
 
         if used_dynamic_h:
-            operator.expected_h_delta = actual_h_delta
+            self.observed_h_deltas.setdefault(operator.id, []).append(actual_h_delta)
 
         self.workbench_api.clear_invariant_violations()
         violations = self.invariant_checker.check_all(self.belief_base)
+        if violations:
+            logger.warning(
+                "Operator '%s' produced %d invariant violations: %s",
+                operator.id,
+                len(violations),
+                [(violation.rule, violation.concept_uri) for violation in violations],
+            )
         for violation in violations:
             self.workbench_api.record_invariant_violation(
                 violation.concept_uri,

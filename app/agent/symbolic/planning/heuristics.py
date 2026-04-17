@@ -33,7 +33,13 @@ class HeuristicFunction:
         terms = HeuristicTerms(
             questions_open=self._count(
                 belief_base,
-                f'SELECT (COUNT(?q) AS ?count) WHERE {{ ?q a <http://fin-agent.org/ontology/EpistemicQuestion> ; <http://fin-agent.org/ontology/status> "{QuestionStatus.OPEN.value}" . }}',
+                f"""
+                SELECT (COUNT(?q) AS ?count) WHERE {{
+                    ?q a <http://fin-agent.org/ontology/EpistemicQuestion> ;
+                       <http://fin-agent.org/ontology/status> "{QuestionStatus.OPEN.value}" .
+                    FILTER NOT EXISTS {{ ?q a <http://fin-agent.org/ontology/EpistemicSubQuestion> }}
+                }}
+                """,
             ),
             gaps_blocking_open=self._count(
                 belief_base,
@@ -65,7 +71,13 @@ class HeuristicFunction:
             ),
             questions_answered=self._count(
                 belief_base,
-                f'SELECT (COUNT(?q) AS ?count) WHERE {{ ?q a <http://fin-agent.org/ontology/EpistemicQuestion> ; <http://fin-agent.org/ontology/status> "{QuestionStatus.ANSWERED.value}" . }}',
+                f"""
+                SELECT (COUNT(?q) AS ?count) WHERE {{
+                    ?q a <http://fin-agent.org/ontology/EpistemicQuestion> ;
+                       <http://fin-agent.org/ontology/status> "{QuestionStatus.ANSWERED.value}" .
+                    FILTER NOT EXISTS {{ ?q a <http://fin-agent.org/ontology/EpistemicSubQuestion> }}
+                }}
+                """,
             ),
         )
         value = (

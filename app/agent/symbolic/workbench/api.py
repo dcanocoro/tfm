@@ -449,7 +449,7 @@ class WorkbenchAPI:
             "relevance": FIN.relevance,
             "priority": EX.priority,
             "rationale": EX.rationale,
-            "resolution": EX.resolution,
+            "resolution": FIN.conflictResolution,
             "response_type": FIN.responseType,
         }
         return mapping.get(key, EX[key])
@@ -496,7 +496,7 @@ class WorkbenchAPI:
             "coverageDelta": FIN.coverageDelta,
             "confidence": FIN.confidence,
             "rationale": EX.rationale,
-            "resolution": EX.resolution,
+            "resolution": FIN.conflictResolution,
             "cascade_retraction": EX.cascadeRetraction,
         }
         if predicate in meta_mapping:

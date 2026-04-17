@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.epistemic.registry import ConflictSeverity, ConflictStatus, GapCriticality, GapStatus, QuestionStatus
+from app.agent.symbolic.epistemic.registry import ConflictSeverity, ConflictStatus, GapCriticality, GapStatus, HypothesisStatus, QuestionStatus
 
 
 @dataclass
@@ -15,19 +15,60 @@ class SufficiencyState:
 
 class SufficiencyEvaluator:
     def evaluate(self, belief_base: BeliefBase) -> SufficiencyState:
+        answer_available = belief_base.ask(
+            f"""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {{
+              ?h a fin:EpistemicHypothesis ;
+                 fin:status "{HypothesisStatus.SUPPORTED.value}" .
+              FILTER NOT EXISTS {{
+                ?g a fin:EpistemicGap ;
+                   fin:criticality "{GapCriticality.BLOCKING.value}" ;
+                   fin:status "{GapStatus.OPEN.value}" ;
+                   fin:blocksHypothesis ?h .
+              }}
+            }}
+            """,
+            target="workbench",
+        )
+        root_question_answered = belief_base.ask(
+            f"""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {{
+              ?q a fin:EpistemicQuestion ;
+                 fin:status "{QuestionStatus.ANSWERED.value}" .
+              FILTER NOT EXISTS {{ ?q a fin:EpistemicSubQuestion }}
+            }}
+            """,
+            target="workbench",
+        )
+        factual_answer_ready = belief_base.ask(
+            f"""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {{
+              ?q a fin:EpistemicQuestion ;
+                 fin:questionType "Factual" .
+              FILTER NOT EXISTS {{ ?q a fin:EpistemicSubQuestion }}
+              ?h a fin:EpistemicHypothesis ;
+                 fin:status "{HypothesisStatus.SUPPORTED.value}" .
+              FILTER NOT EXISTS {{
+                ?g a fin:EpistemicGap ;
+                   fin:criticality "{GapCriticality.BLOCKING.value}" ;
+                   fin:status "{GapStatus.OPEN.value}" ;
+                   fin:blocksHypothesis ?h .
+              }}
+            }}
+            """,
+            target="workbench",
+        )
+
         details = {
             "root_question_present": self._count(
                 belief_base,
                 'SELECT (COUNT(?q) AS ?count) WHERE { ?q a <http://fin-agent.org/ontology/EpistemicQuestion> . FILTER NOT EXISTS { ?q a <http://fin-agent.org/ontology/EpistemicSubQuestion> } }',
             ) > 0,
-            "questions_answered": self._count(
-                belief_base,
-                f'SELECT (COUNT(?q) AS ?count) WHERE {{ ?q a <http://fin-agent.org/ontology/EpistemicQuestion> ; <http://fin-agent.org/ontology/status> "{QuestionStatus.OPEN.value}" . }}',
-            ) == 0,
-            "blocking_gaps_resolved": self._count(
-                belief_base,
-                f'SELECT (COUNT(?g) AS ?count) WHERE {{ ?g a <http://fin-agent.org/ontology/EpistemicGap> ; <http://fin-agent.org/ontology/criticality> "{GapCriticality.BLOCKING.value}" ; <http://fin-agent.org/ontology/status> "{GapStatus.OPEN.value}" . }}',
-            ) == 0,
+            "answer_available": answer_available,
+            "response_ready": root_question_answered or factual_answer_ready,
             "critical_conflicts_resolved": self._count(
                 belief_base,
                 f'SELECT (COUNT(?c) AS ?count) WHERE {{ ?c a <http://fin-agent.org/ontology/EpistemicConflict> ; <http://fin-agent.org/ontology/severity> "{ConflictSeverity.CRITICAL.value}" ; <http://fin-agent.org/ontology/status> "{ConflictStatus.ACTIVE.value}" . }}',

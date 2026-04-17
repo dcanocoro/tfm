@@ -203,14 +203,14 @@ DELIBERATIVE_OPERATORS = [
         precondition="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             ASK {
-              ?q a fin:EpistemicQuestion ; fin:status "Answered" .
+              ?q a fin:EpistemicQuestion .
               FILTER NOT EXISTS { ?q a fin:EpistemicSubQuestion }
             }
         """,
         argument_query="""
             PREFIX fin: <http://fin-agent.org/ontology/>
             SELECT ?question_uri WHERE {
-              ?question_uri a fin:EpistemicQuestion ; fin:status "Answered" .
+              ?question_uri a fin:EpistemicQuestion .
               FILTER NOT EXISTS { ?question_uri a fin:EpistemicSubQuestion }
             }
             LIMIT 1

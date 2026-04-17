@@ -118,7 +118,12 @@ def synthesize_state(question_uri: str, ctx: Optional[ToolContext] = None) -> st
                 "role": "system",
                 "content": (
                     "Synthesize the epistemic state. Emit domain-specific warrants, honest gaps, and real conflicts. "
-                    "Return JSON only."
+                    "Return JSON only.\n\n"
+                    "CONFIDENCE RULES (strict):\n"
+                    "1. Each hypothesis has a 'confidence' field reflecting its current value in the knowledge base.\n"
+                    "2. You MUST NOT lower a hypothesis's confidence unless NEW contradictory evidence has appeared since the last synthesis.\n"
+                    "3. If you have no new evidence about a hypothesis, omit it from 'hypothesis_assessments' or restate its current confidence.\n"
+                    "4. New supporting evidence may raise confidence; absence of contradiction does NOT justify lowering it.\n"
                 ),
             },
             {
@@ -143,17 +148,28 @@ def synthesize_state(question_uri: str, ctx: Optional[ToolContext] = None) -> st
 
     effects: List[Dict[str, Any]] = []
     supported_hypotheses = 0
-    has_blocking_gap = False
     has_active_conflict = False
     best_supported_uri: Optional[str] = None
+    belief_base = ctx.belief_base if ctx else None
+    current_confidences = {h["uri"]: float(h.get("confidence") or 0.0) for h in state["hypotheses"]}
+    contradiction_counts = {
+        h["uri"]: sum(1 for e in h.get("evidence", []) if e.get("contradicts"))
+        for h in state["hypotheses"]
+    }
+    supported_in_batch: dict[str, float] = {}
 
     for assessment in synthesis.get("hypothesis_assessments") or []:
-        confidence = clamp(float(assessment.get("new_confidence") or 0.0))
+        uri = str(assessment["uri"])
+        proposed_confidence = clamp(float(assessment.get("new_confidence") or 0.0))
+        current_confidence = current_confidences.get(uri, 0.0)
+        if proposed_confidence < current_confidence and contradiction_counts.get(uri, 0) == 0:
+            confidence = current_confidence
+        else:
+            confidence = proposed_confidence
         if confidence >= 0.7:
             status = HypothesisStatus.SUPPORTED.value
             supported_hypotheses += 1
-            if best_supported_uri is None:
-                best_supported_uri = str(assessment["uri"])
+            supported_in_batch[uri] = confidence
         elif confidence <= 0.3:
             status = HypothesisStatus.REFUTED.value
         else:
@@ -161,7 +177,7 @@ def synthesize_state(question_uri: str, ctx: Optional[ToolContext] = None) -> st
         effects.append(
             {
                 "action": "transition",
-                "concept_ref": str(assessment["uri"]),
+                "concept_ref": uri,
                 "new_status": status,
                 "metadata": {
                     "confidence": confidence,
@@ -201,8 +217,6 @@ def synthesize_state(question_uri: str, ctx: Optional[ToolContext] = None) -> st
         if _gap_exists(description, ctx):
             continue
         criticality = str(gap.get("criticality") or GapCriticality.IMPORTANT.value)
-        if criticality == GapCriticality.BLOCKING.value:
-            has_blocking_gap = True
         local_id = f"g{idx}"
         effects.append(
             {
@@ -245,7 +259,90 @@ def synthesize_state(question_uri: str, ctx: Optional[ToolContext] = None) -> st
         for item_uri in between_uris:
             effects.append({"action": "link", "source_ref": local_id, "predicate": "fin:conflictBetween", "target_ref": str(item_uri)})
 
-    question_status = QuestionStatus.ANSWERED.value if supported_hypotheses > 0 and not has_blocking_gap and not has_active_conflict else QuestionStatus.OPEN.value
+    workbench_supported: dict[str, float] = {}
+    if belief_base is not None:
+        rows = belief_base.select(
+            f"""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            SELECT ?uri ?confidence WHERE {{
+              ?uri a fin:EpistemicHypothesis ;
+                   fin:status "{HypothesisStatus.SUPPORTED.value}" .
+              OPTIONAL {{ ?uri fin:confidence ?confidence }}
+            }}
+            """,
+            target="workbench",
+        )
+        workbench_supported = {
+            str(row["uri"]): float(row.get("confidence") or 0.0)
+            for row in rows
+        }
+
+    all_supported = {**workbench_supported, **supported_in_batch}
+
+    if all_supported and belief_base is not None:
+        unblocked_supported = {}
+        for uri, conf in all_supported.items():
+            is_blocked = belief_base.ask(
+                f"""
+                PREFIX fin: <http://fin-agent.org/ontology/>
+                ASK {{
+                  ?g a fin:EpistemicGap ;
+                     fin:criticality "{GapCriticality.BLOCKING.value}" ;
+                     fin:status "{GapStatus.OPEN.value}" ;
+                     fin:blocksHypothesis <{uri}> .
+                }}
+                """,
+                target="workbench",
+            )
+            if not is_blocked:
+                unblocked_supported[uri] = conf
+        candidate_pool = unblocked_supported
+    else:
+        candidate_pool = all_supported
+
+    best_supported_uri = (
+        max(candidate_pool.items(), key=lambda kv: kv[1])[0]
+        if candidate_pool
+        else None
+    )
+
+    if belief_base is not None:
+        has_unblocked_supported = belief_base.ask(
+            f"""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {{
+              ?h a fin:EpistemicHypothesis ;
+                 fin:status "{HypothesisStatus.SUPPORTED.value}" .
+              FILTER NOT EXISTS {{
+                ?g a fin:EpistemicGap ;
+                   fin:criticality "{GapCriticality.BLOCKING.value}" ;
+                   fin:status "{GapStatus.OPEN.value}" ;
+                   fin:blocksHypothesis ?h .
+              }}
+            }}
+            """,
+            target="workbench",
+        )
+        has_unresolved_critical_conflict = belief_base.ask(
+            f"""
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK {{
+              ?c a fin:EpistemicConflict ;
+                 fin:severity "{ConflictSeverity.CRITICAL.value}" ;
+                 fin:status "{ConflictStatus.ACTIVE.value}" .
+            }}
+            """,
+            target="workbench",
+        )
+    else:
+        has_unblocked_supported = supported_hypotheses > 0
+        has_unresolved_critical_conflict = has_active_conflict
+
+    question_status = (
+        QuestionStatus.ANSWERED.value
+        if has_unblocked_supported and not has_unresolved_critical_conflict
+        else QuestionStatus.OPEN.value
+    )
     effects.append(
         {
             "action": "transition",
