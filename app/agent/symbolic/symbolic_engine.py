@@ -8,7 +8,7 @@ from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS
-from app.agent.symbolic.planning import HeuristicPolicy, PlanningStateBuilder
+from app.agent.symbolic.planning import HeuristicPolicy
 from app.agent.symbolic.ontology_ops.semantic_exec import SemanticExecutor
 from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
 from app.agent.symbolic.planning.planner import SymbolicPlanner
@@ -66,7 +66,6 @@ class SymbolicEngine:
         # 4. Planning Policy Setup
         llm_client = self.tool_executor.ctx.llm_client if getattr(self.tool_executor, "ctx", None) else None
         planner = SymbolicPlanner(belief_base, policy=HeuristicPolicy(), operators=DELIBERATIVE_OPERATORS)
-        planning_state_builder = PlanningStateBuilder(belief_base)
         # 5. Semantic Extractor Initialization
         extractor = None
         if llm_client is not None:
@@ -83,13 +82,10 @@ class SymbolicEngine:
         # 7. User Input Processing
         if user_input:
             wb_api.set_latest_user_message(user_input)
-        wb_api.replace_active_goals([("ResolveQuestion", 1.0, {})])
 
         # 10. Initial Snapshot
-        workbench_snapshot = None
         try:
-            snapshot = wb_builder.build()
-            workbench_snapshot = snapshot.model_dump()
+            wb_builder.build()
         except Exception as exc:
             logger.error("Failed to build initial workbench snapshot: %s", exc)
 
@@ -100,8 +96,6 @@ class SymbolicEngine:
 
             # a. Planning
             execution_history = wb_api.read_execution_history()
-            if isinstance(workbench_snapshot, dict):
-                workbench_snapshot["execution_history"] = execution_history
             logger.info(
                 "Planning context session=%s step=%d history_len=%d history_tail=%s",
                 session_id,
@@ -109,8 +103,7 @@ class SymbolicEngine:
                 len(execution_history),
                 execution_history[-8:],
             )
-            planning_state = planning_state_builder.build(workbench_snapshot)
-            plan_result = await planner.aplan(planning_state=planning_state)
+            plan_result = await planner.aplan()
 
             selected_op_id = plan_result.selected_operator.id if plan_result.selected_operator else "None"
             valid_ops_ids = [op.id for op in plan_result.valid_operators]
@@ -124,7 +117,6 @@ class SymbolicEngine:
                         "kind": plan_result.kind,
                         "decision": plan_result.decision,
                         "candidate_ops": valid_ops_ids,
-                        "target_goal_id": plan_result.target_goal_id,
                         "selected_operator": selected_op_id,
                         "valid_operators": valid_ops_ids,
                         "reasoning": plan_result.why,
@@ -132,20 +124,6 @@ class SymbolicEngine:
                 )
 
             # b. Handle Plan Results
-            if plan_result.kind == "finish":
-                final_answer = self._fetch_final_answer(belief_base) or "No final answer available."
-                self.last_answer = final_answer
-                self.last_terminal_kind = "finish"
-                yield AnswerFinal(answer=final_answer).to_event().to_sse()
-                return
-
-            if plan_result.kind == "ask_user":
-                answer = plan_result.answer or "Necesito mas contexto para continuar."
-                self.last_answer = answer
-                self.last_terminal_kind = "ask_user"
-                yield AnswerFinal(answer=answer).to_event().to_sse()
-                return
-
             if plan_result.kind == "fail":
                 error_msg = plan_result.answer or "no candidates"
                 self.last_terminal_kind = "fail"
@@ -185,8 +163,7 @@ class SymbolicEngine:
 
                 # d. Snapshot Update after Execution
                 try:
-                    snapshot = wb_builder.build()
-                    workbench_snapshot = snapshot.model_dump()
+                    wb_builder.build()
                 except Exception as exc:
                     logger.error("Failed to update workbench snapshot: %s", exc)
             else:

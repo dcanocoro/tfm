@@ -2,14 +2,13 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Dict, List, Tuple, Any, Optional
+from typing import Any, List, Optional
 
 from rdflib import Graph, Literal, RDF, URIRef
 from rdflib.namespace import XSD
 
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.symbolic.epistemic.registry import REGISTRY
-from app.agent.symbolic.knowledge_model import GoalActivation
 from app.agent.symbolic.ontology_ops.namespaces import EX, FIN
 
 logger = logging.getLogger(__name__)
@@ -85,116 +84,6 @@ class WorkbenchAPI:
         g.add((context_uri, EX.latestUserMessage, msg_uri))
         self.belief_base.merge_graph(g, target="workbench")
         logger.info("Set latest user message in workbench: %s", msg_uri)
-
-    def set_goal_activation(self, activation: GoalActivation) -> None:
-        if not activation:
-            return
-
-        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
-        self.belief_base.update(
-            f"""
-            PREFIX ex: <{EX}>
-            DELETE {{ <{context_uri}> ex:activationGoalId ?goal_id }}
-            WHERE  {{ OPTIONAL {{ <{context_uri}> ex:activationGoalId ?goal_id }} }}
-            """,
-            target="workbench",
-        )
-        self.belief_base.update(
-            f"""
-            PREFIX ex: <{EX}>
-            DELETE {{ <{context_uri}> ex:activationSummary ?summary }}
-            WHERE  {{ OPTIONAL {{ <{context_uri}> ex:activationSummary ?summary }} }}
-            """,
-            target="workbench",
-        )
-        self.belief_base.update(
-            f"""
-            PREFIX ex: <{EX}>
-            DELETE {{ <{context_uri}> ex:activationAmbiguous ?ambiguous }}
-            WHERE  {{ OPTIONAL {{ <{context_uri}> ex:activationAmbiguous ?ambiguous }} }}
-            """,
-            target="workbench",
-        )
-        self.belief_base.update(
-            f"""
-            PREFIX ex: <{EX}>
-            DELETE {{ <{context_uri}> ex:activationConfidence ?confidence }}
-            WHERE {{
-                OPTIONAL {{ <{context_uri}> ex:activationConfidence ?confidence }}
-            }}
-            """,
-            target="workbench",
-        )
-
-        g = Graph()
-        g.bind("ex", EX)
-        g.add((context_uri, EX.activationGoalId, Literal(activation.goal_id)))
-        g.add((context_uri, EX.activationSummary, Literal(activation.user_summary or "")))
-        g.add((context_uri, EX.activationConfidence, Literal(float(activation.confidence), datatype=XSD.decimal)))
-
-        self.belief_base.merge_graph(g, target="workbench")
-        logger.info("Set goal activation metadata for session=%s goal=%s", self.session_id, activation.goal_id)
-
-    def activate_goal(self, goal_type: str, priority: float = 1.0, params: Dict[str, Any] = None):
-        """Backward-compatible wrapper for single-goal activation."""
-        self.replace_active_goals([(goal_type, priority, params or {})])
-
-    def replace_active_goals(self, goals: List[Tuple[str, float, Dict[str, Any]]]):
-        """Idempotently replaces all active goals in the current context."""
-        context_uri = EX[f"DeliberativeContext_{self.session_id}"]
-
-        self.belief_base.update(
-            f"""
-            PREFIX fin: <{FIN}>
-            DELETE {{ <{context_uri}> fin:activeGoals ?g . ?g ?p ?o }}
-            WHERE {{
-                <{context_uri}> fin:activeGoals ?g .
-                OPTIONAL {{ ?g ?p ?o }}
-            }}
-            """,
-            target="workbench",
-        )
-
-        if not goals:
-            return
-
-        g = Graph()
-        g.bind("ex", EX)
-        g.bind("fin", FIN)
-
-        for goal_type, priority, params in goals:
-            goal_id = str(uuid.uuid4())[:8]
-            goal_uri = EX[f"ActiveGoal_{self.session_id}_{goal_id}"]
-
-            g.add((goal_uri, RDF.type, FIN.ActiveGoal))
-            g.add((goal_uri, FIN.goalType, Literal(goal_type)))
-            g.add((goal_uri, FIN.priority, Literal(float(priority), datatype=XSD.decimal)))
-            g.add((goal_uri, FIN.goalState, Literal("Open")))
-            g.add((context_uri, FIN.activeGoals, goal_uri))
-
-            if params:
-                g.add((goal_uri, EX.paramsJSON, Literal(json.dumps(params))))
-                ticker = params.get("ticker")
-                if ticker:
-                    g.add((goal_uri, EX.focusTicker, Literal(str(ticker).upper())))
-                entity = params.get("entity")
-                if entity:
-                    g.add((goal_uri, EX.focusEntity, Literal(str(entity))))
-
-        self.belief_base.merge_graph(g, target="workbench")
-        logger.info("Replaced active goals with %d item(s)", len(goals))
-
-    def set_goal_state(self, goal_uri: str, state: str):
-        """Updates a goal state in the workbench graph."""
-        self.belief_base.update(
-            f"""
-            PREFIX fin: <{FIN}>
-            DELETE {{ <{goal_uri}> fin:goalState ?old }}
-            INSERT {{ <{goal_uri}> fin:goalState "{state}" }}
-            WHERE  {{ OPTIONAL {{ <{goal_uri}> fin:goalState ?old }} }}
-            """,
-            target="workbench",
-        )
 
     def set_focus(self, focus_uri_or_liteal: str):
         # Stub for future phase

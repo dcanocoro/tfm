@@ -111,27 +111,6 @@ class OperatorSpec(BaseModel):
     tool_binding_source: str = "sparql"
     sufficiency_required: bool = False
 
-class GoalSpec(BaseModel):
-    """Minimal declarative goal contract."""
-    id: str
-    description: str
-    condition: Optional[str] = None
-    metadata: Dict[str, Any] = Field(default_factory=dict)
-
-    @property
-    def intent_types(self) -> List[str]:
-        value = self.metadata.get("intent_types")
-        return list(value) if isinstance(value, list) else []
-
-class GoalActivation(BaseModel):
-    goal_id: str
-    params: Dict[str, Any] = Field(default_factory=dict)
-    user_summary: str = ""
-    confidence: float = 1.0
-    ambiguous: bool = False
-    ambiguity_reason: Optional[str] = None
-    entity: Optional[str] = None
-
 class EpistemicEffectSpec(BaseModel):
     action: str
     concept_type: Optional[str] = None

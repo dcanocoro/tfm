@@ -251,7 +251,6 @@ fin:InvestmentMandate a owl:Class .
 
 ### Classes ###
 fin:DeliberativeContext a owl:Class .
-fin:ActiveGoal a owl:Class .
 fin:WorkingSet a owl:Class .
 fin:AttentionFocus a owl:Class .
 fin:CandidateItem a owl:Class .
@@ -263,10 +262,6 @@ fin:PolicyState a owl:Class .
 fin:ApprovalRequest a owl:Class .
 
 ### DeliberativeContext Properties ###
-fin:activeGoals a owl:ObjectProperty ;
-    rdfs:domain fin:DeliberativeContext ;
-    rdfs:range fin:ActiveGoal .
-
 fin:currentFocus a owl:ObjectProperty ;
     rdfs:domain fin:DeliberativeContext ;
     rdfs:range fin:AttentionFocus .
@@ -286,22 +281,6 @@ ex:text a owl:DatatypeProperty ;
 ex:messageId a owl:DatatypeProperty ;
     rdfs:domain fin:UserMessage ;
     rdfs:range xsd:string .
-
-ex:activationGoalId a owl:DatatypeProperty ;
-    rdfs:domain fin:DeliberativeContext ;
-    rdfs:range xsd:string .
-
-ex:activationSummary a owl:DatatypeProperty ;
-    rdfs:domain fin:DeliberativeContext ;
-    rdfs:range xsd:string .
-
-ex:activationAmbiguous a owl:DatatypeProperty ;
-    rdfs:domain fin:DeliberativeContext ;
-    rdfs:range xsd:boolean .
-
-ex:activationConfidence a owl:DatatypeProperty ;
-    rdfs:domain fin:DeliberativeContext ;
-    rdfs:range xsd:decimal .
 
 ex:profileReady a owl:DatatypeProperty ;
     rdfs:domain fin:DeliberativeContext ;
@@ -370,26 +349,6 @@ ex:thesisReady a owl:DatatypeProperty ;
 ex:sectionStatus a owl:DatatypeProperty ;
     rdfs:range xsd:string .
 
-### ActiveGoal Properties ###
-fin:goalType a owl:DatatypeProperty ;
-    rdfs:domain fin:ActiveGoal ;
-    rdfs:comment "Enum: Investigar, Analizar, Concluir..." ;
-    rdfs:range xsd:string .
-
-fin:goalState a owl:DatatypeProperty ;
-    rdfs:domain fin:ActiveGoal ;
-    rdfs:comment "Enum: Open, InProgress, Satisfied, Blocked." ;
-    rdfs:range xsd:string .
-
-fin:priority a owl:DatatypeProperty ;
-    rdfs:domain fin:ActiveGoal ;
-    rdfs:range xsd:decimal .
-
-ex:focusEntity a owl:DatatypeProperty ;
-    rdfs:domain fin:ActiveGoal ;
-    rdfs:comment "Canonical named entity extracted from user message at grounding time." ;
-    rdfs:range xsd:string .
-
 fin:includes a owl:ObjectProperty ;
     rdfs:domain fin:WorkingSet ;
     rdfs:range owl:Thing .
@@ -408,10 +367,6 @@ fin:gapCost a owl:DatatypeProperty ;
     rdfs:domain fin:Gap ;
     rdfs:comment "Coste de obtención (0-1)." ;
     rdfs:range xsd:decimal .
-
-fin:blocksGoal a owl:ObjectProperty ;
-    rdfs:domain fin:Gap ;
-    rdfs:range fin:ActiveGoal .
 
 ### CandidateItem Properties ###
 fin:refersTo a owl:ObjectProperty ;

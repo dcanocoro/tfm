@@ -1,10 +1,8 @@
 import logging
-import re
-from typing import Any, Optional, Dict
+from typing import Any
 
 from app.agent.common.memory.belief import BeliefBase
 from app.llm_client.llm_client import LLMClient
-from app.agent.symbolic.knowledge_model import GOAL_SPECS, GoalActivation
 
 logger = logging.getLogger(__name__)
 
@@ -72,95 +70,6 @@ class SemanticRetriever:
         except Exception as e:
             logger.error(f"Retrieval failed: {e}")
             return f"Retrieval error: {e}"
-
-    def activate_goal_from_input(self, user_text: str, recorder: Any = None) -> GoalActivation:
-        """
-        Grounding phase:
-        Interprets natural language into a typed GoalActivation payload.
-        """
-        safe_text = (user_text or "").strip()
-        if not safe_text:
-            return GoalActivation(goal_id="ResolveQuestion", user_summary="", confidence=0.5)
-
-        goal_options = ", ".join(sorted(GOAL_SPECS.keys()))
-        prompt = (
-            "You are a precise goal activator for an investment assistant.\n"
-            "Return valid JSON only.\n"
-            "Format:\n"
-            "{\n"
-            f"  \"goal_id\": one of [{goal_options}],\n"
-            "  \"params\": object,\n"
-            "  \"user_summary\": string,\n"
-            "  \"confidence\": number between 0 and 1,\n"
-            "  \"ambiguity_reason\": string | null,\n"
-            "  \"entity\": string | null\n"
-            "}\n"
-            "Rules:\n"
-            "- If uncertain, use goal_id='ResolveQuestion'.\n"
-            "- If a ticker/symbol is present, include params.ticker in uppercase.\n"
-            "- For 'entity': extract the single most salient named entity in the message "
-            "  (company name, person, place, product, ticker). Use canonical form "
-            "  (e.g. 'Apple', 'NVDA'). null if none present.\n"
-            "- Keep params minimal and only include explicit user constraints.\n"
-            f"User Text: {safe_text}"
-        )
-
-        try:
-            messages = [{"role": "user", "content": prompt}]
-            observer = recorder.log_event if recorder else None
-            response = self.llm_client.chat(messages, observer=observer)
-            content = response['message'].content
-
-            content = self._clean_sparql(content)
-            import json
-            data = json.loads(content)
-
-            activation = GoalActivation.model_validate(data)
-            activation.goal_id = self._normalize_goal_id(activation.goal_id)
-            activation.params = self._normalize_params(activation.params)
-            activation.user_summary = (activation.user_summary or safe_text)[:200]
-            activation.confidence = min(1.0, max(0.0, float(activation.confidence)))
-            raw_entity = (activation.entity or "").strip()
-            activation.entity = raw_entity if raw_entity else None
-            logger.info("Goal activation extracted: %s", activation.model_dump())
-            return activation
-
-        except Exception as e:
-            logger.error("Goal activation extraction failed: %s", e)
-            return self._fallback_goal_activation(safe_text)
-
-    def _fallback_goal_activation(self, user_text: str) -> GoalActivation:
-        ticker = self._extract_ticker(user_text)
-        return GoalActivation(
-            goal_id="ResolveQuestion",
-            params={"ticker": ticker} if ticker else {},
-            user_summary=user_text[:200],
-            confidence=0.5,
-        )
-
-    def _extract_ticker(self, text: str) -> Optional[str]:
-        tokens = re.findall(r"\b[A-Z]{1,5}\b", text or "")
-        return tokens[0].upper() if tokens else None
-
-    def _normalize_goal_id(self, raw_goal_id: str) -> str:
-        normalized = re.sub(r"[\s_-]+", "", str(raw_goal_id or "")).lower()
-        alias_map = {
-            "answeruser": "ResolveQuestion",
-            "generalquery": "ResolveQuestion",
-            "generalquestion": "ResolveQuestion",
-            "resolvequestion": "ResolveQuestion",
-        }
-        mapped = alias_map.get(normalized)
-        if mapped in GOAL_SPECS:
-            return mapped
-        return "ResolveQuestion"
-
-    def _normalize_params(self, params: Dict[str, Any]) -> Dict[str, Any]:
-        normalized = dict(params or {})
-        ticker = normalized.get("ticker") or normalized.get("symbol")
-        if ticker:
-            normalized["ticker"] = str(ticker).upper()
-        return normalized
 
     def _clean_sparql(self, raw_text: str) -> str:
         """Removes markdown code blocks and whitespace."""

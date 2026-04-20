@@ -4,32 +4,35 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from app.agent.common.memory.belief import BeliefBase
+from app.agent.symbolic.epistemic.invariants import InvariantChecker
 from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS, OperatorSpec
 from app.agent.symbolic.planning.candidate_selector import CandidateSelector
-from app.agent.symbolic.planning.focus_resolver import FocusResolver
+from app.agent.symbolic.planning.heuristics import HeuristicFunction
 from app.agent.symbolic.planning.policies import HeuristicPolicy, PlannerPolicy, PolicyDecision
-from app.agent.symbolic.planning.state import PlanningState, TargetGoal
-from app.agent.symbolic.planning.state_builder import PlanningStateBuilder
+from app.agent.symbolic.planning.state import PlanningState
 from app.agent.symbolic.planning.sufficiency_evaluator import SufficiencyEvaluator
+from app.agent.symbolic.workbench.api import WorkbenchAPI
 
 
 @dataclass
 class SymbolicPlanResult:
     """Decision for a single planner step."""
 
-    kind: str  # "action" | "ask_user" | "finish" | "fail"
+    kind: str  # "action" | "fail"
     selected_operator: Optional[OperatorSpec] = None
     valid_operators: List[OperatorSpec] = field(default_factory=list)
     answer: Optional[str] = None
     why: str = ""
     decision: Dict[str, Any] = field(default_factory=dict)
-    target_goal_id: Optional[str] = None
     planning_state: Optional[PlanningState] = None
-    target_goal: Optional[TargetGoal] = None
 
 
 class SymbolicPlanner:
-    """Planner coordinator. Reads state, resolves focus, selects candidates, calls policy."""
+    """Planner coordinator. Builds state, selects candidates, and calls policy.
+
+    The symbolic planner currently supports only two outcomes: execute an
+    operator or fail. Successful termination happens by executing a finalizer.
+    """
 
     def __init__(
         self,
@@ -43,102 +46,94 @@ class SymbolicPlanner:
         self.operators = operators or DELIBERATIVE_OPERATORS
         self.operator_by_id = {op.id: op for op in self.operators}
         self.policy = policy or HeuristicPolicy()
-        self.state_builder = PlanningStateBuilder(belief_base)
-        self.focus_resolver = FocusResolver(belief_base)
         self.candidate_selector = CandidateSelector(
             belief_base=belief_base,
             operators=self.operators,
             loop_guard_window=loop_guard_window,
             loop_guard_max_repeats=loop_guard_max_repeats,
         )
+        self.heuristic_function = HeuristicFunction()
         self.sufficiency_evaluator = SufficiencyEvaluator()
+        self.invariant_checker = InvariantChecker(WorkbenchAPI(belief_base))
 
-    async def aplan(
-        self,
-        planning_state: Optional[PlanningState] = None,
-        workbench_snapshot: Optional[Dict[str, Any]] = None,
-        execution_history: Optional[List[str]] = None,
-    ) -> SymbolicPlanResult:
-        if planning_state is not None:
-            state = planning_state
-        else:
-            snapshot = dict(workbench_snapshot or {})
-            if execution_history is not None and "execution_history" not in snapshot:
-                snapshot["execution_history"] = list(execution_history)
-            state = self.state_builder.build(snapshot)
-        target = self.focus_resolver.resolve(state)
-        if not target:
+    async def aplan(self) -> SymbolicPlanResult:
+        if not self.belief_base.ask(
+            """
+            PREFIX fin: <http://fin-agent.org/ontology/>
+            ASK { ?ctx a fin:DeliberativeContext }
+            """,
+            target="workbench",
+        ):
             return SymbolicPlanResult(
                 kind="fail",
-                answer="I cannot proceed. There is no active root goal.",
-                why="Missing active goal in planning state.",
-                planning_state=state,
+                answer="No deliberative context initialized.",
+                why="Missing deliberative context in workbench.",
             )
 
-        if self.sufficiency_evaluator.is_sufficient(self.belief_base):
-            commit_answer = next((op for op in self.operators if op.id == "CommitAnswer"), None)
-            if commit_answer:
+        state = self._build_state()
+
+        if state.sufficiency and state.sufficiency.sufficient:
+            finalizer_candidates = self.candidate_selector.select(state, artifact_complete=True)
+            finalizers = [op for op in finalizer_candidates if getattr(op, "sufficiency_required", False)]
+            if not finalizers:
                 return SymbolicPlanResult(
-                    kind="action",
-                    selected_operator=commit_answer,
-                    valid_operators=[commit_answer],
-                    why="Sufficiency(W)=true. CommitAnswer selected.",
-                    target_goal_id=target.goal_id,
+                    kind="fail",
+                    answer="No finalizer available after sufficiency was reached.",
+                    why="Sufficiency(W)=true but selector produced no finalizer candidate.",
                     planning_state=state,
-                    target_goal=target,
                 )
-            return SymbolicPlanResult(
-                kind="fail",
-                answer="Sufficiency reached but CommitAnswer is not available.",
-                why="Sufficiency(W)=true without CommitAnswer candidate.",
-                target_goal_id=target.goal_id,
-                planning_state=state,
-                target_goal=target,
+            policy_decision = await self.policy.adecide(
+                candidate_operators=finalizers,
+                context=self._policy_context(state),
             )
+            validated = self._normalize_decision(policy_decision, finalizers)
+            return self._to_plan_result(validated, finalizers, state)
 
-        candidates = self.candidate_selector.select(target, state, artifact_complete=False)
+        candidates = self.candidate_selector.select(state, artifact_complete=False)
         if not candidates:
             return SymbolicPlanResult(
                 kind="fail",
                 answer="no candidates",
-                why=f"No executable operators for target '{target.goal_id}'.",
-                target_goal_id=target.goal_id,
+                why="No executable operators available for current epistemic state.",
                 planning_state=state,
-                target_goal=target,
             )
 
-        policy_context = {
+        policy_decision = await self.policy.adecide(
+            candidate_operators=candidates,
+            context=self._policy_context(state),
+        )
+        validated = self._normalize_decision(policy_decision, candidates)
+        return self._to_plan_result(validated, candidates, state)
+
+    def _build_state(self) -> PlanningState:
+        return PlanningState(
+            execution_history=self._fetch_execution_history(),
+            heuristic=self.heuristic_function.evaluate(self.belief_base),
+            sufficiency=self.sufficiency_evaluator.evaluate(self.belief_base),
+            active_hypotheses=self._fetch_active_hypotheses(),
+            open_gaps=self._fetch_open_gaps(),
+            active_conflicts=self._fetch_active_conflicts(),
+            invariant_violations=self.invariant_checker.check_all(self.belief_base),
+        )
+
+    def _policy_context(self, state: PlanningState) -> Dict[str, Any]:
+        return {
             "execution_history": state.execution_history,
-            "intent_type": state.intent_type,
-            "has_draft_answer": state.has_draft_answer,
-            "has_final_answer": state.has_final_answer,
-            "heuristic_value": state.heuristic_value,
-            "heuristic_terms": state.heuristic_terms,
+            "heuristic": state.heuristic,
             "sufficiency": state.sufficiency,
             "active_hypotheses": state.active_hypotheses,
             "open_gaps": state.open_gaps,
             "active_conflicts": state.active_conflicts,
+            "invariant_violations": state.invariant_violations,
         }
-        policy_decision = await self.policy.adecide(
-            target_goal=self._target_to_policy_payload(target),
-            candidate_operators=candidates,
-            context=policy_context,
-        )
-        validated = self._normalize_decision(policy_decision, state, candidates)
-        return self._to_plan_result(validated, candidates, state, target)
 
     def _normalize_decision(
         self,
         decision: PolicyDecision,
-        planning_state: PlanningState,
         candidates: List[OperatorSpec],
     ) -> PolicyDecision:
         candidate_ids = {op.id for op in candidates}
         if decision.kind == "action" and decision.operator_id in candidate_ids:
-            return decision
-        if decision.kind == "finish" and self.sufficiency_evaluator.is_sufficient(self.belief_base):
-            return decision
-        if decision.kind == "ask_user":
             return decision
         return PolicyDecision(
             kind="fail",
@@ -158,7 +153,6 @@ class SymbolicPlanner:
         decision: PolicyDecision,
         valid_operators: List[OperatorSpec],
         planning_state: PlanningState,
-        target: TargetGoal,
     ) -> SymbolicPlanResult:
         selected = None
         if decision.operator_id:
@@ -172,21 +166,71 @@ class SymbolicPlanner:
             answer=decision.answer,
             why=decision.why,
             decision=decision.raw_decision or {"kind": decision.kind, "operator_id": decision.operator_id},
-            target_goal_id=target.goal_id,
             planning_state=planning_state,
-            target_goal=target,
         )
 
-    def _target_to_policy_payload(self, target: TargetGoal) -> Dict[str, Any]:
-        return {
-            "goal_id": target.goal_id,
-            "params": target.params,
-            "satisfied": False,
-            "parent_goal_id": target.root_goal_id if not target.is_root else None,
+    def _fetch_execution_history(self) -> List[str]:
+        query = """
+        PREFIX ex: <http://fin-agent.org/memory/>
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        SELECT ?operator_id ?idx WHERE {
+            ?ctx a fin:DeliberativeContext ;
+                 ex:hasExecutionStep ?step .
+            ?step ex:operatorId ?operator_id ;
+                  ex:stepIndex ?idx .
         }
+        ORDER BY ASC(?idx)
+        """
+        rows = self.belief_base.select(query, target="workbench")
+        return [str(row["operator_id"]) for row in rows if row.get("operator_id")]
 
-    def _clarifying_question(self, params: Dict[str, Any]) -> str:
-        ambiguity_reason = (params or {}).get("ambiguity_reason")
-        if ambiguity_reason:
-            return f"Necesito aclarar un punto antes de continuar: {ambiguity_reason}"
-        return "Necesito un poco mas de contexto para continuar. Que objetivo exacto quieres lograr?"
+    def _fetch_active_hypotheses(self) -> List[dict]:
+        query = """
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        SELECT ?uri ?content ?confidence ?status WHERE {
+            ?uri a fin:EpistemicHypothesis ;
+                 fin:content ?content ;
+                 fin:status ?status .
+            OPTIONAL { ?uri fin:confidence ?confidence }
+            FILTER(STR(?status) IN ("Open", "Supported", "Uncertain", "Challenged"))
+        }
+        ORDER BY DESC(?confidence) ?uri
+        """
+        rows = self.belief_base.select(query, target="workbench")
+        return [
+            {
+                "uri": row.get("uri"),
+                "content": row.get("content"),
+                "confidence": float(row.get("confidence") or 0.0),
+                "status": row.get("status"),
+            }
+            for row in rows
+        ]
+
+    def _fetch_open_gaps(self) -> List[dict]:
+        query = """
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        SELECT ?uri ?description ?criticality ?status WHERE {
+            ?uri a fin:EpistemicGap ;
+                 fin:description ?description ;
+                 fin:criticality ?criticality ;
+                 fin:status ?status .
+            FILTER(STR(?status) = "Open")
+        }
+        ORDER BY ?criticality ?uri
+        """
+        return [dict(row) for row in self.belief_base.select(query, target="workbench")]
+
+    def _fetch_active_conflicts(self) -> List[dict]:
+        query = """
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        SELECT ?uri ?description ?severity ?status WHERE {
+            ?uri a fin:EpistemicConflict ;
+                 fin:description ?description ;
+                 fin:severity ?severity ;
+                 fin:status ?status .
+            FILTER(STR(?status) = "Active")
+        }
+        ORDER BY ?severity ?uri
+        """
+        return [dict(row) for row in self.belief_base.select(query, target="workbench")]

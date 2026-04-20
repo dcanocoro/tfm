@@ -60,7 +60,6 @@ class IntakeProcessor:
         question_uri = created.get("q_root", "")
         hypothesis_uris = [uri for key, uri in created.items() if key.startswith("h")]
         assumption_uris = [uri for key, uri in created.items() if key.startswith("a")]
-        self.workbench_api.replace_active_goals([("ResolveQuestion", 1.0, {"question_uri": question_uri})])
         return IntakeResult(
             question_uri=question_uri,
             hypothesis_uris=hypothesis_uris,

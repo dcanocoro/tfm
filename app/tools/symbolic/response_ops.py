@@ -13,15 +13,6 @@ from app.llm_client.llm_client import LLMClient
 from app.tools.neural.context import ToolContext
 
 
-def _parse_json(value: Optional[str]) -> Dict[str, Any]:
-    if not value:
-        return {}
-    try:
-        return json.loads(value)
-    except Exception:
-        return {}
-
-
 def _parse_sections_spec(sections_spec: Optional[str]) -> List[Dict[str, Any]]:
     if not sections_spec:
         return []
@@ -48,15 +39,9 @@ def _llm_generate(messages: list[dict[str, str]], ctx: Optional[ToolContext] = N
     return getattr(response.get("message"), "content", "") or ""
 
 
-def _resolve_response_type(
-    goal_type: Optional[str],
-    fallback: Optional[str] = None,
-) -> str:
-    if fallback:
-        return str(fallback)
-    normalized_goal = (goal_type or "").strip().lower()
-    if normalized_goal == "explaincompany":
-        return "CompanyOverview"
+def _resolve_response_type(response_type: Optional[str] = None) -> str:
+    if response_type:
+        return str(response_type)
     return "DirectAnswer"
 
 
@@ -81,16 +66,13 @@ def _infer_section_updates(content: str, sections: List[Dict[str, Any]]) -> List
 
 def answer_directly(
     user_text: str,
-    goal_type: Optional[str] = None,
-    goal_params_json: Optional[str] = None,
-    activation_summary: Optional[str] = None,
+    question_context: Optional[str] = None,
     web_context: Optional[str] = None,
     sections_spec: Optional[str] = None,
+    response_type: Optional[str] = None,
     status_override: Optional[str] = None,
     ctx: Optional[ToolContext] = None,
 ) -> Dict[str, Any]:
-    parsed_params = _parse_json(goal_params_json)
-    resolved_goal_type = goal_type or parsed_params.get("goal_type")
     sections = _parse_sections_spec(sections_spec)
 
     has_web_context = bool((web_context or "").strip())
@@ -110,7 +92,7 @@ def answer_directly(
 
     user_prompt = (
         f"Consulta: {user_text}\n"
-        f"Resumen de activacion: {activation_summary or 'N/A'}\n"
+        f"Contexto de la pregunta: {question_context or 'N/A'}\n"
         f"WEB_CONTEXT:\n{web_context or 'N/A'}"
     )
     content = _llm_generate(
@@ -124,18 +106,14 @@ def answer_directly(
     return {
         "content": content,
         "status": str(status_override or "Draft"),
-        "response_type": _resolve_response_type(
-            resolved_goal_type,
-            fallback=parsed_params.get("response_type"),
-        ),
+        "response_type": _resolve_response_type(response_type),
     }
 
 
 def web_search_general(
     query: str,
-    activation_summary: Optional[str] = None,
-    goal_params_json: Optional[str] = None,
-    intent_summary: Optional[str] = None,
+    context_hint: Optional[str] = None,
+    ticker: Optional[str] = None,
     max_sources: int = 5,
 ) -> str:
     api_key = os.getenv("TAVILY_API_KEY")
@@ -154,15 +132,10 @@ def web_search_general(
         )
 
     base_query = (query or "").strip()
-    if activation_summary:
-        base_query = f"{base_query} | {activation_summary}"
-    if intent_summary:
-        base_query = f"{base_query} | {intent_summary}"
-    if goal_params_json:
-        params = _parse_json(goal_params_json)
-        ticker = params.get("ticker")
-        if ticker:
-            base_query = f"{base_query} | ticker:{str(ticker).upper()}"
+    if context_hint:
+        base_query = f"{base_query} | {context_hint}"
+    if ticker:
+        base_query = f"{base_query} | ticker:{str(ticker).upper()}"
     if not base_query:
         base_query = "general information"
 
@@ -198,8 +171,7 @@ def web_search_general(
 def web_search_focused(
     query: str,
     entity_hint: Optional[str] = None,
-    activation_summary: Optional[str] = None,
-    goal_params_json: Optional[str] = None,
+    context_hint: Optional[str] = None,
     max_sources: int = 5,
 ) -> str:
     api_key = os.getenv("TAVILY_API_KEY")
@@ -218,24 +190,19 @@ def web_search_focused(
         )
 
     entity: Optional[str] = None
-    if goal_params_json:
-        params = _parse_json(goal_params_json)
-        entity = params.get("entity") or params.get("ticker")
-        if entity:
-            entity = str(entity).strip()
-    if not entity and entity_hint:
+    if entity_hint:
         entity = entity_hint.strip()
 
     if not entity:
         return web_search_general(
             query=query,
-            activation_summary=activation_summary,
+            context_hint=context_hint,
             max_sources=max_sources,
         )
 
     base_query = f"\"{entity}\" {(query or '').strip()}".strip()
-    if activation_summary and activation_summary not in base_query:
-        base_query = f"{base_query} | {activation_summary}"
+    if context_hint and context_hint not in base_query:
+        base_query = f"{base_query} | {context_hint}"
 
     try:
         client = TavilyClient(api_key=api_key)

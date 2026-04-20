@@ -11,6 +11,7 @@ import pytest
 from app.agent.common.executor import TOOL_REGISTRY, ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.symbolic.intake import IntakeProcessor
+from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS
 from app.agent.symbolic.knowledge_model.schema import GraphTemplate, InputBinding, OperatorSpec
 from app.agent.symbolic.ontology_ops.semantic_exec import SemanticExecutor
 from app.agent.symbolic.planning.planner import SymbolicPlanner
@@ -24,6 +25,7 @@ from app.tools.neural.deliberative.frame import frame_question
 from app.tools.neural.deliberative.probe import probe_target
 from app.tools.neural.deliberative.reconsider import reconsider_state
 from app.tools.neural.deliberative.synthesize import synthesize_state
+from app.tools.symbolic.response_ops import answer_directly
 import app.tools.neural.deliberative.probe as probe_module
 
 
@@ -336,8 +338,18 @@ def _supportive_search_factory():
 
 
 class InvalidPolicy:
-    async def adecide(self, target_goal, candidate_operators, context):
+    async def adecide(self, candidate_operators, context):
         return PolicyDecision(kind="action", operator_id="MissingOperator", why="Invalid on purpose.")
+
+
+class FinishPolicy:
+    async def adecide(self, candidate_operators, context):
+        return PolicyDecision(kind="finish", answer="unused", why="Invalid on purpose.")
+
+
+class AskUserPolicy:
+    async def adecide(self, candidate_operators, context):
+        return PolicyDecision(kind="ask_user", answer="unused", why="Invalid on purpose.")
 
 
 def test_simple_factual_flow_runs_in_four_steps(monkeypatch) -> None:
@@ -418,12 +430,169 @@ def test_planner_fails_on_invalid_policy_decision() -> None:
     wb_api = WorkbenchAPI(belief_base)
     wb_api.ensure_context()
     wb_api.set_latest_user_message("What is the capital of Portugal?")
-    wb_api.replace_active_goals([("ResolveQuestion", 1.0, {})])
     try:
-        snapshot = WorkbenchSnapshotBuilder(belief_base).build().model_dump()
-        result = asyncio.run(SymbolicPlanner(belief_base, policy=InvalidPolicy()).aplan(workbench_snapshot=snapshot))
+        WorkbenchSnapshotBuilder(belief_base).build()
+        result = asyncio.run(SymbolicPlanner(belief_base, policy=InvalidPolicy()).aplan())
         assert result.kind == "fail"
         assert result.answer == "invalid policy decision"
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_planner_normalizes_finish_policy_decision_to_fail() -> None:
+    session_id = _session_id("finish_policy")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    wb_api.set_latest_user_message("What is the capital of Portugal?")
+    try:
+        result = asyncio.run(SymbolicPlanner(belief_base, policy=FinishPolicy()).aplan())
+        assert result.kind == "fail"
+        assert result.answer == "invalid policy decision"
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_planner_normalizes_ask_user_policy_decision_to_fail() -> None:
+    session_id = _session_id("ask_user_policy")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    wb_api.set_latest_user_message("What is the capital of Portugal?")
+    try:
+        result = asyncio.run(SymbolicPlanner(belief_base, policy=AskUserPolicy()).aplan())
+        assert result.kind == "fail"
+        assert result.answer == "invalid policy decision"
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_planner_fails_without_deliberative_context() -> None:
+    session_id = _session_id("noctx")
+    belief_base = BeliefBase(session_id=session_id)
+    try:
+        result = asyncio.run(SymbolicPlanner(belief_base).aplan())
+        assert result.kind == "fail"
+        assert result.answer == "No deliberative context initialized."
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_planner_build_state_reads_history_and_sufficiency_once(monkeypatch) -> None:
+    session_id = _session_id("state")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    wb_api.set_latest_user_message("What is the capital of Portugal?")
+    wb_api.append_execution_step("Frame")
+    wb_api.create_question(
+        "q1",
+        {
+            "content": "What is the capital of Portugal?",
+            "status": "Answered",
+            "questionType": "Factual",
+        },
+    )
+    hypothesis_uri = wb_api.create_hypothesis(
+        "h1",
+        {
+            "content": "Lisbon is the capital of Portugal.",
+            "status": "Supported",
+            "confidence": 0.95,
+        },
+    )
+    query_uri = belief_base.select_one(
+        """
+        PREFIX fin: <http://fin-agent.org/ontology/>
+        SELECT ?q WHERE {
+            ?q a fin:EpistemicQuestion ;
+               fin:content "What is the capital of Portugal?" .
+            FILTER NOT EXISTS { ?q a fin:EpistemicSubQuestion }
+        } LIMIT 1
+        """,
+        variable="q",
+        target="workbench",
+    )
+    wb_api.link_concepts(query_uri, "fin:answeredBy", hypothesis_uri)
+    planner = SymbolicPlanner(belief_base)
+    calls = {"count": 0}
+    original_evaluate = planner.sufficiency_evaluator.evaluate
+
+    def _counting_evaluate(base):
+        calls["count"] += 1
+        return original_evaluate(base)
+
+    monkeypatch.setattr(planner.sufficiency_evaluator, "evaluate", _counting_evaluate)
+    try:
+        state = planner._build_state()
+        assert state.execution_history == ["Frame"]
+        assert state.sufficiency is not None
+        assert calls["count"] == 1
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_planner_uses_finalizer_from_candidates_when_sufficient() -> None:
+    session_id = _session_id("finalizer")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    question_uri = wb_api.create_question(
+        "q1",
+        {
+            "content": "What is the capital of Portugal?",
+            "status": "Answered",
+            "questionType": "Factual",
+        },
+    )
+    hypothesis_uri = wb_api.create_hypothesis(
+        "h1",
+        {
+            "content": "Lisbon is the capital of Portugal.",
+            "status": "Supported",
+            "confidence": 0.95,
+        },
+    )
+    wb_api.link_concepts(question_uri, "fin:answeredBy", hypothesis_uri)
+    try:
+        result = asyncio.run(SymbolicPlanner(belief_base).aplan())
+        assert result.kind == "action"
+        assert result.selected_operator is not None
+        assert result.selected_operator.id == "CommitAnswer"
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_planner_fails_when_sufficient_but_no_finalizer_candidate_exists() -> None:
+    session_id = _session_id("nofinalizer")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    question_uri = wb_api.create_question(
+        "q1",
+        {
+            "content": "What is the capital of Portugal?",
+            "status": "Answered",
+            "questionType": "Factual",
+        },
+    )
+    hypothesis_uri = wb_api.create_hypothesis(
+        "h1",
+        {
+            "content": "Lisbon is the capital of Portugal.",
+            "status": "Supported",
+            "confidence": 0.95,
+        },
+    )
+    wb_api.link_concepts(question_uri, "fin:answeredBy", hypothesis_uri)
+    try:
+        planner = SymbolicPlanner(
+            belief_base,
+            operators=[op for op in DELIBERATIVE_OPERATORS if op.id != "CommitAnswer"],
+        )
+        result = asyncio.run(planner.aplan())
+        assert result.kind == "fail"
+        assert result.answer == "No finalizer available after sufficiency was reached."
     finally:
         _cleanup_session_files(session_id)
 
@@ -483,6 +652,23 @@ def test_commit_answer_retries_when_llm_returns_empty_content() -> None:
         assert len(content.split()) >= 180
     finally:
         _cleanup_session_files(session_id)
+
+
+def test_answer_directly_uses_question_context_and_web_context() -> None:
+    class ResponseOpsLLM:
+        def chat(self, messages, response_format=None):
+            payload = messages[1]["content"]
+            return {"message": SimpleNamespace(content=payload)}
+
+    result = answer_directly(
+        user_text="What is the capital of Portugal?",
+        question_context="Root question: What is the capital of Portugal?",
+        web_context="Source: https://example.com\nLisbon is the capital of Portugal.",
+        ctx=ToolContext(llm_client=ResponseOpsLLM()),
+    )
+    content = result["content"]
+    assert "Portugal" in content
+    assert "capital" in content.lower()
 
 
 def test_intake_processor_delegates_to_deliberative_frame() -> None:

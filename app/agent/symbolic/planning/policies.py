@@ -8,7 +8,7 @@ from app.agent.symbolic.knowledge_model import OperatorSpec
 
 @dataclass
 class PolicyDecision:
-    kind: str  # "action" | "ask_user" | "finish" | "fail"
+    kind: str  # "action" | "fail"
     operator_id: Optional[str] = None
     answer: Optional[str] = None
     why: str = ""
@@ -19,7 +19,6 @@ class PolicyDecision:
 class PlannerPolicy(Protocol):
     async def adecide(
         self,
-        target_goal: Optional[Dict[str, Any]],
         candidate_operators: List[OperatorSpec],
         context: Dict[str, Any],
     ) -> PolicyDecision:
@@ -53,7 +52,6 @@ class HeuristicPolicy:
 
     async def adecide(
         self,
-        target_goal: Optional[Dict[str, Any]],
         candidate_operators: List[OperatorSpec],
         context: Dict[str, Any],
     ) -> PolicyDecision:
@@ -61,13 +59,14 @@ class HeuristicPolicy:
             return PolicyDecision(kind="fail", why="No candidates available for heuristic policy.")
 
         history = context.get("execution_history") or []
+        heuristic = context.get("heuristic")
         ranked = self.rank(
             candidate_operators,
             history=history,
-            heuristic_value=float(context.get("heuristic_value") or 0.0),
+            heuristic_value=float(getattr(heuristic, "value", 0.0) or 0.0),
         )
         selected = ranked[0][3]
-        heuristic_terms = context.get("heuristic_terms")
+        heuristic_terms = getattr(heuristic, "terms", None)
         return PolicyDecision(
             kind="action",
             operator_id=selected.id,

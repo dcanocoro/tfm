@@ -1,20 +1,12 @@
 from typing import List, Optional
-import json
-import logging
 
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.epistemic.invariants import InvariantChecker, InvariantViolation
+from app.agent.symbolic.epistemic.invariants import InvariantChecker
 from app.agent.symbolic.epistemic.registry import REGISTRY
 from app.agent.symbolic.planning.heuristics import HeuristicFunction
 from app.agent.symbolic.planning.sufficiency_evaluator import SufficiencyEvaluator
 from app.agent.symbolic.workbench.api import WorkbenchAPI
-from app.agent.symbolic.workbench.models import (
-    ActiveGoal,
-    GoalActivationMeta,
-    WorkbenchSnapshot,
-)
-
-logger = logging.getLogger(__name__)
+from app.agent.symbolic.workbench.models import WorkbenchSnapshot
 
 
 class WorkbenchSnapshotBuilder:
@@ -31,8 +23,6 @@ class WorkbenchSnapshotBuilder:
         if not context_uri:
             return snapshot
 
-        snapshot.active_goals = self._fetch_active_goals(context_uri)
-        snapshot.activation = self._fetch_goal_activation(context_uri)
         snapshot.latest_user_message = self._fetch_latest_user_message(context_uri)
         snapshot.execution_history = self._fetch_execution_history(context_uri)
         snapshot.active_draft_exists = self._has_draft_response()
@@ -56,80 +46,6 @@ class WorkbenchSnapshotBuilder:
         if rows:
             return rows[0]["ctx"]
         return None
-
-    def _fetch_active_goals(self, context_uri: str) -> List[ActiveGoal]:
-        query = f"""
-        PREFIX ex: <http://fin-agent.org/memory/>
-        PREFIX fin: <http://fin-agent.org/ontology/>
-        SELECT ?goal ?type ?prio ?state ?params ?ticker
-        WHERE {{
-            <{context_uri}> a fin:DeliberativeContext ;
-                 fin:activeGoals ?goal .
-            ?goal fin:goalType ?type ;
-                  fin:priority ?prio ;
-                  fin:goalState ?state .
-            OPTIONAL {{ ?goal ex:paramsJSON ?params }}
-            OPTIONAL {{ ?goal ex:focusTicker ?ticker }}
-        }}
-        """
-        rows = self.belief_base.select(query, target="workbench")
-        goals: List[ActiveGoal] = []
-        for row in rows:
-            params = {}
-            try:
-                if row.get("params"):
-                    params = json.loads(row["params"])
-            except Exception:
-                logger.warning("Failed to parse goal params JSON for %s", row.get("goal"))
-
-            if row.get("ticker") and "ticker" not in params:
-                params["ticker"] = row["ticker"]
-
-            goals.append(
-                ActiveGoal(
-                    id=row["goal"].split("/")[-1],
-                    uri=row["goal"],
-                    goal_type=row["type"],
-                    priority=float(row["prio"]),
-                    state=row["state"],
-                    params=params,
-                )
-            )
-
-        goals.sort(key=lambda x: x.priority, reverse=True)
-        return goals
-
-    def _fetch_goal_activation(self, context_uri: str) -> Optional[GoalActivationMeta]:
-        query = f"""
-        PREFIX ex: <http://fin-agent.org/memory/>
-        SELECT ?goal_id ?summary ?ambiguous ?confidence
-        WHERE {{
-            OPTIONAL {{ <{context_uri}> ex:activationGoalId ?goal_id }}
-            OPTIONAL {{ <{context_uri}> ex:activationSummary ?summary }}
-            OPTIONAL {{ <{context_uri}> ex:activationAmbiguous ?ambiguous }}
-            OPTIONAL {{ <{context_uri}> ex:activationConfidence ?confidence }}
-        }}
-        LIMIT 1
-        """
-        rows = self.belief_base.select(query, target="workbench")
-        if not rows:
-            return None
-
-        row = rows[0]
-        confidence = row.get("confidence")
-        parsed_confidence = None
-        if confidence is not None:
-            try:
-                parsed_confidence = float(confidence)
-            except Exception:
-                parsed_confidence = None
-        ambiguous_raw = str(row.get("ambiguous") or "false").strip().lower()
-        return GoalActivationMeta(
-            goal_id=row.get("goal_id"),
-            summary=row.get("summary"),
-            ambiguous=ambiguous_raw in {"1", "true", "yes"},
-            confidence=parsed_confidence,
-        )
 
     def _fetch_latest_user_message(self, context_uri: str) -> Optional[str]:
         query = f"""
