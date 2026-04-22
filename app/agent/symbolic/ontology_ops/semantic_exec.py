@@ -1,79 +1,39 @@
-﻿"""
+"""
 semantic_exec.py  Semantic Executor
-=====================================
-Orchestrates the Bind  Execute  Extract  Validate Lift Merge pipeline.
+===================================
+Orchestrates the active deliberative pipeline.
 
-Pipeline v2
------------
-1. **Bind**       SPARQL argument query + binding strategies.
-2. **Execute**    call the registered tool via ToolExecutor.
-3. **Normalize**  convert raw tool output to canonical Python objects.
-4. **Extract**    (NEW) if extraction_mode != "none", convert text to
-                   structured JSON via SemanticExtractor.
-5. **Validate**   (NEW) check required_fields + min_confidence.
-6. **Lift**       map canonical data to RDF Graph (GraphTemplate).
-7. **Merge**      commit to world or workbench depending on validation.
+Pipeline
+--------
+1. **Bind**      SPARQL argument query + binding strategies.
+2. **Execute**   call the registered tool via ToolExecutor.
+3. **Apply**     validate epistemic payload shape and apply epistemic effects.
+4. **Append**    record the executed operator in workbench history.
 """
 
 import logging
-import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
-from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.executor import ToolExecutor
+from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.state import Action
 from app.agent.symbolic.epistemic.invariants import InvariantChecker
 from app.agent.symbolic.epistemic.payload import OperatorOutput
 from app.agent.symbolic.knowledge_model import InputBinding, OperatorSpec
-from app.agent.symbolic.ontology_ops.semantic_lifter import SemanticLifter
-from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
-from app.agent.symbolic.ontology_ops.validation import validate_canonical
 from app.agent.symbolic.workbench.api import WorkbenchAPI
-from app.agent.symbolic.ontology_ops.namespaces import EX, FIN
 
 logger = logging.getLogger(__name__)
 
 
-def _resolve_merge_target(policy: str) -> str:
-    """Maps merge_policy values to BeliefBase graph targets.
-
-    'staging' is treated as 'workbench' to avoid creating a 4th graph.
-    """
-    if policy in ("world", "workbench"):
-        return policy
-    if policy == "staging":
-        return "workbench"
-    return "world"
-
-
 class SemanticExecutor:
-    def __init__(
-        self,
-        tool_executor: ToolExecutor,
-        belief_base: BeliefBase,
-        extractor: Optional[SemanticExtractor] = None,
-    ) -> None:
+    def __init__(self, tool_executor: ToolExecutor, belief_base: BeliefBase) -> None:
         self.tool_executor = tool_executor
         self.belief_base = belief_base
-        self.lifter = SemanticLifter(belief_base)
-        self.extractor = extractor
         self.workbench_api = WorkbenchAPI(belief_base)
         self.invariant_checker = InvariantChecker(self.workbench_api)
-        self.observed_h_deltas: dict[str, list[float]] = {}
-
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
 
     async def execute_operator(self, operator: OperatorSpec) -> str:
-        """Runs the full Bind  Execute  Extract  Validate  Lift  Merge pipeline.
-
-        Returns the raw tool output string (for logging / ledger recording).
-        Returns an error/info string prefixed with the failure phase on any issue.
-        """
-        run_id = str(uuid.uuid4())[:8]
-
-        # Step 1  Bind
+        """Runs the active Bind -> Execute -> Apply -> Append pipeline."""
         logger.info("Binding arguments for operator '%s'...", operator.id)
         try:
             tool_args = self._bind_arguments(
@@ -86,7 +46,6 @@ class SemanticExecutor:
             logger.error("Binding failed for '%s': %s", operator.id, exc)
             return f"Binding Error: {exc}"
 
-        # Step 2  Execute
         action = Action(tool_name=operator.tool_name, tool_args=tool_args)
         try:
             raw_result_str = await self.tool_executor.aexecute(action)
@@ -98,96 +57,25 @@ class SemanticExecutor:
             logger.error("Tool returned error-like payload for '%s': %s", operator.tool_name, raw_result_str)
             return f"Tool Error: {raw_result_str}"
 
-        # Steps 37  Normalize  Extract  Validate  Lift  Merge
+        if operator.output_contract not in {"epistemic", "epistemic+narrative"}:
+            return (
+                f"Unsupported Output Contract: operator '{operator.id}' uses "
+                f"'{operator.output_contract}', but only epistemic contracts are supported."
+            )
+
         try:
-            if operator.output_contract in {"epistemic", "epistemic+narrative"}:
-                operator_output = OperatorOutput.model_validate_json(raw_result_str)
-                self._apply_epistemic_effects(operator_output, operator)
-                self._append_execution_step(operator.id)
-                return raw_result_str
-
-            # Step 3  Normalize
-            canonical_data = self.lifter.normalize(raw_result_str)
-
-            # Step 4  Extract (if needed)
-            if operator.extraction_mode != "none" and self.extractor is not None:
-                extracted = await self.extractor.extract(raw_result_str, operator)
-                if extracted is None:
-                    # Extraction failed completely
-                    if operator.staging_on_fail:
-                        logger.warning(
-                            "Extraction failed for '%s'  lifting raw data to workbench.",
-                            operator.id,
-                        )
-                        output_graph = self.lifter.lift(
-                            canonical_data, operator.output_template, run_id,
-                            extraction_mode=operator.extraction_mode,
-                        )
-                        self.belief_base.merge_graph(output_graph, target="workbench")
-                        self._append_execution_step(operator.id)
-                        return (
-                            f"Extraction failed for '{operator.id}'. "
-                            f"Raw data ({len(output_graph)} triples) sent to workbench."
-                        )
-                    return f"Extraction Error: extractor returned None for '{operator.id}'"
-                canonical_data = extracted
-
-            # Step 5  Validate
-            validation = validate_canonical(canonical_data, operator.output_template)
-
-            if validation.ok:
-                # Step 6+7  Lift  Merge to target graph
-                merge_target = _resolve_merge_target(operator.merge_policy)
-                output_graph = self.lifter.lift(
-                    canonical_data, operator.output_template, run_id,
-                    extraction_mode=operator.extraction_mode,
-                )
-                self._replace_session_link_if_needed(operator, merge_target)
-                self.belief_base.merge_graph(output_graph, target=merge_target)
-                self._append_execution_step(operator.id)
-                logger.info(
-                    "Operator '%s' produced %d triples merged into %s graph.",
-                    operator.id, len(output_graph), merge_target,
-                )
-            else:
-                # Validation failed
-                if operator.staging_on_fail:
-                    output_graph = self.lifter.lift(
-                        canonical_data, operator.output_template, run_id,
-                        extraction_mode=operator.extraction_mode,
-                    )
-                    self.belief_base.merge_graph(output_graph, target="workbench")
-                    errors_str = "; ".join(validation.errors[:5])
-                    logger.warning(
-                        "Operator '%s': validation failed  %d triples sent to workbench. Errors: %s",
-                        operator.id, len(output_graph), errors_str,
-                    )
-                    self._append_execution_step(operator.id)
-                    return (
-                        f"Lifted to workbench due to validation errors: {errors_str}"
-                    )
-                else:
-                    errors_str = "; ".join(validation.errors[:5])
-                    logger.error(
-                        "Operator '%s': validation failed and staging_on_fail=False. Errors: %s",
-                        operator.id, errors_str,
-                    )
-                    return f"Validation Error: {errors_str}"
-
+            operator_output = OperatorOutput.model_validate_json(raw_result_str)
+            self._apply_epistemic_effects(operator_output, operator)
+            self._append_execution_step(operator.id)
         except Exception as exc:
-            logger.error("Semantic lifting failed for '%s': %s", operator.id, exc)
+            logger.error("Semantic effect application failed for '%s': %s", operator.id, exc)
             return f"Lifting Error: {exc}"
 
         return raw_result_str
 
     def _apply_epistemic_effects(self, operator_output: OperatorOutput, operator: OperatorSpec) -> None:
         created_in_batch: Dict[str, str] = {}
-        actual_h_delta = 0.0
-        used_dynamic_h = False
         for effect in operator_output.epistemic.effects:
-            if getattr(effect, "h_contribution", None) is not None:
-                actual_h_delta += float(effect.h_contribution)
-                used_dynamic_h = True
             if effect.action == "create":
                 uri = self.workbench_api.create_concept(effect.concept_type, effect.local_id, effect.attributes)
                 created_in_batch[effect.local_id] = uri
@@ -199,18 +87,11 @@ class SemanticExecutor:
                 )
             elif effect.action == "transition":
                 concept_uri = self.workbench_api.resolve_local_ref(effect.concept_ref, created_in_batch)
-                self.workbench_api.transition_concept(
-                    concept_uri,
-                    effect.new_status,
-                    effect.metadata,
-                )
+                self.workbench_api.transition_concept(concept_uri, effect.new_status, effect.metadata)
                 if bool((effect.metadata or {}).get("cascade_retraction")):
                     self.workbench_api.cascade_retraction(concept_uri)
             else:
                 raise ValueError(f"Unsupported epistemic effect action '{effect.action}' for operator '{operator.id}'.")
-
-        if used_dynamic_h:
-            self.observed_h_deltas.setdefault(operator.id, []).append(actual_h_delta)
 
         self.workbench_api.clear_invariant_violations()
         violations = self.invariant_checker.check_all(self.belief_base)
@@ -241,37 +122,10 @@ class SemanticExecutor:
             "error executing",
             "binding error:",
             "tool error:",
-            "validation error:",
             "lifting error:",
-            "extraction error:",
+            "unsupported output contract:",
         )
         return lowered.startswith(error_prefixes)
-
-    def _replace_session_link_if_needed(self, operator: OperatorSpec, merge_target: str) -> None:
-        template = operator.output_template
-        if not template.replace_session_link_existing or not template.session_link_predicate:
-            return
-        session_uri = self.belief_base.get_session_uri()
-        pred_uri = self._resolve_predicate_uri(template.session_link_predicate)
-        self.belief_base.update(
-            f"DELETE WHERE {{ <{session_uri}> <{pred_uri}> ?old . }}",
-            target=merge_target,
-        )
-
-    def _resolve_predicate_uri(self, predicate: str) -> str:
-        if predicate.startswith("http://") or predicate.startswith("https://"):
-            return predicate
-        if ":" in predicate:
-            prefix, local = predicate.split(":", 1)
-            if prefix == "ex":
-                return str(EX[local])
-            if prefix == "fin":
-                return str(FIN[local])
-        return str(EX[predicate])
-
-    # ------------------------------------------------------------------
-    # Argument binding (Pillar 3  Deterministic Binding Strategies)
-    # ------------------------------------------------------------------
 
     def _bind_arguments(
         self,
@@ -279,15 +133,7 @@ class SemanticExecutor:
         inputs: List[InputBinding],
         preferred_target: str = "union",
     ) -> Dict[str, Any]:
-        """Executes the SPARQL argument query and applies binding strategies.
-
-        Strategies
-        ----------
-        FIRST     take the first value found; skip if none (optional arg).
-        ALL / COLLECT  collect all values into a list.
-        UNIQUE    assert exactly one distinct value; raise on 0 or >1.
-        COALESCE  take the first value if available; skip otherwise.
-        """
+        """Executes the SPARQL argument query and applies binding strategies."""
         results = self.belief_base.select(query, preferred_target=preferred_target)
         bound_args: Dict[str, Any] = {}
 
@@ -298,7 +144,6 @@ class SemanticExecutor:
             arg_name = binding.arg_name
             query_var = binding.query_variable
             strategy = binding.strategy
-
             values = [row.get(query_var) for row in results if row.get(query_var) is not None]
 
             if strategy == "UNIQUE":
@@ -309,18 +154,14 @@ class SemanticExecutor:
                         f"Strategy UNIQUE failed for '{arg_name}': multiple values found: {set(values)}."
                     )
                 bound_args[arg_name] = values[0]
-
             elif strategy == "FIRST":
                 if values:
                     bound_args[arg_name] = values[0]
-
             elif strategy in ("ALL", "COLLECT"):
                 bound_args[arg_name] = values
-
             elif strategy == "COALESCE":
                 if values:
                     bound_args[arg_name] = values[0]
-
             else:
                 raise ValueError(f"Unknown binding strategy '{strategy}' for argument '{arg_name}'.")
 

@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.symbolic.epistemic.registry import ConflictStatus, ConflictSeverity, GapCriticality, GapStatus, HypothesisStatus, QuestionStatus
-from app.agent.symbolic.knowledge_model import OperatorSpec
 
 
 @dataclass
@@ -92,11 +91,6 @@ class HeuristicFunction:
             - self.WEIGHTS["w9"] * terms.questions_answered
         )
         return HeuristicEvaluation(value=float(value), terms=terms)
-
-    def estimate_delta(self, operator_spec: OperatorSpec) -> float:
-        if operator_spec.expected_h_delta is not None:
-            return float(operator_spec.expected_h_delta)
-        return float(sum(effect.h_contribution for effect in operator_spec.epistemic_effects))
 
     def _count(self, belief_base: BeliefBase, query: str) -> int:
         return belief_base.count(query, target="workbench")

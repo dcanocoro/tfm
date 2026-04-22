@@ -85,10 +85,6 @@ class WorkbenchAPI:
         self.belief_base.merge_graph(g, target="workbench")
         logger.info("Set latest user message in workbench: %s", msg_uri)
 
-    def set_focus(self, focus_uri_or_liteal: str):
-        # Stub for future phase
-        pass
-
     def clear_all_content_from_workbench(self) -> None:
         """Deletes rich content nodes that should no longer live in workbench."""
         self.belief_base.update(
@@ -151,29 +147,21 @@ class WorkbenchAPI:
             return self._create_agent_response(attributes)
 
         REGISTRY.validate_attributes(concept_type, attributes)
-        uri = EX[f"{concept_type}_{self.session_id}_{local_id}_{uuid.uuid4().hex[:8]}"]
-        graph = self._build_concept_graph(concept_type, uri, attributes)
+        self.validate_attribute_types(concept_type, attributes)
+        uri = URIRef(self.mint_concept_uri(concept_type, local_id))
+        graph = self.build_concept_graph(concept_type, uri, attributes, target_graph="workbench")
         self.belief_base.merge_graph(graph, target="workbench")
         for predicate, target_uri in links or []:
             self.link_concepts(str(uri), predicate, target_uri)
         return str(uri)
 
-    def create_question(self, local_id: str, attributes: dict) -> str:
-        return self.create_concept("EpistemicQuestion", local_id, attributes)
-
-    def create_hypothesis(self, local_id: str, attributes: dict) -> str:
-        return self.create_concept("EpistemicHypothesis", local_id, attributes)
-
-    def create_subquestion(self, local_id: str, attributes: dict) -> str:
-        return self.create_concept("EpistemicSubQuestion", local_id, attributes)
-
-    def create_assumption(self, local_id: str, attributes: dict) -> str:
-        return self.create_concept("EpistemicAssumption", local_id, attributes)
-
     def resolve_local_ref(self, local_id: str, created_in_batch: dict[str, str]) -> str:
         if local_id in created_in_batch:
             return created_in_batch[local_id]
         return local_id
+
+    def mint_concept_uri(self, concept_type: str, local_id: str) -> str:
+        return str(EX[f"{concept_type}_{self.session_id}_{local_id}_{uuid.uuid4().hex[:8]}"])
 
     def transition_concept(self, uri: str, new_status: Optional[str], metadata: dict = {}) -> None:
         if new_status is not None:
@@ -186,22 +174,28 @@ class WorkbenchAPI:
                 """,
                 target="workbench",
             )
-        for key, value in metadata.items():
-            predicate = self._resolve_control_predicate(key)
+        metadata_adds, metadata_removes = self.build_transition_metadata(uri, metadata)
+        for subject, predicate, _ in metadata_removes:
             self.belief_base.update(
                 f"""
-                DELETE {{ <{uri}> <{predicate}> ?old }}
-                INSERT {{ <{uri}> <{predicate}> {self._to_rdf_literal(value).n3()} }}
-                WHERE  {{ OPTIONAL {{ <{uri}> <{predicate}> ?old }} }}
+                DELETE {{ <{subject}> <{predicate}> ?old }}
+                WHERE  {{ OPTIONAL {{ <{subject}> <{predicate}> ?old }} }}
                 """,
                 target="workbench",
             )
+        if metadata_adds:
+            graph = Graph()
+            graph.bind("fin", FIN)
+            graph.bind("ex", EX)
+            for triple in metadata_adds:
+                graph.add(triple)
+            self.belief_base.merge_graph(graph, target="workbench")
 
     def link_concepts(self, source_uri: str, predicate: str, target_uri: str) -> None:
         graph = Graph()
         graph.bind("fin", FIN)
         graph.bind("ex", EX)
-        graph.add((URIRef(source_uri), self._resolve_control_predicate(predicate), URIRef(target_uri)))
+        graph.add((URIRef(source_uri), self.resolve_control_predicate(predicate), URIRef(target_uri)))
         self.belief_base.merge_graph(graph, target="workbench")
 
     def cascade_retraction(self, uri: str) -> None:
@@ -219,12 +213,6 @@ class WorkbenchAPI:
                 OPTIONAL {{ ?owner ?link ?w }}
             }}
             """,
-            target="workbench",
-        )
-
-    def unlink_concepts(self, source_uri: str, predicate: str, target_uri: str) -> None:
-        self.belief_base.update(
-            f"DELETE WHERE {{ <{source_uri}> <{self._resolve_control_predicate(predicate)}> <{target_uri}> }}",
             target="workbench",
         )
 
@@ -300,6 +288,9 @@ class WorkbenchAPI:
         return str(response_uri)
 
     def _build_concept_graph(self, concept_type: str, uri: URIRef, attributes: dict) -> Graph:
+        return self.build_concept_graph(concept_type, uri, attributes, target_graph="workbench")
+
+    def build_concept_graph(self, concept_type: str, uri: URIRef, attributes: dict, target_graph: str) -> Graph:
         spec = REGISTRY.get(concept_type)
         graph = Graph()
         graph.bind("fin", FIN)
@@ -316,6 +307,9 @@ class WorkbenchAPI:
                 graph.add((uri, predicate, URIRef(value)))
                 continue
             graph.add((uri, predicate, self._to_rdf_literal(value)))
+        if concept_type == "AgentResponse":
+            session_uri = self.belief_base.get_session_uri()
+            graph.add((session_uri, EX.hasAnswer, uri))
         return graph
 
     def _attribute_predicate(self, key: str) -> URIRef:
@@ -380,7 +374,7 @@ class WorkbenchAPI:
         rows = self.belief_base.select(query, target="workbench")
         return [str(row["operator_id"]) for row in rows if row.get("operator_id")]
 
-    def _resolve_control_predicate(self, predicate: str) -> URIRef:
+    def resolve_control_predicate(self, predicate: str) -> URIRef:
         meta_mapping = {
             "coverageDelta": FIN.coverageDelta,
             "confidence": FIN.confidence,
@@ -399,6 +393,83 @@ class WorkbenchAPI:
             if prefix == "fin":
                 return FIN[local]
         return EX[predicate]
+
+    def _resolve_control_predicate(self, predicate: str) -> URIRef:
+        return self.resolve_control_predicate(predicate)
+
+    def build_transition_metadata(self, uri: str, metadata: dict | None) -> tuple[list[tuple], list[tuple]]:
+        metadata = metadata or {}
+        adds: list[tuple] = []
+        removes: list[tuple] = []
+        for key, value in metadata.items():
+            if key == "cascade_retraction":
+                continue
+            predicate = self.resolve_control_predicate(key)
+            removes.append((URIRef(uri), predicate, None))
+            adds.append((URIRef(uri), predicate, self._to_rdf_literal(value)))
+        return adds, removes
+
+    def build_cascade_retraction_removals(self, uri: str, graph: Graph, pending_adds: list[tuple] | None = None) -> list[tuple]:
+        removals: list[tuple] = []
+        pending_adds = pending_adds or []
+        warrant_subjects = {
+            subject
+            for subject, predicate, obj in pending_adds
+            if predicate == FIN.connectsHypothesis and str(obj) == uri
+        }
+        warrant_subjects.update(
+            subject
+            for subject in graph.subjects(FIN.connectsHypothesis, URIRef(uri))
+            if (subject, RDF.type, FIN.EpistemicWarrant) in graph
+        )
+        for warrant_uri in warrant_subjects:
+            removals.append((None, None, warrant_uri))
+            for triple in graph.triples((warrant_uri, None, None)):
+                removals.append(triple)
+        return removals
+
+    def uri_exists(self, uri: str, graph: Graph | None = None) -> bool:
+        candidate = URIRef(uri)
+        target_graph = graph or self.belief_base.workbench_graph
+        return any(target_graph.triples((candidate, None, None)))
+
+    def concept_type_from_rdf_class(self, rdf_class: str) -> str | None:
+        for spec in REGISTRY.iter_specs():
+            resolved = str(self._resolve_prefixed_uri(spec.rdf_class))
+            if resolved == rdf_class:
+                return spec.type_id
+        return None
+
+    def validate_attribute_types(self, concept_type: str, attributes: dict) -> None:
+        spec = REGISTRY.get(concept_type)
+        known_attributes = set(spec.required_attributes) | set(spec.optional_attributes)
+        bool_fields = {"defeasible"}
+        float_fields = {"strength", "confidence", "coverageDelta", "relevance", "priority"}
+
+        for key, value in attributes.items():
+            if key not in known_attributes and concept_type != "AgentResponse":
+                raise ValueError(f"Unknown attribute '{key}' for {concept_type}")
+            if key in bool_fields and not isinstance(value, bool):
+                raise ValueError(f"Attribute '{key}' for {concept_type} must be boolean")
+            if key in float_fields and not isinstance(value, (int, float)):
+                raise ValueError(f"Attribute '{key}' for {concept_type} must be numeric")
+
+    def record_rejection(self, proposal) -> str:
+        rejection_uri = EX[f"RejectedProposal_{self.session_id}_{uuid.uuid4().hex[:8]}"]
+        graph = Graph()
+        graph.bind("ex", EX)
+        graph.bind("fin", FIN)
+        graph.add((rejection_uri, RDF.type, EX.RejectedProposal))
+        graph.add((rejection_uri, EX.operatorId, Literal(str(proposal.operator_id))))
+        graph.add((rejection_uri, EX.rejectionPhase, Literal(str(proposal.phase))))
+        graph.add((rejection_uri, EX.rejectionReason, Literal(str(proposal.reason))))
+        graph.add((rejection_uri, FIN.createdAt, Literal(str(proposal.created_at), datatype=XSD.dateTime)))
+        if getattr(proposal, "failed_effect_index", None) is not None:
+            graph.add((rejection_uri, EX.failedEffectIndex, Literal(int(proposal.failed_effect_index), datatype=XSD.integer)))
+        if getattr(proposal, "details", None):
+            graph.add((rejection_uri, EX.details, Literal(json.dumps(proposal.details, ensure_ascii=False))))
+        self.belief_base.merge_graph(graph, target="workbench")
+        return str(rejection_uri)
 
     def _next_step_index(self) -> int:
         context_uri = EX[f"DeliberativeContext_{self.session_id}"]

@@ -1,4 +1,6 @@
 # memory/belief.py
+from __future__ import annotations
+
 import os
 import pathlib
 from collections.abc import Iterable
@@ -273,6 +275,36 @@ class BeliefBase:
             self.save()
         except Exception as e:
             logger.error(f"BeliefBase MERGE failed on {target}: {e}")
+            raise
+
+    def apply_patch(self, patch, target: str = "workbench"):
+        if target == "union":
+            raise ValueError("Cannot apply patch to 'union' target.")
+
+        from app.agent.symbolic.planning.heuristics import HeuristicFunction
+
+        heuristic = HeuristicFunction()
+        before_value = None
+        if target == "workbench":
+            before_value = heuristic.evaluate(self).value
+
+        try:
+            g = self._get_target_graph(target)
+            for s, p, o in patch.triples_to_remove:
+                g.remove((s, p, o))
+            for s, p, o in patch.triples_to_add:
+                g.add((s, p, o))
+
+            if target == "workbench":
+                after_value = heuristic.evaluate(self).value
+                patch.h_delta_actual = float(after_value - before_value)
+            else:
+                patch.h_delta_actual = 0.0
+
+            self.save()
+            return patch
+        except Exception:
+            logger.exception("BeliefBase patch apply failed on %s", target)
             raise
 
     def get_schema_summary(self) -> str:

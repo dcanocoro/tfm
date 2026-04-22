@@ -8,9 +8,8 @@ from app.agent.common.executor import ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
 from app.agent.common.memory.retriever import SemanticRetriever
 from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS
-from app.agent.symbolic.planning import HeuristicPolicy
 from app.agent.symbolic.ontology_ops.semantic_exec import SemanticExecutor
-from app.agent.symbolic.ontology_ops.semantic_extractor import SemanticExtractor
+from app.agent.symbolic.planning import HeuristicPolicy
 from app.agent.symbolic.planning.planner import SymbolicPlanner
 from app.agent.symbolic.workbench.api import WorkbenchAPI
 from app.agent.symbolic.workbench.snapshot import WorkbenchSnapshotBuilder
@@ -64,14 +63,8 @@ class SymbolicEngine:
         wb_api.clear_epistemic_session_content()
 
         # 4. Planning Policy Setup
-        llm_client = self.tool_executor.ctx.llm_client if getattr(self.tool_executor, "ctx", None) else None
         planner = SymbolicPlanner(belief_base, policy=HeuristicPolicy(), operators=DELIBERATIVE_OPERATORS)
-        # 5. Semantic Extractor Initialization
-        extractor = None
-        if llm_client is not None:
-            extractor = SemanticExtractor(llm_client=llm_client)
-
-        semantic_executor = SemanticExecutor(self.tool_executor, belief_base, extractor=extractor)
+        semantic_executor = SemanticExecutor(self.tool_executor, belief_base)
 
         # 6. Workbench Preparation
         wb_builder = WorkbenchSnapshotBuilder(belief_base)

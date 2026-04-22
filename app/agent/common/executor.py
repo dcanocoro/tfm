@@ -16,7 +16,6 @@ import app.tools.neural.profile as tool_profile
 import app.tools.neural.compute_metrics as compute_metrics
 import app.tools.neural.web_research as tool_web
 import app.tools.neural.education as tool_education
-import app.tools.neural.kg_ops as tool_kg
 import app.tools.neural.deliberative as tool_deliberative
 
 import app.tools.symbolic.response_ops as tool_response_ops
@@ -26,7 +25,6 @@ TOOL_REGISTRY: Dict[str, Callable] = {
     "get_financial_data": tool_finance.get_financial_data,
     "ask_database": tool_nl_query.ask_database,
     "parse_investor_profile": tool_profile.parse_investor_profile,
-    "persist_investor_profile": tool_kg.persist_investor_profile,
     "compute_price_metrics": compute_metrics.compute_price_metrics,
     "search_market_news": tool_web.search_market_news,
     "explain_financial_concept": tool_education.explain_financial_concept,

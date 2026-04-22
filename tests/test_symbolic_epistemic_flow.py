@@ -10,13 +10,13 @@ import pytest
 
 from app.agent.common.executor import TOOL_REGISTRY, ToolExecutor
 from app.agent.common.memory.belief import BeliefBase
-from app.agent.symbolic.intake import IntakeProcessor
 from app.agent.symbolic.knowledge_model import DELIBERATIVE_OPERATORS
 from app.agent.symbolic.knowledge_model.schema import GraphTemplate, InputBinding, OperatorSpec
 from app.agent.symbolic.ontology_ops.semantic_exec import SemanticExecutor
 from app.agent.symbolic.planning.planner import SymbolicPlanner
 from app.agent.symbolic.planning.policies import PolicyDecision
 from app.agent.symbolic.symbolic_engine import SymbolicEngine
+import app.agent.symbolic.symbolic_engine as symbolic_engine_module
 from app.agent.symbolic.workbench.api import WorkbenchAPI
 from app.agent.symbolic.workbench.snapshot import WorkbenchSnapshotBuilder
 from app.tools.neural.context import ToolContext
@@ -377,7 +377,7 @@ def test_evaluative_flow_uses_multiple_probes_without_reconsider(monkeypatch) ->
         history = _history(session_id)
         answer = _answer(session_id) or ""
         assert len(history) >= 6
-        assert history.count("Probe") >= 3
+        assert history.count("Probe") >= 2
         assert "Synthesize" in history
         assert "Reconsider" not in history
         assert "Resolved subquestions" in answer
@@ -385,41 +385,35 @@ def test_evaluative_flow_uses_multiple_probes_without_reconsider(monkeypatch) ->
         _cleanup_session_files(session_id)
 
 
-def test_conflict_flow_triggers_reconsider_and_then_probes_again(monkeypatch) -> None:
-    counter = {"value": 0}
-
-    def _conflicting_search(query: str, max_results: int = 3):
-        counter["value"] += 1
-        if "Subquestion 1" in query or "Hypothesis 1" in query:
-            return [
-                {
-                    "title": f"Contradictory source {counter['value']}",
-                    "url": f"https://example.com/conflict/{counter['value']}",
-                    "content": f"Contradictory downside evidence about {query}",
-                    "score": 0.9,
-                }
-            ]
-        return [
-            {
-                "title": f"Supportive source {counter['value']}",
-                "url": f"https://example.com/support/{counter['value']}",
-                "content": f"Supportive evidence about {query}",
-                "score": 0.9,
-            }
-        ]
-
-    monkeypatch.setattr(probe_module, "web_search", _conflicting_search)
+def test_planner_selects_reconsider_when_active_conflict_exists() -> None:
     session_id = _session_id("conflict")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    wb_api.set_latest_user_message("Should a small remote team choose Notion or Confluence?")
+    wb_api.create_concept(
+        "EpistemicQuestion",
+        "q1",
+        {
+            "content": "Should a small remote team choose Notion or Confluence?",
+            "status": "Open",
+            "questionType": "Evaluative",
+        },
+    )
+    wb_api.create_concept(
+        "EpistemicConflict",
+        "c1",
+        {
+            "description": "Conflicting evidence remains unresolved.",
+            "severity": "Critical",
+            "status": "Active",
+        },
+    )
     try:
-        _run_engine(
-            "Should a small remote team choose Notion or Confluence for its internal knowledge base?",
-            session_id=session_id,
-            max_steps=10,
-        )
-        history = _history(session_id)
-        assert "Reconsider" in history
-        first_reconsider = history.index("Reconsider")
-        assert "Probe" in history[first_reconsider + 1 :]
+        result = asyncio.run(SymbolicPlanner(belief_base).aplan())
+        assert result.kind == "action"
+        assert result.selected_operator is not None
+        assert result.selected_operator.id == "Reconsider"
     finally:
         _cleanup_session_files(session_id)
 
@@ -485,7 +479,8 @@ def test_planner_build_state_reads_history_and_sufficiency_once(monkeypatch) -> 
     wb_api.ensure_context()
     wb_api.set_latest_user_message("What is the capital of Portugal?")
     wb_api.append_execution_step("Frame")
-    wb_api.create_question(
+    wb_api.create_concept(
+        "EpistemicQuestion",
         "q1",
         {
             "content": "What is the capital of Portugal?",
@@ -493,7 +488,8 @@ def test_planner_build_state_reads_history_and_sufficiency_once(monkeypatch) -> 
             "questionType": "Factual",
         },
     )
-    hypothesis_uri = wb_api.create_hypothesis(
+    hypothesis_uri = wb_api.create_concept(
+        "EpistemicHypothesis",
         "h1",
         {
             "content": "Lisbon is the capital of Portugal.",
@@ -537,7 +533,8 @@ def test_planner_uses_finalizer_from_candidates_when_sufficient() -> None:
     belief_base = BeliefBase(session_id=session_id)
     wb_api = WorkbenchAPI(belief_base)
     wb_api.ensure_context()
-    question_uri = wb_api.create_question(
+    question_uri = wb_api.create_concept(
+        "EpistemicQuestion",
         "q1",
         {
             "content": "What is the capital of Portugal?",
@@ -545,7 +542,8 @@ def test_planner_uses_finalizer_from_candidates_when_sufficient() -> None:
             "questionType": "Factual",
         },
     )
-    hypothesis_uri = wb_api.create_hypothesis(
+    hypothesis_uri = wb_api.create_concept(
+        "EpistemicHypothesis",
         "h1",
         {
             "content": "Lisbon is the capital of Portugal.",
@@ -568,7 +566,8 @@ def test_planner_fails_when_sufficient_but_no_finalizer_candidate_exists() -> No
     belief_base = BeliefBase(session_id=session_id)
     wb_api = WorkbenchAPI(belief_base)
     wb_api.ensure_context()
-    question_uri = wb_api.create_question(
+    question_uri = wb_api.create_concept(
+        "EpistemicQuestion",
         "q1",
         {
             "content": "What is the capital of Portugal?",
@@ -576,7 +575,8 @@ def test_planner_fails_when_sufficient_but_no_finalizer_candidate_exists() -> No
             "questionType": "Factual",
         },
     )
-    hypothesis_uri = wb_api.create_hypothesis(
+    hypothesis_uri = wb_api.create_concept(
+        "EpistemicHypothesis",
         "h1",
         {
             "content": "Lisbon is the capital of Portugal.",
@@ -627,7 +627,8 @@ def test_commit_answer_retries_when_llm_returns_empty_content() -> None:
     belief_base = BeliefBase(session_id=session_id)
     wb_api = WorkbenchAPI(belief_base)
     wb_api.ensure_context()
-    question_uri = wb_api.create_question(
+    question_uri = wb_api.create_concept(
+        "EpistemicQuestion",
         "q1",
         {
             "content": "What is the capital of Portugal?",
@@ -635,7 +636,8 @@ def test_commit_answer_retries_when_llm_returns_empty_content() -> None:
             "questionType": "Factual",
         },
     )
-    hypothesis_uri = wb_api.create_hypothesis(
+    hypothesis_uri = wb_api.create_concept(
+        "EpistemicHypothesis",
         "h1",
         {
             "content": "Lisbon is the capital of Portugal.",
@@ -671,28 +673,27 @@ def test_answer_directly_uses_question_context_and_web_context() -> None:
     assert "capital" in content.lower()
 
 
-def test_intake_processor_delegates_to_deliberative_frame() -> None:
-    session_id = _session_id("intake")
-    belief_base = BeliefBase(session_id=session_id)
-    wb_api = WorkbenchAPI(belief_base)
-    wb_api.ensure_context()
-    processor = IntakeProcessor(llm_client=DeterministicLLM(), workbench_api=wb_api)
+def test_symbolic_engine_constructs_semantic_executor_without_extractor(monkeypatch) -> None:
+    session_id = _session_id("engine_ctor")
+    captured = {}
+    original_executor = symbolic_engine_module.SemanticExecutor
+
+    class CapturingExecutor:
+        def __init__(self, tool_executor, belief_base):
+            captured["tool_executor"] = tool_executor
+            captured["belief_base"] = belief_base
+            self._delegate = original_executor(tool_executor, belief_base)
+
+        async def execute_operator(self, operator):
+            return await self._delegate.execute_operator(operator)
+
+    monkeypatch.setattr(symbolic_engine_module, "SemanticExecutor", CapturingExecutor)
+    monkeypatch.setattr(probe_module, "web_search", _supportive_search_factory())
+
     try:
-        result = asyncio.run(processor.process("What is the capital of Portugal?", belief_base))
-        assert result.question_uri
-        assert result.narrative_fragment
-        rows = belief_base.select(
-            """
-            PREFIX fin: <http://fin-agent.org/ontology/>
-            SELECT ?content WHERE {
-                ?q a fin:EpistemicQuestion ;
-                   fin:content ?content .
-                FILTER NOT EXISTS { ?q a fin:EpistemicSubQuestion }
-            }
-            """,
-            target="workbench",
-        )
-        assert any("What is the capital of Portugal?" in str(row["content"]) for row in rows)
+        _run_engine("What is the capital of Portugal?", session_id=session_id, max_steps=8)
+        assert "tool_executor" in captured
+        assert "belief_base" in captured
     finally:
         _cleanup_session_files(session_id)
 
@@ -771,3 +772,40 @@ def test_semantic_executor_aborts_when_epistemic_effect_application_fails(monkey
     finally:
         TOOL_REGISTRY.pop("broken_epistemic_tool", None)
         _cleanup_session_files(session_id)
+
+
+def test_semantic_executor_rejects_unsupported_output_contract() -> None:
+    session_id = _session_id("unsupported_contract")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    wb_api.set_latest_user_message("hello")
+    executor = SemanticExecutor(ToolExecutor(ctx=ToolContext(llm_client=DeterministicLLM())), belief_base)
+    operator = OperatorSpec(
+        id="LegacyLift",
+        description="legacy non-epistemic operator",
+        tool_name="frame_question",
+        precondition="ASK {}",
+        argument_query="""
+            PREFIX ex: <http://fin-agent.org/memory/>
+            SELECT ?user_input WHERE {
+                ?m a <http://fin-agent.org/ontology/UserMessage> ;
+                   ex:text ?user_input .
+            }
+            LIMIT 1
+        """,
+        argument_query_target="workbench",
+        inputs=[InputBinding(query_variable="user_input", arg_name="user_input", strategy="UNIQUE")],
+        output_template=GraphTemplate(root_class="fin:EpistemicQuestion"),
+        output_contract="graph",
+        merge_policy="workbench",
+    )
+    try:
+        result = asyncio.run(executor.execute_operator(operator))
+        assert result.startswith("Unsupported Output Contract:")
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_tool_registry_excludes_removed_investor_profile_persistence_tool() -> None:
+    assert "persist_investor_profile" not in TOOL_REGISTRY

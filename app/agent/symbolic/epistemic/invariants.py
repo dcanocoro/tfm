@@ -31,9 +31,6 @@ class InvariantChecker:
         violations.extend(self._assumption_non_defeasible_challenge(belief_base))
         return violations
 
-    def check_concept(self, uri: str, concept_type: str, belief_base: BeliefBase) -> list[InvariantViolation]:
-        return [violation for violation in self.check_all(belief_base) if violation.concept_uri == uri and violation.concept_type == concept_type]
-
     def _question_answered_requires_link(self, belief_base: BeliefBase) -> list[InvariantViolation]:
         query = """
         PREFIX fin: <http://fin-agent.org/ontology/>

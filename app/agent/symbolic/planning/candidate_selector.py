@@ -66,10 +66,6 @@ class CandidateSelector:
         if not executable:
             return []
 
-        non_clarifying = [op for op in executable if op.id != "AskClarifyingQuestion"]
-        if non_clarifying:
-            executable = non_clarifying
-
         non_finalizers = [op for op in executable if not getattr(op, "sufficiency_required", False)]
         finalizers = [op for op in executable if getattr(op, "sufficiency_required", False)]
         if finalizers and non_finalizers and not artifact_complete:
