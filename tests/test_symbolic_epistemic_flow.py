@@ -34,6 +34,14 @@ class DummyRetriever:
         self.belief_base = None
 
 
+class DummyRecorder:
+    def __init__(self) -> None:
+        self.events = []
+
+    def log_event(self, event_type, component, content):
+        self.events.append({"event_type": event_type, "component": component, "content": content})
+
+
 class DeterministicLLM:
     def chat(self, messages, response_format=None):
         payload = self._respond(messages)
@@ -163,7 +171,7 @@ class DeterministicLLM:
                 "conflicts": conflicts,
             }
 
-        if "Reconsider the epistemic state conservatively" in system:
+        if "Reconsider the epistemic state" in system:
             state = user_payload["state"]
             conflicts = state.get("conflicts") or []
             hypotheses = state.get("hypotheses") or []
@@ -727,6 +735,326 @@ def test_semantic_executor_rejects_unknown_binding_strategy() -> None:
     try:
         result = asyncio.run(executor.execute_operator(operator))
         assert result.startswith("Binding Error:")
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_semantic_executor_frame_summary_contains_question_and_hypothesis_semantics() -> None:
+    session_id = _session_id("frame_semantics")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    wb_api.set_latest_user_message("What is the capital of Portugal?")
+    executor = SemanticExecutor(ToolExecutor(ctx=ToolContext(llm_client=DeterministicLLM())), belief_base)
+    operator = next(op for op in DELIBERATIVE_OPERATORS if op.id == "Frame")
+    try:
+        result = asyncio.run(executor.execute_operator(operator))
+        assert result
+        summary = executor.last_execution_summary
+        created = summary["epistemic_delta"]["created"]
+        labels = [item["label"] for item in created]
+        assert any("What is the capital of Portugal?" in label for label in labels)
+        assert any("A specific verifiable fact directly answers" in label for label in labels)
+        assert 'Frame: "What is the capital of Portugal?"' in summary["narrative"]
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_semantic_executor_flags_probe_weak_signal_when_only_duplicates_are_found(monkeypatch) -> None:
+    session_id = _session_id("probe_weak")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    subquestion_uri = wb_api.create_concept(
+        "EpistemicSubQuestion",
+        "sq1",
+        {
+            "content": "What directly answers: What is the capital of Portugal??",
+            "status": "Open",
+            "questionType": "Factual",
+            "priority": 5.0,
+            "coverageDelta": 0.0,
+        },
+    )
+    evidence_uri = wb_api.create_concept(
+        "EpistemicEvidence",
+        "e_existing",
+        {
+            "content": "Existing evidence",
+            "source": "https://example.com/support/1",
+            "relevance": 0.9,
+            "coverageDelta": 0.8,
+            "strength": 0.8,
+            "modality": "Document",
+            "status": "Assessed",
+            "description": "Existing evidence",
+        },
+    )
+    wb_api.link_concepts(evidence_uri, "fin:supportsHypothesis", subquestion_uri)
+    executor = SemanticExecutor(ToolExecutor(ctx=ToolContext(llm_client=DeterministicLLM())), belief_base)
+    operator = next(op for op in DELIBERATIVE_OPERATORS if op.id == "Probe")
+    monkeypatch.setattr(
+        probe_module,
+        "web_search",
+        lambda query, max_results=3: [
+            {
+                "title": "Existing source",
+                "url": "https://example.com/support/1",
+                "content": "Duplicate content",
+                "score": 0.9,
+            }
+        ],
+    )
+    monkeypatch.setattr(probe_module, "_source_exists", lambda source_url, ctx: True)
+    try:
+        result = asyncio.run(executor.execute_operator(operator))
+        assert result
+        summary = executor.last_execution_summary
+        assert "probe_weak_signal" in summary["diagnostics"]
+        assert "llm_not_invoked" in summary["diagnostics"]
+        assert summary["tool_summary"]["status"] == "silent_degradation"
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_symbolic_engine_records_semantic_story_events(monkeypatch) -> None:
+    monkeypatch.setattr(probe_module, "web_search", _supportive_search_factory())
+    session_id = _session_id("story")
+    recorder = DummyRecorder()
+    engine = SymbolicEngine(
+        DummyRetriever(),
+        ToolExecutor(ctx=ToolContext(llm_client=DeterministicLLM())),
+        max_steps=8,
+    )
+
+    async def _consume() -> None:
+        async for _ in engine.astream_loop("What is the capital of Portugal?", session_id=session_id, recorder=recorder):
+            pass
+
+    try:
+        asyncio.run(_consume())
+        framed = next(event for event in recorder.events if event["event_type"] == "question_framed")
+        selected = next(event for event in recorder.events if event["event_type"] == "operator_selected")
+        finished = next(event for event in recorder.events if event["event_type"] == "operator_finished" and event["content"]["operator_id"] == "Probe")
+        assert 'Frame: "What is the capital of Portugal?"' in framed["content"]["summary"]
+        assert "Actuará sobre" in selected["content"]["summary"]
+        diagnostics = finished["content"]["artifacts"]["diagnostics"]
+        assert isinstance(diagnostics, list)
+        created_items = framed["content"]["artifacts"]["created_items"]
+        assert any("Portugal" in item["label"] for item in created_items)
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_probe_narrative_uses_target_text_and_coverage(monkeypatch) -> None:
+    monkeypatch.setattr(probe_module, "web_search", _supportive_search_factory())
+    session_id = _session_id("probe_text")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    subquestion_uri = wb_api.create_concept(
+        "EpistemicSubQuestion",
+        "sq1",
+        {
+            "content": "What directly answers: What is the capital of Portugal?",
+            "status": "Open",
+            "questionType": "Factual",
+            "priority": 5.0,
+            "coverageDelta": 0.0,
+        },
+    )
+    hypothesis_uri = wb_api.create_concept(
+        "EpistemicHypothesis",
+        "h1",
+        {
+            "content": "Lisbon is the capital of Portugal.",
+            "status": "Open",
+            "confidence": 0.4,
+        },
+    )
+    executor = SemanticExecutor(ToolExecutor(ctx=ToolContext(llm_client=DeterministicLLM())), belief_base)
+    operator = next(op for op in DELIBERATIVE_OPERATORS if op.id == "Probe")
+    try:
+        asyncio.run(executor.execute_operator(operator))
+        summary = executor.last_execution_summary
+        assert 'for "What directly answers: What is the capital of Portugal?"' in summary["narrative"]
+        binding = summary["binding_summary"]["focus_target"]
+        assert binding["content"] == "What directly answers: What is the capital of Portugal?"
+        assert binding["coverage_before"] == 0.0
+        target_transition = next(item for item in summary["epistemic_delta"]["transitioned"] if item["uri"] == subquestion_uri)
+        assert target_transition["to"] in {"Open", "PartiallyAnswered", "Answered"}
+        assert float(target_transition["coverage_delta"]) >= 0.0
+    finally:
+        _cleanup_session_files(session_id)
+
+
+def test_synthesize_narrative_describes_real_effects(monkeypatch) -> None:
+    session_id = _session_id("synth_story")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    question_uri = wb_api.create_concept(
+        "EpistemicQuestion",
+        "q1",
+        {"content": "What is the capital of Portugal?", "status": "Open", "questionType": "Factual"},
+    )
+    hypothesis_uri = wb_api.create_concept(
+        "EpistemicHypothesis",
+        "h1",
+        {"content": "Lisbon is the capital of Portugal.", "status": "Open", "confidence": 0.45},
+    )
+    original_tool = TOOL_REGISTRY["synthesize_state"]
+
+    def _synthetic_synthesize(question_uri: str):
+        return json.dumps(
+            {
+                "epistemic": {
+                    "effects": [
+                        {
+                            "action": "transition",
+                            "concept_ref": hypothesis_uri,
+                            "new_status": "Supported",
+                            "metadata": {"confidence": 0.82, "rationale": "Evidence converges in favor of the hypothesis."},
+                        },
+                        {
+                            "action": "create",
+                            "concept_type": "EpistemicWarrant",
+                            "local_id": "w1",
+                            "attributes": {"rule": "The cited evidence supports Lisbon.", "domain": "deliberative", "strength": 0.82, "defeasible": True},
+                        },
+                        {
+                            "action": "create",
+                            "concept_type": "EpistemicGap",
+                            "local_id": "g1",
+                            "attributes": {"description": "Need more evidence for alternatives.", "criticality": "Important", "status": "Open"},
+                        },
+                        {
+                            "action": "create",
+                            "concept_type": "EpistemicConflict",
+                            "local_id": "c1",
+                            "attributes": {"description": "Alternative claims remain weaker.", "severity": "Critical", "status": "Active"},
+                        },
+                        {
+                            "action": "transition",
+                            "concept_ref": question_uri,
+                            "new_status": "Answered",
+                            "metadata": {},
+                        },
+                    ]
+                },
+                "trace": {
+                    "llm_calls": 1,
+                    "focus_target": {"uri": question_uri, "kind": "question"},
+                    "hypothesis_assessments": [{"uri": hypothesis_uri, "new_confidence": 0.82, "rationale": "Evidence converges in favor of the hypothesis."}],
+                    "warrants": ["The cited evidence supports Lisbon."],
+                    "gaps": ["Need more evidence for alternatives."],
+                    "conflicts": ["Alternative claims remain weaker."],
+                    "question_status": "Answered",
+                },
+            }
+        )
+
+    monkeypatch.setitem(TOOL_REGISTRY, "synthesize_state", _synthetic_synthesize)
+    executor = SemanticExecutor(ToolExecutor(ctx=ToolContext(llm_client=DeterministicLLM())), belief_base)
+    operator = next(op for op in DELIBERATIVE_OPERATORS if op.id == "Synthesize")
+    try:
+        asyncio.run(executor.execute_operator(operator))
+        narrative = executor.last_execution_summary["narrative"]
+        assert "Synthesize:" in narrative
+        assert "Lisbon is the capital of Portugal." in narrative
+        assert "Open→Supported" in narrative
+        assert "+1 warrant" in narrative
+        assert "question Open→Answered" in narrative
+    finally:
+        monkeypatch.setitem(TOOL_REGISTRY, "synthesize_state", original_tool)
+        _cleanup_session_files(session_id)
+
+
+def test_reconsider_narrative_describes_resolution(monkeypatch) -> None:
+    session_id = _session_id("reconsider_story")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    conflict_uri = wb_api.create_concept(
+        "EpistemicConflict",
+        "c1",
+        {"description": "Conflicting evidence remains unresolved.", "severity": "Critical", "status": "Active"},
+    )
+    hypothesis_uri = wb_api.create_concept(
+        "EpistemicHypothesis",
+        "h1",
+        {"content": "Hypothesis 1", "status": "Supported", "confidence": 0.8},
+    )
+    original_tool = TOOL_REGISTRY["reconsider_state"]
+
+    def _synthetic_reconsider(conflict_uri: str):
+        return json.dumps(
+            {
+                "epistemic": {
+                    "effects": [
+                        {
+                            "action": "transition",
+                            "concept_ref": hypothesis_uri,
+                            "new_status": "Retracted",
+                            "metadata": {"rationale": "contradicted by e1,e2", "confidence": 0.2},
+                        },
+                        {
+                            "action": "transition",
+                            "concept_ref": conflict_uri,
+                            "new_status": "Resolved",
+                            "metadata": {"resolution": "Resolved after retracting the weaker claim."},
+                        },
+                    ]
+                },
+                "trace": {
+                    "llm_calls": 1,
+                    "focus_target": {"uri": conflict_uri, "kind": "conflict"},
+                    "retractions": [{"uri": hypothesis_uri, "reason": "contradicted by e1,e2", "new_status": "Retracted"}],
+                    "resolved_conflicts": [{"uri": conflict_uri, "resolution": "Resolved after retracting the weaker claim."}],
+                },
+            }
+        )
+
+    monkeypatch.setitem(TOOL_REGISTRY, "reconsider_state", _synthetic_reconsider)
+    executor = SemanticExecutor(ToolExecutor(ctx=ToolContext(llm_client=DeterministicLLM())), belief_base)
+    operator = next(op for op in DELIBERATIVE_OPERATORS if op.id == "Reconsider")
+    try:
+        asyncio.run(executor.execute_operator(operator))
+        narrative = executor.last_execution_summary["narrative"]
+        assert "Reconsider:" in narrative
+        assert "conflict Active→Resolved" in narrative
+        assert "Hypothesis 1 Supported→Retracted" in narrative
+        assert 'rationale="contradicted by e1,e2"' in narrative
+    finally:
+        monkeypatch.setitem(TOOL_REGISTRY, "reconsider_state", original_tool)
+        _cleanup_session_files(session_id)
+
+
+def test_commit_answer_keeps_preview_and_full_text_separate() -> None:
+    session_id = _session_id("commit_preview")
+    belief_base = BeliefBase(session_id=session_id)
+    wb_api = WorkbenchAPI(belief_base)
+    wb_api.ensure_context()
+    question_uri = wb_api.create_concept(
+        "EpistemicQuestion",
+        "q1",
+        {"content": "What is the capital of Portugal?", "status": "Answered", "questionType": "Factual"},
+    )
+    hypothesis_uri = wb_api.create_concept(
+        "EpistemicHypothesis",
+        "h1",
+        {"content": "Lisbon is the capital of Portugal.", "status": "Supported", "confidence": 0.95},
+    )
+    wb_api.link_concepts(question_uri, "fin:answeredBy", hypothesis_uri)
+    executor = SemanticExecutor(ToolExecutor(ctx=ToolContext(llm_client=DeterministicLLM())), belief_base)
+    operator = next(op for op in DELIBERATIVE_OPERATORS if op.id == "CommitAnswer")
+    try:
+        asyncio.run(executor.execute_operator(operator))
+        tool_summary = executor.last_execution_summary["tool_summary"]
+        assert tool_summary["answer_preview"]
+        assert tool_summary["answer_full"]
+        assert len(tool_summary["answer_preview"]) < len(tool_summary["answer_full"])
+        assert executor.last_execution_summary["narrative"].startswith("CommitAnswer: ")
     finally:
         _cleanup_session_files(session_id)
 

@@ -17,6 +17,8 @@ _OPENAI_KEY = settings.OPENAI_API_KEY  # noqa: getattr
 
 logger = logging.getLogger("llm_client")
 logger.setLevel(logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 class CostMonitor:  # simple stub — replace with real micro‑service client
@@ -68,10 +70,10 @@ class LLMClient:
         if observer:
             observer("llm_call", "LLMClient", {
                 "provider": self._provider_name,
-                "messages": messages,
-                "response": response["message"].content,
+                "model": getattr(self._adapter, "model", None),
                 "latency": response.get("latency"),
-                "tokens": response.get("usage")
+                "tokens": response.get("usage"),
+                "summary": str(response["message"].content)[:200],
             })
 
         return response
@@ -84,10 +86,10 @@ class LLMClient:
         if observer:
             observer("llm_call", "LLMClient", {
                 "provider": self._provider_name,
-                "messages": messages,
-                "response": response["message"].content,
+                "model": getattr(self._adapter, "model", None),
                 "latency": response.get("latency"),
-                "tokens": response.get("usage")
+                "tokens": response.get("usage"),
+                "summary": str(response["message"].content)[:200],
             })
 
         return response

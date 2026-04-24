@@ -86,7 +86,7 @@ class ToolExecutor:
             return f"Error executing {action.tool_name}: {str(e)}"
 
     def _execute_sync(self, action: Action) -> str:
-        self.logger.info("executing_tool", tool_name=action.tool_name, tool_args=action.tool_args)
+        self.logger.debug("executing_tool", tool_name=action.tool_name, tool_args=action.tool_args)
         tool_name = action.tool_name
 
         if tool_name not in TOOL_REGISTRY:
@@ -117,11 +117,11 @@ class ToolExecutor:
             
             # 3. Stringify result
             if isinstance(result, str):
-                self.logger.info("tool_execution_success", tool_name=tool_name, result_preview=result[:100])
+                self.logger.debug("tool_execution_success", tool_name=tool_name, result_preview=result[:100])
                 return result
 
             json_result = json.dumps(result, default=str, ensure_ascii=False)
-            self.logger.info("tool_execution_success", tool_name=tool_name, result_preview=json_result[:100])
+            self.logger.debug("tool_execution_success", tool_name=tool_name, result_preview=json_result[:100])
             return json_result
 
         except Exception as e:

@@ -25,6 +25,10 @@ class SymbolicPlanResult:
     why: str = ""
     decision: Dict[str, Any] = field(default_factory=dict)
     planning_state: Optional[PlanningState] = None
+    state_summary: Dict[str, Any] = field(default_factory=dict)
+    candidate_ops: List[str] = field(default_factory=list)
+    focus_target: Optional[Dict[str, Any]] = None
+    rejected_candidates_summary: List[str] = field(default_factory=list)
 
 
 class SymbolicPlanner:
@@ -167,7 +171,24 @@ class SymbolicPlanner:
             why=decision.why,
             decision=decision.raw_decision or {"kind": decision.kind, "operator_id": decision.operator_id},
             planning_state=planning_state,
+            state_summary=self._state_summary(planning_state),
+            candidate_ops=[op.id for op in valid_operators],
+            rejected_candidates_summary=[],
         )
+
+    def _state_summary(self, planning_state: PlanningState) -> Dict[str, Any]:
+        sufficiency = planning_state.sufficiency
+        heuristic = planning_state.heuristic
+        return {
+            "history_len": len(planning_state.execution_history),
+            "active_hypotheses": len(planning_state.active_hypotheses),
+            "open_gaps": len(planning_state.open_gaps),
+            "active_conflicts": len(planning_state.active_conflicts),
+            "invariants": len(planning_state.invariant_violations),
+            "sufficient": bool(sufficiency.sufficient) if sufficiency else False,
+            "failing_condition": sufficiency.failing_condition if sufficiency else None,
+            "heuristic_value": heuristic.value if heuristic else None,
+        }
 
     def _fetch_execution_history(self) -> List[str]:
         query = """

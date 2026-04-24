@@ -47,25 +47,25 @@ class BeliefBase:
         try:
             for tbox_path in self.tbox_files:
                 self.tbox_graph.parse(tbox_path, format="turtle")
-            logger.info("Loaded TBox files: %s", self.tbox_files)
+            logger.debug("Loaded TBox files: %s", self.tbox_files)
         except Exception as e:
             logger.warning("Could not load TBox files %s: %s", self.tbox_files, e)
 
         # 2) Load World ABox
         try:
             self._parse_local_turtle(self.world_graph, self.world_file)
-            logger.info(f"Loaded World Graph from {self.world_file}")
+            logger.debug(f"Loaded World Graph from {self.world_file}")
         except FileNotFoundError:
-            logger.warning(f"World file {self.world_file} not found. Starting fresh.")
+            logger.debug(f"World file {self.world_file} not found. Starting fresh.")
         except Exception as e:
             logger.error(f"Failed to load World Graph: {e}")
 
         # 3) Load Workbench ABox
         try:
             self._parse_local_turtle(self.workbench_graph, self.workbench_file)
-            logger.info(f"Loaded Workbench Graph from {self.workbench_file}")
+            logger.debug(f"Loaded Workbench Graph from {self.workbench_file}")
         except FileNotFoundError:
-            logger.warning(f"Workbench file {self.workbench_file} not found. Starting fresh.")
+            logger.debug(f"Workbench file {self.workbench_file} not found. Starting fresh.")
         except Exception as e:
             logger.error(f"Failed to load Workbench Graph: {e}")
 
@@ -134,7 +134,7 @@ class BeliefBase:
             # Link stable user (optional)
             self.world_graph.add((s, EX.hasUser, USER.Alex))
             self.save()
-            logger.info("Created session root in World", extra={"session": str(s)})
+            logger.debug("Created session root in World", extra={"session": str(s)})
 
     def save(self):
         """Persists the World and Workbench graphs to their respective files."""
@@ -249,7 +249,7 @@ class BeliefBase:
             g = self._get_target_graph(target)
             g.update(sparql_update)
             self.save()
-            logger.info(f"SPARQL Update executed successfully on {target}.")
+            logger.debug("SPARQL Update executed successfully on %s.", target)
         except Exception as e:
             logger.error(f"SPARQL Update failed on {target}: {e}")
             raise
@@ -265,7 +265,7 @@ class BeliefBase:
             for s, p, o in incoming_graph:
                 g.add((s, p, o))
                 count += 1
-            logger.info(f"BeliefBase merged {count} new triples into {target}.")
+            logger.debug("BeliefBase merged %d triples into %s.", count, target)
             self.save()
         except Exception as e:
             logger.error(f"BeliefBase MERGE failed on {target}: {e}")

@@ -14,6 +14,10 @@ class WorkbenchSnapshot(BaseModel):
     focus: Optional[str] = None
     gaps: List[str] = Field(default_factory=list)
     candidates: List[str] = Field(default_factory=list)
+    root_question: Optional[Dict[str, Any]] = None
+    subquestions: List[Dict[str, Any]] = Field(default_factory=list)
+    hypotheses: List[Dict[str, Any]] = Field(default_factory=list)
+    conflicts: List[Dict[str, Any]] = Field(default_factory=list)
     has_final_answer: bool = False
     active_response_type: Optional[str] = None
     active_draft_exists: bool = False

@@ -156,9 +156,13 @@ def commit_answer(question_uri: str, ctx: Optional[ToolContext] = None) -> str:
     content = ""
     retry_reason: str | None = None
     last_error: Exception | None = None
+    used_messages: List[Dict[str, str]] = []
+    raw_answer: Dict[str, Any] = {}
     for attempt in range(2):
         try:
-            answer = llm_json(_build_commit_messages(state, retry_reason=retry_reason), ctx=ctx)
+            used_messages = _build_commit_messages(state, retry_reason=retry_reason)
+            answer = llm_json(used_messages, ctx=ctx)
+            raw_answer = answer
             content = str(answer.get("content") or "").strip()
             if _is_commit_content_valid(content):
                 break
@@ -193,6 +197,19 @@ def commit_answer(question_uri: str, ctx: Optional[ToolContext] = None) -> str:
                 ]
             },
             "narrative": content,
+            "trace": {
+                "llm_calls": 2 if retry_reason else 1,
+                "focus_target": {"uri": question_uri, "kind": "question"},
+                "answer_preview": content[:240],
+                "answer_full": content,
+                "question": state.get("question", {}).get("content"),
+                "best_supported_hypothesis": next(
+                    (item.get("content") for item in state.get("hypotheses") or [] if item.get("status") == "Supported"),
+                    None,
+                ),
+                "llm_prompt": used_messages,
+                "llm_response": raw_answer,
+            },
         },
         ensure_ascii=False,
     )

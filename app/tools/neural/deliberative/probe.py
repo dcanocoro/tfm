@@ -70,51 +70,61 @@ def probe_target(
     cumulative_coverage = clamp(coverage_current)
     result_count = 0
     hypothesis_coverage: Dict[str, float] = {}
+    duplicate_sources_skipped = 0
+    non_actionable_count = 0
+    llm_evaluations = 0
+    evidence_items: List[Dict[str, Any]] = []
+    llm_prompts: List[List[Dict[str, str]]] = []
+    llm_responses: List[Dict[str, Any]] = []
 
     for idx, result in enumerate(search_results, start=1):
         source = str(result.get("url") or "")
         if source and source.startswith("http") and _source_exists(source, ctx):
+            duplicate_sources_skipped += 1
             continue
-        evaluation = llm_json(
-            [
-                {
-                    "role": "system",
-                    "content": (
-                        "Evaluate one evidence item against the target and competing hypotheses. "
-                        "Return JSON only."
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": json.dumps(
-                        {
-                            "target_text": target_text,
-                            "target_type": target_type,
-                            "result": result,
-                            "competing_hypotheses": hypotheses,
-                            "schema": {
-                                "content": "string",
-                                "source": "url",
-                                "relevance": "float 0..1",
-                                "coverage_delta": "float 0..1",
-                                "polarity_per_hypothesis": [
-                                    {
-                                        "hypothesis_uri": "string",
-                                        "polarity": "supports|contradicts|orthogonal",
-                                        "strength": "float 0..1",
-                                    }
-                                ],
-                            },
+        llm_evaluations += 1
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "Evaluate one evidence item against the target and competing hypotheses. "
+                    "Return JSON only."
+                ),
+            },
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "target_text": target_text,
+                        "target_type": target_type,
+                        "result": result,
+                        "competing_hypotheses": hypotheses,
+                        "schema": {
+                            "content": "string",
+                            "source": "url",
+                            "relevance": "float 0..1",
+                            "coverage_delta": "float 0..1",
+                            "polarity_per_hypothesis": [
+                                {
+                                    "hypothesis_uri": "string",
+                                    "polarity": "supports|contradicts|orthogonal",
+                                    "strength": "float 0..1",
+                                }
+                            ],
                         },
-                        ensure_ascii=True,
-                    ),
-                },
-            ],
-            ctx=ctx,
-        )
+                    },
+                    ensure_ascii=True,
+                ),
+            },
+        ]
+        evaluation = llm_json(messages, ctx=ctx)
+        if len(llm_prompts) < 3:
+            llm_prompts.append(messages)
+            llm_responses.append(evaluation)
         polarities = evaluation.get("polarity_per_hypothesis") or []
         actionable = [item for item in polarities if item.get("polarity") in {"supports", "contradicts"} and item.get("hypothesis_uri")]
         if not actionable:
+            non_actionable_count += 1
             continue
 
         local_id = f"e{idx}"
@@ -137,6 +147,14 @@ def probe_target(
                     "description": str(result.get("title") or "Evidence"),
                 },
                 "h_contribution": -1.0 * coverage_delta if relevance > 0.2 else 0.0,
+            }
+        )
+        evidence_items.append(
+            {
+                "title": str(result.get("title") or "Evidence"),
+                "source": str(evaluation.get("source") or source or "internal://source"),
+                "polarity": sorted({str(item.get("polarity")) for item in actionable}),
+                "content": str(evaluation.get("content") or result.get("content") or target_text)[:160],
             }
         )
         for link_idx, polarity in enumerate(actionable, start=1):
@@ -211,5 +229,22 @@ def probe_target(
     payload = {
         "epistemic": {"effects": effects},
         "narrative": f"Probe gathered {result_count} assessed evidence items for target {target_uri}.",
+        "trace": {
+            "focus_target": {
+                "uri": target_uri,
+                "content": target_text,
+                "type": target_type,
+                "coverage_before": clamp(coverage_current),
+                "coverage_after": cumulative_coverage,
+            },
+            "search_results": len(search_results),
+            "llm_calls": llm_evaluations,
+            "duplicate_sources_skipped": duplicate_sources_skipped,
+            "non_actionable_results": non_actionable_count,
+            "result_count": result_count,
+            "evidence_items": evidence_items[:3],
+            "llm_prompt": llm_prompts,
+            "llm_response": llm_responses,
+        },
     }
     return json.dumps(payload, ensure_ascii=False)

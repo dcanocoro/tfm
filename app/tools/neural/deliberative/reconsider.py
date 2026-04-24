@@ -167,38 +167,36 @@ def _fallback_reconsideration(conflict_uri: str, state: Dict[str, Any], ctx: Opt
 def reconsider_state(conflict_uri: str, ctx: Optional[ToolContext] = None) -> str:
     state = _load_reconsider_state(ctx)
     fallback = _fallback_reconsideration(conflict_uri, state, ctx)
-    reconsideration = llm_json(
-        [
-            {
-                "role": "system",
-                "content": (
-                    "Reconsider the epistemic state. "
-                    "When a hypothesis has at least two more contradictions than supports, and the competing hypothesis is materially better supported, refute the weaker one. "
-                    "Resolve conflicts decisively when the evidence asymmetry is clear because unresolved critical conflicts block completion. "
-                    "Return JSON only."
-                ),
-            },
-            {
-                "role": "user",
-                "content": json.dumps(
-                    {
-                        "focus_conflict_uri": conflict_uri,
-                        "state": state,
-                        "fallback_policy": {
-                            "clear_asymmetry_threshold": "contradictions >= supports + 2 and competing hypothesis net support at least 2 points higher",
-                        },
-                        "schema": {
-                            "retractions": [{"uri": "string", "reason": "string", "cascade": "bool"}],
-                            "new_status_by_uri": {"uri": "Refuted|Retracted|Challenged"},
-                            "conflict_resolutions": [{"conflict_uri": "string", "resolution": "string"}],
-                        },
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "Reconsider the epistemic state. "
+                "When a hypothesis has at least two more contradictions than supports, and the competing hypothesis is materially better supported, refute the weaker one. "
+                "Resolve conflicts decisively when the evidence asymmetry is clear because unresolved critical conflicts block completion. "
+                "Return JSON only."
+            ),
+        },
+        {
+            "role": "user",
+            "content": json.dumps(
+                {
+                    "focus_conflict_uri": conflict_uri,
+                    "state": state,
+                    "fallback_policy": {
+                        "clear_asymmetry_threshold": "contradictions >= supports + 2 and competing hypothesis net support at least 2 points higher",
                     },
-                    ensure_ascii=True,
-                ),
-            },
-            ],
-            ctx=ctx,
-        )
+                    "schema": {
+                        "retractions": [{"uri": "string", "reason": "string", "cascade": "bool"}],
+                        "new_status_by_uri": {"uri": "Refuted|Retracted|Challenged"},
+                        "conflict_resolutions": [{"conflict_uri": "string", "resolution": "string"}],
+                    },
+                },
+                ensure_ascii=True,
+            ),
+        },
+    ]
+    reconsideration = llm_json(messages, ctx=ctx)
     if not (reconsideration.get("retractions") or reconsideration.get("conflict_resolutions")):
         reconsideration = fallback
 
@@ -261,6 +259,27 @@ def reconsider_state(conflict_uri: str, ctx: Optional[ToolContext] = None) -> st
         {
             "epistemic": {"effects": effects},
             "narrative": "Reconsideration retracted unstable claims and resolved addressed conflicts.",
+            "trace": {
+                "llm_calls": 1,
+                "focus_target": {"uri": conflict_uri, "kind": "conflict"},
+                "retractions": [
+                    {
+                        "uri": str(item.get("uri") or ""),
+                        "reason": str(item.get("reason") or ""),
+                        "new_status": reconsideration.get("new_status_by_uri", {}).get(str(item.get("uri") or ""), HypothesisStatus.RETRACTED.value),
+                    }
+                    for item in reconsideration.get("retractions") or []
+                ],
+                "resolved_conflicts": [
+                    {
+                        "uri": str(item.get("conflict_uri") or conflict_uri),
+                        "resolution": str(item.get("resolution") or ""),
+                    }
+                    for item in reconsideration.get("conflict_resolutions") or []
+                ],
+                "llm_prompt": messages,
+                "llm_response": reconsideration,
+            },
         },
         ensure_ascii=False,
     )

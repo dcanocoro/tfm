@@ -117,6 +117,20 @@ def _effects_from_frame(frame: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "epistemic": {"effects": effects},
         "narrative": f"Framed question as {question_type} with {len(frame.get('subquestions') or [])} subquestions.",
+        "trace": {
+            "llm_calls": 1,
+            "focus_target": {
+                "kind": "root_question",
+                "content": canonical_question,
+                "question_type": question_type,
+            },
+            "created_items": {
+                "questions": [canonical_question] if canonical_question else [],
+                "subquestions": [str(item.get("content") or "").strip() for item in frame.get("subquestions") or [] if item.get("content")],
+                "hypotheses": [str(item.get("content") or "").strip() for item in frame.get("hypotheses") or [] if item.get("content")],
+                "assumptions": [str(item.get("content") or "").strip() for item in frame.get("assumptions") or [] if item.get("content")],
+            },
+        },
     }
 
 
@@ -141,11 +155,12 @@ def frame_question(user_input: str, ctx: Optional[ToolContext] = None) -> str:
         },
         "user_input": user_input,
     }
-    frame = llm_json(
-        [
-            {"role": "system", "content": "You produce high-quality epistemic frames. Output JSON only."},
-            {"role": "user", "content": json.dumps(prompt, ensure_ascii=True)},
-        ],
-        ctx=ctx,
-    )
-    return json.dumps(_effects_from_frame(frame), ensure_ascii=False)
+    messages = [
+        {"role": "system", "content": "You produce high-quality epistemic frames. Output JSON only."},
+        {"role": "user", "content": json.dumps(prompt, ensure_ascii=True)},
+    ]
+    frame = llm_json(messages, ctx=ctx)
+    payload = _effects_from_frame(frame)
+    payload["trace"]["llm_prompt"] = messages
+    payload["trace"]["llm_response"] = frame
+    return json.dumps(payload, ensure_ascii=False)

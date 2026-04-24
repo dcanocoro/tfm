@@ -112,39 +112,37 @@ def _conflict_exists(between_uris: List[str], ctx: Optional[ToolContext]) -> boo
 
 def synthesize_state(question_uri: str, ctx: Optional[ToolContext] = None) -> str:
     state = _load_state(ctx)
-    synthesis = llm_json(
-        [
-            {
-                "role": "system",
-                "content": (
-                    "Synthesize the epistemic state. Emit domain-specific warrants, honest gaps, and real conflicts. "
-                    "Return JSON only.\n\n"
-                    "CONFIDENCE RULES (strict):\n"
-                    "1. Each hypothesis has a 'confidence' field reflecting its current value in the knowledge base.\n"
-                    "2. You MUST NOT lower a hypothesis's confidence unless NEW contradictory evidence has appeared since the last synthesis.\n"
-                    "3. If you have no new evidence about a hypothesis, omit it from 'hypothesis_assessments' or restate its current confidence.\n"
-                    "4. New supporting evidence may raise confidence; absence of contradiction does NOT justify lowering it.\n"
-                ),
-            },
-            {
-                "role": "user",
-                "content": json.dumps(
-                    {
-                        "question_uri": question_uri,
-                        "state": state,
-                        "schema": {
-                            "hypothesis_assessments": [{"uri": "string", "new_confidence": "float", "rationale": "string"}],
-                            "warrants": [{"content": "string", "connects_evidence": ["uri"], "connects_hypothesis": "uri", "strength": "float"}],
-                            "gaps": [{"description": "string", "blocks_hypothesis": "uri", "criticality": "Blocking|Important|Optional"}],
-                            "conflicts": [{"description": "string", "between": ["uri", "uri"], "severity": "Critical|Moderate|Minor"}],
-                        },
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "Synthesize the epistemic state. Emit domain-specific warrants, honest gaps, and real conflicts. "
+                "Return JSON only.\n\n"
+                "CONFIDENCE RULES (strict):\n"
+                "1. Each hypothesis has a 'confidence' field reflecting its current value in the knowledge base.\n"
+                "2. You MUST NOT lower a hypothesis's confidence unless NEW contradictory evidence has appeared since the last synthesis.\n"
+                "3. If you have no new evidence about a hypothesis, omit it from 'hypothesis_assessments' or restate its current confidence.\n"
+                "4. New supporting evidence may raise confidence; absence of contradiction does NOT justify lowering it.\n"
+            ),
+        },
+        {
+            "role": "user",
+            "content": json.dumps(
+                {
+                    "question_uri": question_uri,
+                    "state": state,
+                    "schema": {
+                        "hypothesis_assessments": [{"uri": "string", "new_confidence": "float", "rationale": "string"}],
+                        "warrants": [{"content": "string", "connects_evidence": ["uri"], "connects_hypothesis": "uri", "strength": "float"}],
+                        "gaps": [{"description": "string", "blocks_hypothesis": "uri", "criticality": "Blocking|Important|Optional"}],
+                        "conflicts": [{"description": "string", "between": ["uri", "uri"], "severity": "Critical|Moderate|Minor"}],
                     },
-                    ensure_ascii=True,
-                ),
-            },
-            ],
-            ctx=ctx,
-        )
+                },
+                ensure_ascii=True,
+            ),
+        },
+    ]
+    synthesis = llm_json(messages, ctx=ctx)
 
     effects: List[Dict[str, Any]] = []
     supported_hypotheses = 0
@@ -365,6 +363,25 @@ def synthesize_state(question_uri: str, ctx: Optional[ToolContext] = None) -> st
         {
             "epistemic": {"effects": effects},
             "narrative": "Synthesis updated hypotheses, warrants, gaps, and conflicts.",
+            "trace": {
+                "llm_calls": 1,
+                "focus_target": {"uri": question_uri, "kind": "question"},
+                "hypothesis_assessments": [
+                    {
+                        "uri": str(item.get("uri") or ""),
+                        "new_confidence": clamp(float(item.get("new_confidence") or 0.0)),
+                        "rationale": str(item.get("rationale") or ""),
+                    }
+                    for item in synthesis.get("hypothesis_assessments") or []
+                ][:5],
+                "warrants": [str(item.get("content") or "") for item in synthesis.get("warrants") or [] if item.get("content")][:3],
+                "gaps": [str(item.get("description") or "") for item in synthesis.get("gaps") or [] if item.get("description")][:3],
+                "conflicts": [str(item.get("description") or "") for item in synthesis.get("conflicts") or [] if item.get("description")][:3],
+                "question_status": question_status,
+                "best_supported_uri": best_supported_uri,
+                "llm_prompt": messages,
+                "llm_response": synthesis,
+            },
         },
         ensure_ascii=False,
     )
