@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import json
-import os
 from typing import Any, Dict, List, Optional
 
 from tavily import TavilyClient
 
 from app.tools.neural.context import ToolContext
+from app.utils.config import settings
 
 
 def clamp(value: float, lower: float = 0.0, upper: float = 1.0) -> float:
@@ -37,7 +37,7 @@ def llm_json(
 
 
 def web_search(query: str, max_results: int = 5) -> List[Dict[str, Any]]:
-    api_key = os.getenv("TAVILY_API_KEY")
+    api_key = settings.TAVILY_API_KEY
     if not api_key:
         raise RuntimeError("Deliberative web search requires TAVILY_API_KEY.")
     client = TavilyClient(api_key=api_key)

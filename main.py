@@ -1,58 +1,42 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-# Import routers
 from app.routes.endpoint import router as agent_router
-
-# Import util
 from app.utils.config import settings
-from app.utils.logging import init_logging, get_logger, LoggingMiddleware
-
-# Import database-related components
-from app.db.base import Base  # Your declarative base
-from app.db.session import engine  # Your database engine
-
-# Import all models here so that Base has them registered
-from app.agent.models.session import AgentSession
-from app.agent.models.event import AgentEvent
-
+from app.utils.logging import LoggingMiddleware, get_logger, init_logging
 
 init_logging()
 logger = get_logger(__name__)
 
-
-def create_db_and_tables():
-    Base.metadata.create_all(bind=engine)
-
-
 app = FastAPI(
-    title="AI Orchestrator",
+    title="Neuro-Symbolic Deliberative Engine",
     version="0.1.0",
-    description="Microservicio para orquestar workflows de IA",
+    description="API mínima para el flujo deliberativo neuro-simbólico del TFM.",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 app.add_middleware(LoggingMiddleware)
-
 app.include_router(agent_router)
+
 
 @app.on_event("startup")
 def on_startup():
-    create_db_and_tables()
-    logger.info("Application startup")
+    logger.info("application_startup")
+
 
 @app.get("/health")
 def healthcheck():
-    logger.info("Health check")
+    logger.info("health_check")
     return {"status": "ok"}
+
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("main:app", host="0.0.0.0", port=settings.PORT, reload=True)

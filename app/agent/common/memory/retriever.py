@@ -1,5 +1,5 @@
 import logging
-from typing import Any
+from typing import Any, Optional
 
 from app.agent.common.memory.belief import BeliefBase
 from app.llm_client.llm_client import LLMClient
@@ -11,7 +11,7 @@ class SemanticRetriever:
     Component C: The Semantic Retriever
     Translates natural language directly into SPARQL using the BeliefBase schema.
     """
-    def __init__(self, belief_base: BeliefBase, llm_client: LLMClient):
+    def __init__(self, belief_base: Optional[BeliefBase], llm_client: LLMClient):
         self.belief_base = belief_base
         self.llm_client = llm_client
 

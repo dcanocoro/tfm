@@ -1,7 +1,6 @@
 from __future__ import annotations
-from typing import  Dict
+from typing import Dict
 
-from app.utils.config import Settings
 from app.llm_client.base_adapter import BaseAdapter
 from app.llm_client.openai_adapter import OpenAIAdapter
 
