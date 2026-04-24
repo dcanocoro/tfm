@@ -1,0 +1,350 @@
+@prefix fin:  <http://fin-agent.org/ontology/> .
+@prefix ex:   <http://fin-agent.org/memory/> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+#################################################################
+#    ONTOLOGY METADATA
+#################################################################
+<http://fin-agent.org/ontology/> rdf:type owl:Ontology ;
+    rdfs:label "CogMate Epistemic Ontology" ;
+    rdfs:comment """Ontología del agente deliberativo CogMate. Define la infraestructura
+    mínima del workbench deliberativo y el vocabulario epistémico de siete conceptos
+    (Question, Hypothesis, Evidence, Warrant, Gap, Conflict, Assumption) sobre el que
+    operan los cinco operadores Frame, Probe, Synthesize, Reconsider y CommitAnswer.
+    El namespace 'fin:' se conserva por razones históricas; el dominio conceptual
+    es puramente epistémico y agnóstico de dominio.""" .
+
+#################################################################
+#    1. PROPIEDADES BASE TRANSVERSALES
+#################################################################
+# Propiedades aplicables a múltiples clases. Se declaran sin dominio
+# explícito porque son reutilizadas en infraestructura y núcleo epistémico.
+
+fin:uid a owl:DatatypeProperty ;
+    rdfs:label "uid" ;
+    rdfs:comment "Identificador único (UUID) del nodo." ;
+    rdfs:range xsd:string .
+
+fin:createdAt a owl:DatatypeProperty ;
+    rdfs:label "createdAt" ;
+    rdfs:comment "Momento de creación del nodo." ;
+    rdfs:range xsd:dateTime .
+
+fin:updatedAt a owl:DatatypeProperty ;
+    rdfs:label "updatedAt" ;
+    rdfs:range xsd:dateTime .
+
+fin:content a owl:DatatypeProperty ;
+    rdfs:label "content" ;
+    rdfs:comment "Contenido textual del nodo (enunciado de pregunta, hipótesis, evidencia, etc.)." ;
+    rdfs:range xsd:string .
+
+fin:description a owl:DatatypeProperty ;
+    rdfs:label "description" ;
+    rdfs:comment "Descripción breve del nodo, utilizada en Gaps, Conflicts y Warrants." ;
+    rdfs:range xsd:string .
+
+fin:status a owl:DatatypeProperty ;
+    rdfs:label "status" ;
+    rdfs:comment "Estado del nodo dentro de su máquina de estados (ver REGISTRY en código Python)." ;
+    rdfs:range xsd:string .
+
+fin:confidence a owl:DatatypeProperty ;
+    rdfs:label "confidence" ;
+    rdfs:comment "Nivel de certeza en [0,1]. Aplica a Hipótesis y preguntas parcialmente respondidas." ;
+    rdfs:range xsd:decimal .
+
+#################################################################
+#    2. INFRAESTRUCTURA DELIBERATIVA
+#################################################################
+# Clases y propiedades que sostienen el ciclo de vida de una deliberación.
+# Son pre-epistémicas: soportan el loop Plan-Execute pero no participan
+# del razonamiento como tal.
+
+fin:DeliberativeContext a owl:Class ;
+    rdfs:label "DeliberativeContext" ;
+    rdfs:comment "Raíz de una sesión deliberativa. Enlaza WorkingSet, mensaje de usuario actual, historial de ejecución." .
+
+fin:WorkingSet a owl:Class ;
+    rdfs:label "WorkingSet" ;
+    rdfs:comment "Conjunto de conceptos activos en el workbench. Se popula durante la deliberación." .
+
+fin:UserMessage a owl:Class ;
+    rdfs:label "UserMessage" ;
+    rdfs:comment "Mensaje enviado por el usuario. Uno por turno." .
+
+fin:AgentResponse a owl:Class ;
+    rdfs:label "AgentResponse" ;
+    rdfs:comment "Respuesta final del agente tras CommitAnswer. Vive en el grafo World, no en Workbench." .
+
+ex:ExecutionStep a owl:Class ;
+    rdfs:label "ExecutionStep" ;
+    rdfs:comment "Registro ordenado de la ejecución de un operador. Se usa para historial y loop guard." .
+
+ex:InvariantViolation a owl:Class ;
+    rdfs:label "InvariantViolation" ;
+    rdfs:comment "Violación de invariante detectada por InvariantChecker tras aplicar un operador." .
+
+ex:RejectedProposal a owl:Class ;
+    rdfs:label "RejectedProposal" ;
+    rdfs:comment "Propuesta de patch rechazada por el ProposalCompiler antes de aplicarse." .
+
+# Relaciones de infraestructura
+fin:workingSet a owl:ObjectProperty ;
+    rdfs:domain fin:DeliberativeContext ; rdfs:range fin:WorkingSet .
+
+ex:latestUserMessage a owl:ObjectProperty ;
+    rdfs:domain fin:DeliberativeContext ; rdfs:range fin:UserMessage .
+
+ex:hasExecutionStep a owl:ObjectProperty ;
+    rdfs:domain fin:DeliberativeContext ; rdfs:range ex:ExecutionStep .
+
+ex:hasDeliberativeContext a owl:ObjectProperty ;
+    rdfs:domain ex:Session ; rdfs:range fin:DeliberativeContext .
+
+ex:hasAnswer a owl:ObjectProperty ;
+    rdfs:domain ex:Session ; rdfs:range fin:AgentResponse .
+
+# Atributos de infraestructura
+ex:text a owl:DatatypeProperty ;
+    rdfs:domain fin:UserMessage ; rdfs:range xsd:string .
+ex:messageId a owl:DatatypeProperty ;
+    rdfs:domain fin:UserMessage ; rdfs:range xsd:string .
+
+ex:operatorId a owl:DatatypeProperty ;
+    rdfs:domain ex:ExecutionStep ; rdfs:range xsd:string .
+ex:stepIndex a owl:DatatypeProperty ;
+    rdfs:domain ex:ExecutionStep ; rdfs:range xsd:integer .
+
+ex:forConcept a owl:ObjectProperty ;
+    rdfs:domain ex:InvariantViolation ;
+    rdfs:comment "Concepto al que apunta la violación." .
+ex:rule a owl:DatatypeProperty ;
+    rdfs:domain ex:InvariantViolation ; rdfs:range xsd:string .
+ex:detail a owl:DatatypeProperty ;
+    rdfs:domain ex:InvariantViolation ; rdfs:range xsd:string .
+
+ex:rejectionPhase a owl:DatatypeProperty ;
+    rdfs:domain ex:RejectedProposal ; rdfs:range xsd:string .
+ex:rejectionReason a owl:DatatypeProperty ;
+    rdfs:domain ex:RejectedProposal ; rdfs:range xsd:string .
+ex:failedEffectIndex a owl:DatatypeProperty ;
+    rdfs:domain ex:RejectedProposal ; rdfs:range xsd:integer .
+ex:details a owl:DatatypeProperty ;
+    rdfs:domain ex:RejectedProposal ; rdfs:range xsd:string .
+
+fin:answerContent a owl:DatatypeProperty ;
+    rdfs:domain fin:AgentResponse ; rdfs:range xsd:string .
+fin:answerStatus a owl:DatatypeProperty ;
+    rdfs:domain fin:AgentResponse ; rdfs:range xsd:string ;
+    rdfs:comment "Enum: Draft, Delivered, Archived." .
+fin:responseType a owl:DatatypeProperty ;
+    rdfs:domain fin:AgentResponse ; rdfs:range xsd:string ;
+    rdfs:comment "Enum: DirectAnswer, Brief, Comparison, Checklist." .
+
+#################################################################
+#    3. NÚCLEO EPISTÉMICO: SIETE CONCEPTOS
+#################################################################
+# Contribución central del TFM. Vocabulario mínimo para deliberación
+# genuina. Los siete conceptos son disjuntos por construcción.
+
+fin:EpistemicQuestion a owl:Class ;
+    rdfs:label "EpistemicQuestion" ;
+    rdfs:comment "Pregunta epistémica. Nodo raíz de una deliberación; también subclase EpistemicSubQuestion para descomposición." .
+
+fin:EpistemicSubQuestion a owl:Class ;
+    rdfs:label "EpistemicSubQuestion" ;
+    rdfs:subClassOf fin:EpistemicQuestion ;
+    rdfs:comment "Subpregunta derivada de una pregunta padre. Aporta cobertura parcial." .
+
+fin:EpistemicHypothesis a owl:Class ;
+    rdfs:label "EpistemicHypothesis" ;
+    rdfs:comment "Proposición falsable que responde (parcialmente) a una pregunta." .
+
+fin:EpistemicEvidence a owl:Class ;
+    rdfs:label "EpistemicEvidence" ;
+    rdfs:comment "Dato o enunciado fáctico que soporta o contradice una hipótesis." .
+
+fin:EpistemicWarrant a owl:Class ;
+    rdfs:label "EpistemicWarrant" ;
+    rdfs:comment "Regla inferencial que conecta evidencia con hipótesis (en sentido Toulmin). Refutable." .
+
+fin:EpistemicGap a owl:Class ;
+    rdfs:label "EpistemicGap" ;
+    rdfs:comment "Información necesaria que falta para cerrar una hipótesis. Puede ser Blocking, Important u Optional." .
+
+fin:EpistemicConflict a owl:Class ;
+    rdfs:label "EpistemicConflict" ;
+    rdfs:comment "Tensión explícita entre conceptos del workbench (típicamente dos hipótesis incompatibles)." .
+
+fin:EpistemicAssumption a owl:Class ;
+    rdfs:label "EpistemicAssumption" ;
+    rdfs:comment "Supuesto inferido o declarado. Puede ser defeasible o estricta." .
+
+# Disyunción mutua entre los siete conceptos epistémicos
+# (excluye EpistemicSubQuestion porque es subclase de EpistemicQuestion)
+[] a owl:AllDisjointClasses ;
+    owl:members (
+        fin:EpistemicQuestion
+        fin:EpistemicHypothesis
+        fin:EpistemicEvidence
+        fin:EpistemicWarrant
+        fin:EpistemicGap
+        fin:EpistemicConflict
+        fin:EpistemicAssumption
+    ) .
+
+#################################################################
+#    4. RELACIONES EPISTÉMICAS (ObjectProperties)
+#################################################################
+
+# Relaciones pregunta ↔ hipótesis
+fin:addressedBy a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicQuestion ; rdfs:range fin:EpistemicHypothesis ;
+    rdfs:comment "Una pregunta es abordada por una hipótesis candidata." .
+
+fin:answeredBy a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicQuestion ; rdfs:range fin:EpistemicHypothesis ;
+    rdfs:comment "Una pregunta queda respondida por una hipótesis (requiere Sufficiency)." .
+
+fin:parentQuestion a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicSubQuestion ; rdfs:range fin:EpistemicQuestion ;
+    rdfs:comment "Enlace de subpregunta a pregunta padre." .
+
+# Relaciones hipótesis ↔ evidencia (bidireccionales explícitas)
+fin:supportedBy a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicHypothesis ; rdfs:range fin:EpistemicEvidence ;
+    owl:inverseOf fin:supportsHypothesis .
+
+fin:contradictedBy a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicHypothesis ; rdfs:range fin:EpistemicEvidence ;
+    owl:inverseOf fin:contradictsHypothesis .
+
+fin:supportsHypothesis a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicEvidence ; rdfs:range fin:EpistemicHypothesis .
+
+fin:contradictsHypothesis a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicEvidence ; rdfs:range fin:EpistemicHypothesis .
+
+# Relaciones hipótesis ↔ gap
+fin:requiresGap a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicHypothesis ; rdfs:range fin:EpistemicGap .
+
+fin:blocksHypothesis a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicGap ; rdfs:range fin:EpistemicHypothesis .
+
+fin:resolvesGap a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicEvidence ; rdfs:range fin:EpistemicGap .
+
+fin:resolvedByEvidence a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicGap ; rdfs:range fin:EpistemicEvidence .
+
+# Relaciones warrant (conexión inferencial Toulmin)
+fin:connectsEvidence a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicWarrant ; rdfs:range fin:EpistemicEvidence .
+
+fin:connectsHypothesis a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicWarrant ; rdfs:range fin:EpistemicHypothesis .
+
+fin:challengedByConflict a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicWarrant ; rdfs:range fin:EpistemicConflict .
+
+# Relaciones de conflicto
+fin:conflictBetween a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicConflict ;
+    rdfs:comment "Participantes del conflicto (típicamente 2+ hipótesis o warrants)." .
+
+fin:conflictResolution a owl:DatatypeProperty ;
+    rdfs:domain fin:EpistemicConflict ; rdfs:range xsd:string ;
+    rdfs:comment "Descripción textual de la resolución aplicada." .
+
+# Relaciones de supuestos
+fin:supportsWarrant a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicAssumption ; rdfs:range fin:EpistemicWarrant .
+
+fin:challengedByEvidence a owl:ObjectProperty ;
+    rdfs:domain fin:EpistemicAssumption ; rdfs:range fin:EpistemicEvidence .
+
+#################################################################
+#    5. ATRIBUTOS EPISTÉMICOS (DatatypeProperties)
+#################################################################
+
+fin:questionType a owl:DatatypeProperty ;
+    rdfs:domain fin:EpistemicQuestion ; rdfs:range xsd:string ;
+    rdfs:comment "Enum: Factual, Causal, Comparative, Evaluative." .
+
+fin:strength a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal ;
+    rdfs:comment "Fuerza de un warrant o evidencia en [0,1]." .
+
+fin:modality a owl:DatatypeProperty ;
+    rdfs:domain fin:EpistemicEvidence ; rdfs:range xsd:string ;
+    rdfs:comment "Enum: Document, DataPoint, Inference, UserStatement." .
+
+fin:relevance a owl:DatatypeProperty ;
+    rdfs:domain fin:EpistemicEvidence ; rdfs:range xsd:decimal ;
+    rdfs:comment "Relevancia de una evidencia para el target en [0,1]." .
+
+fin:sourceUrl a owl:DatatypeProperty ;
+    rdfs:domain fin:EpistemicEvidence ; rdfs:range xsd:string ;
+    rdfs:comment "URL o URI de la fuente. Obligatorio para evidencia de modalidad DataPoint." .
+
+fin:coverageDelta a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal ;
+    rdfs:comment "Incremento acumulado de cobertura aportado a una subpregunta o hipótesis, en [0,1]." .
+
+fin:criticality a owl:DatatypeProperty ;
+    rdfs:domain fin:EpistemicGap ; rdfs:range xsd:string ;
+    rdfs:comment "Enum: Blocking, Important, Optional." .
+
+fin:severity a owl:DatatypeProperty ;
+    rdfs:domain fin:EpistemicConflict ; rdfs:range xsd:string ;
+    rdfs:comment "Enum: Critical, Moderate, Minor." .
+
+fin:rule a owl:DatatypeProperty ;
+    rdfs:domain fin:EpistemicWarrant ; rdfs:range xsd:string ;
+    rdfs:comment "Enunciado de la regla inferencial (p.ej. 'La estabilidad de pagos implica planificación financiera')." .
+
+fin:domain a owl:DatatypeProperty ;
+    rdfs:domain fin:EpistemicWarrant ; rdfs:range xsd:string ;
+    rdfs:comment "Dominio conceptual del warrant (p.ej. 'deliberative', 'financial', 'medical')." .
+
+fin:defeasible a owl:DatatypeProperty ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "True si el warrant o supuesto puede ser refutado por evidencia posterior." .
+
+fin:origin a owl:DatatypeProperty ;
+    rdfs:domain fin:EpistemicAssumption ; rdfs:range xsd:string ;
+    rdfs:comment "Enum: UserProvided, DomainKnowledge, Inferred." .
+
+#################################################################
+#    6. VOCABULARIO DE CONTROL (workbench)
+#################################################################
+# Propiedades usadas por el planificador y los operadores pero que
+# no son parte del vocabulario epistémico formal.
+
+ex:priority a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal ;
+    rdfs:comment "Prioridad relativa usada por el planificador para ordenar targets." .
+
+ex:rationale a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Justificación textual de una transición o retracción." .
+
+ex:cascadeRetraction a owl:DatatypeProperty ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "Indica que la retracción debe propagarse a warrants conectados." .
+
+#################################################################
+#    7. SESIÓN (memoria persistente)
+#################################################################
+
+ex:Session a owl:Class ;
+    rdfs:label "Session" ;
+    rdfs:comment "Sesión persistente en el grafo World. Ancla Historical Context y Agent Responses." .
+
+ex:hasUser a owl:ObjectProperty ;
+    rdfs:domain ex:Session .

@@ -29,12 +29,7 @@ class BeliefBase:
         elif tbox_file:
             configured_files.append(str(tbox_file))
         else:
-            configured_files.extend(
-                [
-                    "app/agent/symbolic/ontology_ops/ontology_v0.ttl",
-                    "app/agent/symbolic/ontology_ops/ontology_epistemic.ttl",
-                ]
-            )
+            configured_files.append("app/agent/symbolic/ontology_ops/ontology.ttl")
 
         # Define file paths
         self.tbox_files = self._resolve_tbox_paths(configured_files)
@@ -98,9 +93,8 @@ class BeliefBase:
         if not configured:
             candidate_paths.extend(
                 [
-                    pathlib.Path("app/agent/symbolic/ontology_ops/ontology_v0.ttl"),
-                    pathlib.Path("app/agent/symbolic/ontology_ops/ontology_epistemic.ttl"),
-                    pathlib.Path("app/agent/symbolic/ontology_v0.ttl"),
+                    pathlib.Path("app/agent/symbolic/ontology_ops/ontology.ttl"),
+                    pathlib.Path("app/agent/symbolic/ontology.ttl"),
                 ]
             )
 

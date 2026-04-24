@@ -177,12 +177,5 @@ REGISTRY = EpistemicConceptRegistry(
             optional_attributes=(),
             valid_relations=("fin:supportsWarrant", "fin:challengedByEvidence"),
         ),
-        "ArtifactFragment": EpistemicConceptSpec(
-            type_id="ArtifactFragment",
-            rdf_class="fin:ArtifactFragment",
-            required_attributes=("content",),
-            optional_attributes=("workbenchRef", "superseded"),
-            valid_relations=("fin:workbenchRef",),
-        ),
     }
 )
