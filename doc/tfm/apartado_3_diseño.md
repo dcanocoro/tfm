@@ -1,12 +1,16 @@
 # Capítulo 3. Diseño arquitectónico de CogMate
 
-Los capítulos anteriores han establecido el problema que motiva este trabajo. Los agentes basados en modelos de lenguaje han demostrado una capacidad creciente para actuar, usar herramientas, mantener contexto y resolver tareas complejas; sin embargo, esa competencia operativa no equivale necesariamente a deliberación explícita. En el sentido adoptado en esta tesis, deliberar exige algo más que producir texto razonado o encadenar acciones útiles: exige operar sobre un estado epistémico estructurado, revisable y susceptible de cierre.
+Los capítulos anteriores han establecido el problema que motiva este trabajo: los agentes basados en modelos de lenguaje pueden actuar, usar herramientas y producir explicaciones aparentemente razonadas, pero esa competencia operativa no equivale necesariamente a deliberación explícita. En el sentido adoptado en esta tesis, deliberar no significa únicamente generar una cadena textual de razonamiento, sino mantener y transformar un estado epistémico estructurado, inspeccionable y sometido a reglas de cierre.
 
-Este capítulo presenta la arquitectura propuesta para responder a ese problema. CogMate parte de una decisión fundacional: **el estado de la deliberación no reside en el contexto textual del LLM, sino en un grafo simbólico explícito**. A partir de esa decisión se derivan tres pilares arquitectónicos.
+CogMate responde a este problema mediante una decisión arquitectónica fundacional: **el estado activo de la deliberación no reside en la ventana de contexto del LLM, sino en un grafo simbólico explícito**. El modelo de lenguaje participa en el proceso, pero no es el propietario soberano del estado. Su función es proponer contenido semántico; la arquitectura simbólica decide cómo representar, validar, transformar y cerrar ese contenido dentro de una estructura deliberativa.
 
-El primer pilar es el **estado deliberativo estructurado**: un *workbench* RDF separado de la memoria persistente del sistema, en el que se representan preguntas, hipótesis, evidencias, justificaciones, lagunas, conflictos y supuestos. El segundo pilar es la **interfaz neural-simbólica bidireccional**: el LLM genera contenido epistémico provisional, pero no gobierna directamente el estado; el sistema simbólico selecciona operadores, valida propuestas y decide qué mutaciones pueden incorporarse al grafo. El tercer pilar es el **ciclo formal de control**: una gramática de operadores deliberativos transforma el workbench hasta que una condición de suficiencia autoriza el cierre.
+A partir de esta decisión se derivan tres pilares:
 
-La tesis arquitectónica que recorre el capítulo puede formularse así: CogMate no propone simplemente un agente con memoria, ni un LLM con herramientas, ni una capa simbólica explicativa añadida al final del proceso. Propone una arquitectura en la que la deliberación misma se convierte en un objeto de primera clase: explícito, consultable, transformable y verificable.
+1. **Estado deliberativo estructurado**, materializado en un *workbench* RDF separado de la memoria persistente del sistema.
+2. **Interfaz neural-simbólica bidireccional**, donde el LLM propone contenido epistémico y el sistema simbólico lo valida, sitúa y aplica.
+3. **Ciclo de control deliberativo**, basado en operadores con precondiciones, efectos, invariantes, heurística de orientación y condición interna de suficiencia.
+
+La tesis arquitectónica del capítulo puede formularse así: CogMate no propone simplemente un agente con memoria, ni un LLM con herramientas, ni una capa simbólica explicativa añadida al final del proceso. Propone una arquitectura en la que la deliberación se convierte en un objeto de primera clase: explícito, manipulable, auditable y sujeto a condiciones internas de cierre.
 
 ---
 
@@ -14,41 +18,71 @@ La tesis arquitectónica que recorre el capítulo puede formularse así: CogMate
 
 ## 3.1. El workbench como estructura de estado
 
-El primer pilar de CogMate es la externalización del estado deliberativo en una estructura explícita denominada **workbench**. Esta decisión responde directamente al problema formulado en los capítulos anteriores: si el razonamiento de un agente permanece absorbido por la ventana de contexto, los logs o la memoria textual, entonces resulta difícil inspeccionar qué hipótesis están activas, qué evidencias las soportan, qué conflictos impiden el cierre o bajo qué condiciones puede comprometerse una respuesta. El workbench se introduce precisamente para evitar esa disolución del razonamiento en el flujo textual.
+El primer pilar de CogMate es la externalización del estado deliberativo en una estructura explícita denominada **workbench**. Esta decisión responde directamente a una limitación de los agentes LLM convencionales: cuando el razonamiento permanece absorbido por el contexto textual, los logs o una memoria no estructurada, resulta difícil determinar qué hipótesis están activas, qué evidencias las soportan, qué conflictos impiden el cierre o bajo qué condiciones una respuesta puede considerarse suficientemente justificada.
 
-El workbench es un grafo RDF que representa el estado activo de una deliberación concreta. Se distingue del grafo **World**, que contiene el conocimiento persistente o consolidado del sistema. Mientras que World almacena aquello que el agente está dispuesto a conservar más allá del episodio actual, el workbench contiene aquello que todavía está siendo evaluado, comparado, soportado, cuestionado o corregido. Esta separación es fundamental: World representa memoria consolidada; Workbench representa razonamiento en curso.
+CogMate separa dos espacios de representación. El grafo **World** contiene conocimiento persistente o resultados ya comprometidos por el sistema. El grafo **Workbench**, en cambio, contiene el estado activo de una deliberación concreta: preguntas abiertas, hipótesis candidatas, evidencias disponibles, warrants inferenciales, lagunas, conflictos y supuestos. Esta separación está reflejada en la implementación mediante grafos diferenciados de `BeliefBase`: `world_graph`, `workbench_graph` y `tbox_graph`, junto con operaciones separadas de consulta y actualización sobre cada uno de ellos. 
 
-La distinción no es meramente técnica. No se trata solo de dividir datos entre dos contenedores, sino de separar dos tipos de compromiso epistémico. Una entidad presente en el workbench todavía forma parte de un proceso deliberativo abierto: puede ser reforzada, matizada, contradicha o retirada. Una entidad incorporada a World, en cambio, ha atravesado un proceso suficiente de estabilización y queda retenida como resultado comprometido. La arquitectura depende de no confundir estos dos niveles. Si todo se almacenara directamente en la memoria persistente, el sistema mezclaría hipótesis provisionales con conclusiones estabilizadas. Si todo permaneciera en el contexto del modelo, el razonamiento perdería independencia estructural y capacidad de inspección.
+La distinción no es solo técnica. World y Workbench representan dos niveles distintos de compromiso epistémico. Una entidad en el workbench sigue siendo provisional: puede ser reforzada, matizada, contradicha, retractada o sustituida. Una entidad en World representa un resultado que el sistema ha decidido conservar más allá del episodio deliberativo actual. Por eso, el cierre de una deliberación no consiste únicamente en producir texto, sino en trasladar una respuesta desde un espacio revisable hacia un espacio persistente de compromiso.
 
-El ciclo de vida del workbench es acotado. Se inicializa al comienzo de una interacción o episodio deliberativo, se puebla mediante las operaciones del sistema y se cierra cuando la deliberación termina. Durante ese ciclo, aloja los objetos epistémicos activos: la pregunta raíz, posibles subpreguntas, hipótesis candidatas, evidencias disponibles, warrants inferenciales, lagunas informativas, conflictos, supuestos y pasos de ejecución. Por tanto, no funciona como una memoria acumulativa general, sino como un espacio transitorio de trabajo cognitivo.
+Desde un punto de vista formal, puede representarse el estado deliberativo de CogMate como:
 
-La relevancia del workbench no reside únicamente en que sea un grafo RDF, sino en las propiedades arquitectónicas que esa decisión habilita. En primer lugar, permite **introspección simbólica**. El planificador no necesita reconstruir el estado de la deliberación interpretando texto libre, sino que puede consultar directamente una estructura tipada. En segundo lugar, permite **auditabilidad**. Las transformaciones relevantes del razonamiento no quedan encapsuladas en prompts y respuestas, sino que pueden registrarse como mutaciones trazables del grafo. En tercer lugar, permite **separación epistémica** entre lo provisional y lo comprometido. Finalmente, permite **terminación verificable**, porque el cierre puede definirse como un predicado sobre el propio estado representado.
+[
+W = (G_T, G_W, G_B, C, H)
+]
 
-Esta decisión conecta directamente con el argumento del capítulo anterior. Frente a agentes que conservan historia mediante contexto, logs o memoria vectorial, CogMate convierte el razonamiento en una estructura autónoma. El workbench no es simplemente “memoria”; es el soporte formal de la deliberación.
+donde:
 
-## 3.2. El vocabulario epistémico: conceptos mínimos para deliberar
+* (G_T) es el grafo de esquema u ontología;
+* (G_W) es el grafo World, que contiene conocimiento persistente;
+* (G_B) es el grafo Workbench, que contiene el estado deliberativo activo;
+* (C) es el contexto de ejecución de la sesión;
+* (H) es el historial ordenado de operadores ejecutados.
 
-Para que el workbench sea algo más que un grafo de datos, debe estar organizado mediante un vocabulario capaz de representar las unidades funcionales de una deliberación. CogMate adopta un conjunto acotado de conceptos epistémicos: **Question**, **SubQuestion**, **Hypothesis**, **Evidence**, **Warrant**, **Gap**, **Conflict** y **Assumption**.
+La deliberación no se define entonces como una secuencia textual, sino como una trayectoria sobre estados:
 
-La elección de este vocabulario no pretende agotar toda la riqueza de la argumentación humana. Tampoco busca reproducir de forma completa tradiciones filosóficas o lógicas como la teoría de la argumentación, la derrotabilidad o los modelos formales de creencias e intenciones. Su justificación es principalmente arquitectónica: cada concepto se introduce porque permite al sistema realizar una operación necesaria para deliberar. El vocabulario no describe simplemente el razonamiento; lo hace manipulable.
+[
+W_0 \rightarrow W_1 \rightarrow ... \rightarrow W_n
+]
 
-La **Question** constituye el foco de la deliberación. No es solo el texto inicial formulado por el usuario, sino la entidad que fija aquello que el sistema debe resolver. La pregunta raíz define el centro epistémico del episodio y, en última instancia, condiciona el criterio de cierre: no puede haber respuesta comprometida si la pregunta principal no ha sido funcionalmente abordada. La **SubQuestion** permite descomponer la pregunta raíz en componentes parciales, tratables de manera más granular. Gracias a ella, el sistema puede representar no solo si una cuestión está resuelta, sino qué aspectos de la cuestión han sido cubiertos y cuáles permanecen abiertos.
+Cada transición está mediada por un operador deliberativo. Esta formulación es deliberadamente modesta: no pretende constituir una semántica lógica completa del razonamiento, pero sí fija con precisión qué cuenta como estado, qué cuenta como transición y qué parte del sistema tiene autoridad para modificarlo.
 
-La **Hypothesis** representa una proposición candidata a responder total o parcialmente una pregunta. Es uno de los objetos centrales del workbench, porque porta el compromiso provisional del sistema. Una hipótesis puede estar abierta, soportada, incierta, contradicha, cuestionada, retractada o refutada. Su estado expresa la actitud epistémica del agente hacia una posible respuesta. Deliberar implica precisamente transformar esas actitudes a medida que se adquiere evidencia, se detectan conflictos o se revisan supuestos.
+El ciclo de vida del workbench es acotado. Se inicializa al comienzo de una interacción, se puebla mediante operadores y se cierra cuando el sistema alcanza una condición interna de suficiencia o cuando falla por ausencia de candidatos, error semántico o límite de pasos. En la implementación, el motor simbólico inicializa la sesión, limpia contenido deliberativo previo, registra el mensaje del usuario, evalúa el estado, selecciona operadores y ejecuta el ciclo `Plan → Execute → Update` hasta producir una respuesta o fallar. 
 
-La **Evidence** representa cualquier dato, observación, documento, resultado de herramienta o enunciado que afecte a una hipótesis. Su función no es meramente acumulativa. Una evidencia modifica el estado deliberativo porque puede soportar una hipótesis, contradecir otra, resolver una laguna o activar un conflicto. En CogMate, la evidencia no se almacena como texto aislado, sino como objeto relacionado con las hipótesis a las que afecta.
+La relevancia del workbench reside en cuatro propiedades. Primero, permite **introspección estructural**: el planificador consulta directamente el estado mediante SPARQL y no necesita reconstruirlo desde texto libre. Segundo, permite **auditabilidad**: las transformaciones quedan registradas como cambios sobre entidades tipadas. Tercero, preserva la **separación entre lo provisional y lo comprometido**. Cuarto, permite definir condiciones internas de cierre sobre el propio estado.
 
-El **Warrant** cumple una función inferencial. Conecta evidencia e hipótesis y hace explícito por qué una evidencia cuenta como soporte o contradicción de una determinada conclusión. Esta entidad es esencial porque evita que el sistema represente únicamente correlaciones superficiales entre datos y conclusiones. Al introducir warrants, CogMate puede distinguir entre “existe evidencia a favor” y “existe una justificación inferencial que explica por qué esa evidencia sostiene la hipótesis”. Además, un warrant puede ser desafiado, debilitado o invalidado, lo que abre la puerta a la revisión no monótona del razonamiento.
+Por tanto, el workbench no debe entenderse como una memoria ampliada. Es el soporte operativo de la deliberación.
 
-El **Gap** representa una carencia informativa estructurada. Su función es distinguir la incertidumbre difusa de una ausencia concreta que bloquea o limita la deliberación. El sistema no simplemente “no sabe”; sabe qué falta, qué hipótesis queda afectada por esa ausencia y hasta qué punto dicha carencia impide el cierre. Esta distinción es crucial para orientar la acción: un gap puede hacer que el sistema seleccione un operador de búsqueda o exploración en lugar de comprometer prematuramente una respuesta.
+## 3.2. El vocabulario epistémico: siete conceptos base y una especialización operativa
 
-El **Conflict** representa una tensión explícita entre elementos del workbench. Puede surgir entre hipótesis incompatibles, entre evidencias contradictorias, entre un warrant y nueva información, o entre una conclusión provisional y un supuesto cuestionado. Su función es activar mecanismos de corrección. En lugar de dejar que las inconsistencias permanezcan implícitas en el texto o en el contexto del modelo, CogMate las reifica como objetos deliberativos sobre los que se puede actuar.
+Para que el workbench sea deliberativo, no basta con que sea un grafo. Debe estar organizado mediante un vocabulario capaz de representar unidades funcionales de razonamiento. CogMate utiliza siete conceptos epistémicos base:
 
-Finalmente, la **Assumption** representa un supuesto que sostiene una línea de razonamiento. Muchas inferencias dependen de condiciones implícitas: supuestos sobre el dominio, sobre la validez de una fuente, sobre la estabilidad de una relación causal o sobre la aplicabilidad de una regla. Al hacer explícitos esos supuestos, la arquitectura permite que puedan ser revisados, desafiados o derrotados por nueva evidencia.
+1. **Question**
+2. **Hypothesis**
+3. **Evidence**
+4. **Warrant**
+5. **Gap**
+6. **Conflict**
+7. **Assumption**
 
-Tomados en conjunto, estos conceptos forman un vocabulario mínimo pero funcionalmente completo para el tipo de deliberación que CogMate persigue. Permiten formular problemas, descomponerlos, proponer respuestas candidatas, adquirir soporte, justificar inferencias, detectar carencias, representar tensiones, revisar compromisos y cerrar. El resultado no es una simple taxonomía de clases, sino un **grafo epistémico activo**: una configuración mutable de entidades y relaciones que representa el estado vivo del razonamiento.
+La implementación añade además `EpistemicSubQuestion` como especialización de `EpistemicQuestion`, no como octavo concepto epistémico independiente. Esta distinción es importante: la ontología declara la disyunción entre siete conceptos base y excluye explícitamente `EpistemicSubQuestion` de esa disyunción porque funciona como subclase de pregunta. 
 
-La importancia de este vocabulario se proyecta sobre el resto de la arquitectura. Solo porque el estado está organizado mediante conceptos con semántica funcional explícita puede el sistema definir operadores con precondiciones y efectos, calcular una heurística de distancia al cierre y verificar una condición de suficiencia. El vocabulario epistémico no es, por tanto, un añadido descriptivo al workbench; es aquello que lo convierte en un espacio deliberativo.
+La **Question** fija el foco de la deliberación. No representa simplemente el texto introducido por el usuario, sino aquello que debe ser resuelto. La **SubQuestion** permite descomponer la pregunta raíz en unidades parciales, pero sigue perteneciendo al dominio funcional de las preguntas.
+
+La **Hypothesis** representa una respuesta candidata. Es el principal portador de compromiso provisional. Puede encontrarse abierta, soportada, refutada, incierta, desafiada o retractada, de acuerdo con los estados definidos en el registro epistémico de la implementación. 
+
+La **Evidence** representa información relevante para una hipótesis. Puede proceder de documentos, datos, inferencias o declaraciones del usuario. Su función no es simplemente acumular datos, sino modificar el estado deliberativo al soportar, contradecir o resolver elementos del workbench.
+
+El **Warrant** representa la conexión inferencial entre evidencia e hipótesis. Su función es hacer explícito por qué una evidencia cuenta como soporte o contradicción. Esto evita que el grafo sea una simple colección de afirmaciones y permite representar la estructura argumentativa mínima de una conclusión.
+
+El **Gap** representa una carencia informativa. No expresa ignorancia genérica, sino una ausencia concreta que puede bloquear una hipótesis o impedir el cierre. La implementación distingue gaps bloqueantes, importantes y opcionales. 
+
+El **Conflict** representa una tensión explícita entre elementos del workbench. Puede surgir entre hipótesis, evidencias, supuestos o warrants. La implementación distingue conflictos activos, resueltos o aceptados, así como severidades críticas, moderadas o menores. 
+
+La **Assumption** representa un supuesto que sostiene una línea de razonamiento. Puede ser proporcionado por el usuario, derivado de conocimiento de dominio o inferido por el sistema. Además, puede ser activo, desafiado o retractado.
+
+Este vocabulario no pretende agotar la teoría de la argumentación ni formalizar por completo una lógica de creencias. Su justificación es arquitectónica: cada concepto existe porque habilita operaciones necesarias para deliberar. En conjunto, permiten formular problemas, generar hipótesis, incorporar soporte, justificar inferencias, detectar carencias, representar tensiones, revisar compromisos y cerrar una respuesta.
+
+La implementación refuerza esta idea mediante un `EpistemicConceptRegistry`, donde cada tipo declara estados válidos, atributos obligatorios, atributos opcionales y relaciones permitidas.  De este modo, el vocabulario no funciona solo como una taxonomía descriptiva, sino como una interfaz de validación para las transformaciones del estado.
 
 ---
 
@@ -56,124 +90,233 @@ La importancia de este vocabulario se proyecta sobre el resto de la arquitectura
 
 ## 3.3. El problema de la interfaz
 
-Una vez externalizado el estado deliberativo en un grafo simbólico, aparece una cuestión arquitectónica decisiva: **cómo debe interactuar el LLM con ese estado**. Esta pregunta es central porque una mala respuesta anularía la separación que el workbench intenta introducir.
+Una vez externalizado el estado en un grafo simbólico, surge una cuestión central: cómo debe interactuar el LLM con ese estado. CogMate adopta una respuesta basada en asimetría de roles.
 
-Si el LLM pudiera escribir libremente sobre el grafo, la integridad estructural del workbench quedaría subordinada a una fuente probabilística, no determinista y difícil de verificar. Si el modelo pudiera decidir autónomamente qué transformación aplicar en cada momento, el control del ciclo recaería precisamente en el componente cuya conducta se intenta gobernar. Y si pudiera leer el grafo como una memoria abierta e indiferenciada, el sistema volvería a depender de una relación laxa entre contexto textual y razonamiento.
+El LLM no escribe libremente sobre el workbench. Tampoco decide autónomamente qué transición de estado debe aplicarse. Su función es generar contenido epistémico provisional bajo un contrato estructurado. El sistema simbólico, en cambio, consulta el estado, selecciona operadores, prepara el contexto, valida las propuestas y aplica únicamente aquellas mutaciones que respetan las restricciones del grafo.
 
-Por ello, CogMate adopta una interfaz con **asimetría explícita de roles**. El LLM no es el soberano del estado. No decide por sí solo el ciclo, no muta directamente el grafo y no posee acceso irrestricto al workbench. Su función es generar contenido epistémico provisional en los momentos en que el sistema simbólico lo solicita. El motor simbólico, por su parte, no produce por sí solo contenido semántico rico, pero sí gobierna el marco de la deliberación: consulta el estado, selecciona operadores, define objetivos locales, prepara el contexto, valida la salida neuronal y decide qué efectos pueden incorporarse al workbench.
+Esta separación preserva el objetivo central de la arquitectura. Si el modelo pudiera modificar directamente el workbench, la supuesta estructura simbólica quedaría subordinada a una salida probabilística difícil de controlar. Si el modelo decidiera por sí mismo cuándo cerrar, el sistema volvería a depender de una impresión textual de suficiencia. CogMate evita ambas situaciones: el LLM propone; el sistema simbólico dispone.
 
-Esta separación de roles responde al posicionamiento neuro-simbólico defendido en el capítulo anterior. CogMate no sustituye el LLM por reglas simbólicas ni reduce el grafo a una memoria pasiva. El LLM aporta plasticidad semántica; el sistema simbólico aporta estructura, control y verificabilidad. La deliberación emerge de la interacción entre ambos, pero esa interacción está mediada por un protocolo. El modelo genera propuestas; el sistema decide si esas propuestas tienen forma, validez y lugar dentro del estado.
+La interfaz tiene dos direcciones:
 
-La interfaz tiene dos direcciones complementarias. En el flujo **neural→simbólico**, el LLM propone contenido epistémico que puede convertirse en mutaciones del grafo. En el flujo **simbólico→neural**, el estado simbólico orienta qué debe producir el LLM, bajo qué restricciones y con qué finalidad local. Esta bidireccionalidad impide concebir el sistema como una simple cadena de prompting. El workbench no es solo una memoria consultada por el modelo; es también la estructura que presiona, limita y dirige la generación.
+* **Neural → simbólica**: el LLM genera propuestas epistémicas que pueden convertirse en efectos sobre el grafo.
+* **Simbólica → neural**: el estado del workbench determina qué debe pedir el sistema al LLM, con qué operador, sobre qué foco y bajo qué restricciones.
 
-## 3.4. Flujo neural→simbólico: propuesta, validación y grounding
+Esta bidireccionalidad es una de las contribuciones más relevantes de la arquitectura. El grafo no es una memoria pasiva consultada por el modelo; es una estructura activa que orienta, limita y evalúa la generación.
 
-En el flujo que va del componente neuronal al simbólico, el LLM actúa como generador de **propuestas epistémicas tipadas**. Ante un operador determinado y un estado concreto del workbench, el modelo puede proponer hipótesis, evidencias, warrants, gaps, conflictos, supuestos o transiciones de estado. Sin embargo, el objetivo no es que el modelo responda libremente, sino que produzca una salida compatible con un contrato estructurado.
+## 3.4. Flujo neural→simbólico: propuestas, efectos y patches atómicos
 
-En CogMate, esta salida adopta la forma de un `OperatorOutput` que contiene un `EpistemicPayload`. Este payload puede entenderse como un conjunto de efectos epistémicos: creación de entidades, enlaces entre entidades o transiciones de estado. Por ejemplo, una ejecución de `Frame` puede crear una pregunta raíz, varias subpreguntas e hipótesis iniciales. Una ejecución de `Synthesize` puede enlazar evidencias con hipótesis mediante warrants, actualizar la confianza de una hipótesis o crear un conflicto. Una ejecución de `Reconsider` puede retractar una hipótesis o resolver un conflicto.
+En el flujo neural→simbólico, el LLM produce una salida estructurada que puede entenderse como una propuesta de modificación del estado. La implementación modela esta salida mediante un `OperatorOutput` que contiene un `EpistemicPayload`. Dicho payload se compone de efectos de tres tipos: `create`, `link` y `transition`. 
 
-La diferencia con un esquema puramente textual es decisiva. El LLM no devuelve simplemente “la respuesta” ni produce una explicación destinada a ser aceptada como tal. Devuelve una propuesta de modificación del estado deliberativo. Esa propuesta no tiene efecto directo hasta que el sistema simbólico la valida y la aplica. La autoridad sobre el estado permanece fuera del modelo.
+Formalmente, puede definirse el conjunto de efectos epistémicos como:
 
-En una formulación estricta, la salida del LLM puede concebirse como un patch atómico sobre el grafo. Este patch debe cumplir restricciones de tipo, respetar las relaciones permitidas por el vocabulario, no violar invariantes estructurales y ser coherente con el estado actual. Si la propuesta no satisface esas condiciones, puede ser rechazada, corregida o no aplicada. De este modo, la transición neural→simbólico no es una escritura directa, sino un proceso de **grounding controlado**.
+[
+E = { create(c), link(c_i, r, c_j), transition(c, s') }
+]
 
-La consecuencia conceptual es importante: el LLM no “piensa y escribe en la memoria”, sino que propone candidatos para el estado epistémico. Es el sistema simbólico quien decide si esos candidatos pasan a formar parte de la deliberación. Esta decisión aproxima CogMate a la lógica de los sistemas neuro-simbólicos y abductivos revisados en el capítulo anterior: el componente neuronal produce salidas tentativas; el componente simbólico las organiza, valida y hace operativas.
+donde:
 
-No obstante, CogMate desplaza ese patrón a un dominio específico. En lugar de convertir percepciones en símbolos perceptivos, convierte generación lingüística en contenido epistémico estructurado. El grounding no consiste en asociar una palabra a un objeto visual o una acción motora, sino en situar una propuesta del LLM dentro de una red de preguntas, hipótesis, evidencias y justificaciones. Esa es la particularidad de la arquitectura: el objeto de grounding es el razonamiento en curso.
+* (create(c)) introduce un nuevo concepto epistémico;
+* (link(c_i, r, c_j)) crea una relación válida entre dos conceptos;
+* (transition(c, s')) modifica el estado de un concepto existente.
 
-## 3.5. Flujo simbólico→neural: presión abductiva del estado
+Una propuesta del LLM no se aplica directamente. Primero se compila como un patch atómico:
 
-La dirección inversa de la interfaz es igualmente importante. El sistema simbólico no se limita a recibir propuestas del LLM; también determina **cuándo**, **sobre qué** y **bajo qué restricciones** debe producirlas. Esta dirección es la que convierte la interacción en algo distinto de una conversación libre.
+[
+P = (A^+, A^-, op, \Delta h)
+]
 
-En cada iteración, el planificador consulta el estado actual del workbench. A partir de ese estado, identifica qué operadores son elegibles, qué objetivos epistémicos permanecen abiertos y qué carencias o tensiones impiden el cierre. Con esa información selecciona un operador y construye el contexto que recibirá el LLM. Este contexto incluye una serialización parcial y orientada del workbench, la identidad del operador activo, el objetivo local y las restricciones relevantes.
+donde (A^+) son triples a añadir, (A^-) triples a eliminar, (op) es el operador que origina la propuesta y (\Delta h) es la contribución heurística declarada o esperada. La implementación contiene precisamente esta noción en `AtomicPatch`, con listas de triples a añadir y eliminar, operador asociado y variación heurística. 
 
-El modelo no recibe simplemente la historia completa de la interacción ni una instrucción genérica del tipo “razona sobre esto”. Recibe una tarea epistémica situada. Si el operador seleccionado es `Probe`, se le pide adquirir o formular evidencia relevante para un objetivo concreto. Si el operador es `Synthesize`, se le pide integrar evidencias y actualizar la estructura inferencial. Si el operador es `Reconsider`, se le pide revisar un conflicto, un supuesto o una hipótesis debilitada. La generación queda así sometida a una **presión funcional**.
+Antes de aplicarse, el patch pasa por varias validaciones:
 
-Esta presión puede entenderse como una forma de abducción dinámica. El estado actual del workbench define una carencia, tensión o insuficiencia; el LLM propone una posible resolución; el sistema simbólico evalúa si esa resolución puede integrarse coherentemente. La abducción no aparece aquí como un acto único de generación de hipótesis, sino como un mecanismo recurrente de construcción y revisión de una base epistémica en curso.
+1. El grafo destino debe ser válido: `workbench` o `world`.
+2. Los conceptos creados deben existir en el registro epistémico.
+3. Los atributos obligatorios deben estar presentes.
+4. Los estados deben pertenecer a la máquina de estados del concepto.
+5. Las relaciones deben ser válidas para el tipo de origen.
+6. Las referencias deben resolverse contra el grafo existente o contra entidades creadas en el mismo batch.
+7. El grafo resultante no debe violar invariantes.
 
-La noción de presión abductiva es útil porque muestra que el workbench no es pasivo. No solo registra lo que el sistema ha producido; también determina qué tipo de producción necesita. Un gap bloqueante presiona hacia la búsqueda de evidencia. Un conflicto activo presiona hacia la reconsideración. Una hipótesis sin soporte suficiente presiona hacia la síntesis o el probing. Una pregunta suficientemente respondida presiona hacia el cierre. En todos los casos, el estado simbólico dirige la atención del componente neuronal.
+Este último punto es especialmente importante. El sistema construye un grafo sombra, aplica sobre él los triples propuestos y ejecuta la comprobación de invariantes antes de modificar el estado real. Si hay violaciones, la propuesta se rechaza como `RejectedProposal`. 
 
-Esta asimetría preserva la tesis central de CogMate: el LLM opera bajo estructura, no bajo libertad total. Su potencia semántica se aprovecha precisamente porque el sistema le proporciona un marco de producción específico. La deliberación no emerge de pedir al modelo que “piense mejor”, sino de situarlo dentro de un ciclo donde cada generación responde a una necesidad epistémica representada simbólicamente.
+Esta arquitectura evita describir el grounding como una simple “traducción” de texto a RDF. Lo que ocurre es más preciso: el LLM propone una mutación; el sistema la compila, la valida y solo entonces la incorpora. La autoridad final sobre el estado permanece en el componente simbólico.
 
----
+## 3.5. Flujo simbólico→neural: el estado como presión de generación
 
-# Pilar III — Ciclo formal de control
+La dirección inversa de la interfaz es igualmente importante. El sistema simbólico no solo recibe propuestas del LLM; también decide cuándo solicitarlas, sobre qué foco y con qué objetivo funcional.
 
-## 3.6. Los operadores como gramática de transformaciones deliberativas
+En cada iteración, el planificador consulta el workbench y determina qué operadores son elegibles. Para ello, evalúa precondiciones SPARQL o precondiciones epistémicas sobre conceptos, estados y relaciones. La implementación contiene un `CandidateSelector` y un evaluador de precondiciones que filtran operadores en función del estado actual y, en el caso de operadores que lo exigen, de la suficiencia del estado. 
 
-El tercer pilar de CogMate es el ciclo de control que gobierna la evolución del workbench. Si el primer pilar define dónde reside el estado y el segundo cómo interactúa el LLM con él, el tercero define **cómo cambia ese estado a lo largo del tiempo**.
+El LLM no recibe una instrucción genérica del tipo “razona sobre esto”. Recibe una tarea situada. Si el operador seleccionado es `Frame`, debe transformar la entrada en pregunta, subpreguntas, hipótesis y supuestos. Si es `Probe`, debe aportar evidencia o información relevante. Si es `Synthesize`, debe integrar elementos existentes. Si es `Reconsider`, debe revisar conflictos o supuestos desafiados. Si es `CommitAnswer`, debe producir una respuesta final a partir de un estado ya considerado suficiente.
 
-El núcleo del ciclo son los **operadores deliberativos**. Un operador define una clase autorizada de transformación sobre el workbench. Esta restricción es fundamental: en CogMate no existe una mutación legítima del estado fuera del vocabulario operacional. Toda modificación significativa debe poder expresarse como efecto de un operador. Gracias a ello, la evolución del razonamiento no queda abierta a escrituras arbitrarias, sino encauzada por una gramática explícita de acciones epistémicas.
-
-CogMate define cinco operadores principales: `Frame`, `Probe`, `Synthesize`, `Reconsider` y `CommitAnswer`. En conjunto, estos operadores cubren el ciclo funcional de una deliberación: iniciar, explorar, integrar, corregir y cerrar.
-
-`Frame` transforma la entrada inicial del usuario en un estado epistémico de partida. Establece la pregunta raíz, puede descomponerla en subpreguntas, genera hipótesis candidatas y explicita supuestos iniciales. Sin este operador no hay todavía deliberación propiamente dicha, porque el sistema carece de un objeto estructurado sobre el que operar. `Frame` es el paso mediante el cual una petición lingüística se convierte en una configuración inicial del workbench.
-
-`Probe` adquiere o formula evidencia para un objetivo epistémico que requiere mayor soporte. Su función es reducir el déficit informativo del estado. Puede dirigirse a una subpregunta con baja cobertura, a una hipótesis insuficientemente soportada o a un gap que bloquea el cierre. `Probe` no cierra por sí mismo la deliberación; aporta material para que otros operadores puedan integrarlo.
-
-`Synthesize` integra la evidencia disponible en la estructura inferencial del workbench. No se limita a añadir datos, sino que produce organización: conecta evidencias con hipótesis, explicita warrants, actualiza niveles de confianza, identifica gaps y puede generar conflictos. Es el operador que convierte información dispersa en estado deliberativo coherente.
-
-`Reconsider` implementa la dimensión no monótona del sistema. Cuando aparecen conflictos activos, supuestos cuestionados, warrants debilitados o hipótesis contradichas, este operador permite revisar compromisos previos. Puede retractar una hipótesis, debilitar un warrant, resolver un conflicto o reestructurar una línea de razonamiento. Su presencia es esencial para que CogMate no sea un sistema meramente acumulativo. Deliberar implica poder corregirse.
-
-`CommitAnswer` es el operador de cierre. Su función no es seguir explorando ni reorganizar el workbench, sino comprometer una respuesta final y trasladar el resultado estabilizado al grafo World. A diferencia de los demás operadores, `CommitAnswer` está estrictamente condicionado por la suficiencia del estado. Solo puede ejecutarse cuando el workbench satisface las condiciones necesarias para cerrar.
-
-Estos operadores garantizan tres propiedades. Primero, **cobertura funcional**: el sistema dispone de acciones para iniciar, explorar, integrar, revisar y cerrar. Segundo, **disciplina estructural**: toda transformación debe respetar tipos, relaciones, precondiciones e invariantes. Tercero, **control deliberativo**: la evolución del razonamiento depende del estado y no de una secuencia fija ni de la iniciativa irrestricta del LLM.
-
-El resultado es una arquitectura en la que la deliberación puede entenderse como una trayectoria sobre un espacio de estados epistémicos. Cada operador transforma el workbench; cada transformación altera qué operadores serán elegibles después; y el ciclo continúa hasta que el estado alcanza suficiencia.
-
-## 3.7. h(W): orientación heurística hacia el cierre
-
-Para seleccionar operadores no basta con saber cuáles son formalmente posibles. En cada iteración puede haber varias acciones elegibles, y el sistema necesita una señal que oriente la trayectoria. CogMate introduce para ello una función heurística, denotada como **h(W)**, que evalúa el estado actual del workbench en términos de su distancia epistémica al cierre.
-
-La función h(W) no mide la calidad externa de la respuesta ni pretende demostrar verdad objetiva. Su función es interna: ayudar al planificador a decidir qué operación resulta más adecuada dado el estado actual. Para ello, observa propiedades del workbench que indican insuficiencia deliberativa. Entre ellas pueden encontrarse preguntas abiertas, gaps bloqueantes, conflictos activos, warrants cuestionados, supuestos desafiados, hipótesis sin soporte suficiente o violaciones de invariantes. También puede considerar señales positivas, como hipótesis soportadas, preguntas respondidas o conflictos resueltos.
-
-El valor de h(W) debe interpretarse como una señal de orientación, no como una magnitud teórica absoluta. La función no garantiza que el sistema siga una trayectoria óptima ni que alcance siempre la mejor respuesta posible. Sus pesos y términos son decisiones de diseño. Sin embargo, cumple una función arquitectónica importante: evita que el ciclo avance como una secuencia fija o como una cadena de decisiones opacas del LLM. La trayectoria se orienta por el propio estado.
-
-En términos operativos, el planificador puede estimar qué operador producirá una mayor reducción esperada de h(W). Si el estado contiene una pregunta sin formular adecuadamente, `Frame` será prioritario. Si existen gaps bloqueantes, `Probe` puede tener mayor valor. Si hay evidencia sin integrar, `Synthesize` resulta más adecuado. Si hay conflictos activos o supuestos desafiados, `Reconsider` gana relevancia. Si h(W) indica que no quedan insuficiencias críticas y la condición de suficiencia se cumple, el sistema puede habilitar `CommitAnswer`.
-
-La importancia conceptual de h(W) es que introduce una forma de orientación endógena. El sistema no avanza porque un guion externo le imponga una secuencia de pasos, sino porque el estado actual produce presión hacia ciertas transformaciones. La deliberación se convierte así en una dinámica guiada por la configuración del workbench.
-
-Conviene subrayar sus límites. h(W) no es una teoría universal de la deliberación ni una garantía formal de optimalidad. Es una política heurística diseñada para hacer operacional una intuición: un estado con preguntas abiertas, conflictos críticos y gaps bloqueantes está más lejos del cierre que un estado con hipótesis soportadas, conflictos resueltos y pregunta raíz respondida. Esta limitación será importante en la discusión final, pero no debilita su función arquitectónica dentro del prototipo.
-
-## 3.8. Sufficiency(W): condición verificable de terminación
-
-Junto a la heurística de orientación, CogMate define una condición de suficiencia, denotada como **Sufficiency(W)**. A diferencia de h(W), que orienta la selección de operadores, Sufficiency(W) cumple una función booleana: determina si el estado actual del workbench autoriza el cierre de la deliberación.
-
-Esta condición es una de las piezas más importantes de la arquitectura, porque responde a uno de los límites identificados en los capítulos anteriores. En muchos agentes LLM, el proceso termina cuando el modelo decide dejar de actuar, cuando no se producen nuevas llamadas a herramientas, cuando se alcanza un número máximo de pasos o cuando una política externa interrumpe la ejecución. En CogMate, en cambio, el cierre ideal depende de una propiedad verificable del estado.
-
-Sufficiency(W) puede incorporar varias condiciones. Debe existir una pregunta raíz identificada; esa pregunta debe estar funcionalmente respondida; debe existir al menos una hipótesis suficientemente soportada; no deben permanecer gaps críticos que bloqueen dicha hipótesis; no deben existir conflictos críticos activos; los warrants relevantes no deben estar desafiados sin resolución; y el grafo no debe violar invariantes estructurales. En conjunto, estas condiciones definen una configuración epistémica mínima para comprometer una respuesta.
-
-La suficiencia no equivale a certeza absoluta. Tampoco implica que la respuesta sea perfecta o que no existan posibles mejoras. Significa que, dadas las reglas de la arquitectura, el estado ha alcanzado un umbral razonable para cerrar. Esta distinción es importante: CogMate no pretende eliminar incertidumbre, sino hacer explícitas las condiciones bajo las cuales una respuesta puede ser comprometida.
-
-La relación entre Sufficiency(W) y `CommitAnswer` es estricta. `CommitAnswer` solo puede ejecutarse cuando la condición de suficiencia se satisface. De este modo, la terminación deja de ser una decisión textual del modelo y pasa a ser una consecuencia del estado deliberativo. El sistema no concluye porque “parece” haber razonado suficiente, sino porque puede verificar que el workbench cumple las propiedades requeridas.
-
-Esta condición refuerza además la separación entre Workbench y World. Mientras la suficiencia no se cumple, el resultado permanece en el espacio de razonamiento revisable. Cuando se cumple, `CommitAnswer` traslada la respuesta al grafo World como resultado estabilizado. El cierre no es solo parada del ciclo, sino transición entre dos niveles de compromiso epistémico: de la deliberación activa a la memoria consolidada.
-
-## 3.9. El ciclo completo de deliberación
-
-Integrando los elementos anteriores, el ciclo completo de CogMate puede describirse de la siguiente manera.
-
-En primer lugar, el sistema recibe una entrada del usuario. Esa entrada se registra y activa el inicio de un episodio deliberativo. El workbench se inicializa como espacio de trabajo epistémico, separado del grafo World. A continuación, el planificador evalúa el estado disponible. Si no existe una pregunta raíz, `Frame` se convierte en el operador necesario para transformar la entrada textual en una estructura deliberativa inicial.
-
-Una vez creado el estado inicial, el planificador consulta el workbench en cada iteración. El CandidateSelector filtra los operadores elegibles según sus precondiciones. La política de selección, orientada por h(W), elige el operador cuya ejecución parece más adecuada para reducir la insuficiencia epistémica. El sistema prepara entonces un contexto orientado para el LLM, que genera una propuesta estructurada. El SemanticExecutor valida esa propuesta, la convierte en efectos epistémicos y actualiza el grafo si cumple las restricciones correspondientes.
-
-Tras cada actualización, el ciclo vuelve a evaluar el workbench. Si persisten preguntas abiertas, gaps, conflictos o hipótesis insuficientemente soportadas, se seleccionan nuevos operadores. Si aparecen tensiones, `Reconsider` puede revisar compromisos previos. Si hay evidencia no integrada, `Synthesize` organiza el estado. Si falta información, `Probe` busca nuevo soporte. La secuencia no está fijada de antemano; emerge de la configuración del workbench.
-
-Cuando Sufficiency(W) se satisface, `CommitAnswer` queda habilitado. Este operador produce la respuesta final y la compromete en World. La deliberación concluye no porque se haya agotado un límite externo, sino porque el estado ha alcanzado una configuración suficiente. Así, el ciclo completo puede entenderse como una trayectoria desde una entrada lingüística inicial hasta una respuesta comprometida, mediada por un estado epistémico explícito.
-
-Este ciclo impide dos comportamientos indeseables. Por un lado, impide el cierre prematuro: el agente no puede comprometer una respuesta mientras persistan condiciones críticas no resueltas. Por otro lado, evita una ejecución indefinida sin criterio: el sistema dispone de una condición de cierre y de una heurística orientadora. Entre ambos extremos, la deliberación queda gobernada por el estado, el vocabulario epistémico, la interfaz neural-simbólica y la gramática de operadores.
+Esta dinámica puede entenderse como una forma de presión abductiva del estado. El workbench expresa qué falta, qué está abierto, qué está en conflicto o qué puede cerrarse; el LLM propone una continuación semántica; el sistema valida si esa continuación encaja en el estado. La generación neuronal queda así orientada por necesidades epistémicas explícitas, no por una secuencia fija de prompts.
 
 ---
 
-# Cierre del capítulo: propiedades emergentes de la arquitectura
+# Pilar III — Ciclo de control deliberativo
 
-Los tres pilares descritos no deben entenderse como mecanismos independientes. Forman una arquitectura unificada. El workbench proporciona el estado; la interfaz neural-simbólica regula la relación entre generación y control; el ciclo de operadores gobierna la transformación del estado hasta el cierre. De esta combinación emergen las propiedades que justifican CogMate como respuesta al problema formulado en los capítulos anteriores.
+## 3.6. Operadores como reglas de transición sobre el workbench
 
-La primera propiedad es la **separación de roles**. El LLM genera propuestas epistémicas, pero no gobierna el ciclo ni posee autoridad directa sobre el estado. El motor simbólico controla el workbench, selecciona operadores, valida efectos y decide cuándo se cumplen las condiciones de cierre. Esta separación permite aprovechar la flexibilidad semántica del modelo sin delegarle la soberanía arquitectónica del razonamiento.
+El tercer pilar de CogMate es el ciclo que gobierna la evolución del workbench. La unidad central de ese ciclo es el **operador deliberativo**.
 
-La segunda propiedad es la **auditabilidad**. Dado que el razonamiento se representa como un grafo explícito, el proceso puede inspeccionarse más allá de la respuesta final. Es posible reconstruir qué preguntas se formularon, qué hipótesis se consideraron, qué evidencias se incorporaron, qué warrants justificaron inferencias, qué gaps bloquearon el cierre y qué conflictos obligaron a reconsiderar. La traza deliberativa deja de ser exclusivamente narrativa y pasa a ser estructural.
+Un operador puede definirse como una regla de transición parcial:
 
-La tercera propiedad es la **corrección no monótona**. CogMate no se limita a acumular información. Al representar conflictos, supuestos y warrants, y al disponer de un operador específico de reconsideración, puede revisar compromisos previos cuando el estado lo exige. Una hipótesis puede ser debilitada, retractada o refutada; un warrant puede ser cuestionado; un conflicto puede resolverse mediante reorganización del estado. Esta capacidad es esencial para una deliberación genuina.
+[
+op = (pre, bind, tool, eff, target, \Delta h)
+]
 
-La cuarta propiedad es la **terminación verificable**. La respuesta final no depende únicamente de que el modelo decida detenerse ni de un límite externo de pasos. Depende de Sufficiency(W), una condición evaluada sobre el workbench. `CommitAnswer` solo puede ejecutarse cuando el estado satisface los requisitos mínimos de cierre. La terminación se convierte así en una propiedad del estado deliberativo, no en una impresión generativa.
+donde:
 
-Estas propiedades anticipan el papel del capítulo siguiente. El capítulo 4 no se limitará a mostrar una ejecución del sistema como demostración técnica, sino que analizará si las propiedades formuladas aquí aparecen efectivamente en una traza concreta. La pregunta ya no será solo cómo está diseñada la arquitectura, sino si su ejecución produce un estado explícito, transformaciones auditables, revisión de compromisos y cierre por suficiencia.
+* (pre) define las precondiciones de aplicabilidad;
+* (bind) especifica cómo extraer argumentos del workbench;
+* (tool) identifica la función neuronal o simbólica que genera la propuesta;
+* (eff) declara los tipos de efectos esperados;
+* (target) indica si la mutación se aplica sobre Workbench o World;
+* (\Delta h) expresa la contribución heurística esperada.
+
+La implementación recoge esta idea en las especificaciones de operadores (`OperatorSpec`) y en la lista `DELIBERATIVE_OPERATORS`, que contiene los cinco operadores principales: `Frame`, `Probe`, `Synthesize`, `Reconsider` y `CommitAnswer`. 
+
+`Frame` inicializa la deliberación. Su precondición exige que exista un mensaje de usuario reciente y que no exista todavía una pregunta raíz en el workbench. Su función es convertir una entrada lingüística en una configuración epistémica inicial.
+
+`Probe` busca o formula evidencia para un objetivo que requiere soporte adicional. Es un operador de exploración: reduce carencias informativas, pero no cierra por sí solo la deliberación.
+
+`Synthesize` integra evidencia, hipótesis, warrants, gaps y conflictos. Su función es organizar el material disponible en una estructura inferencial más coherente.
+
+`Reconsider` activa mecanismos de revisión cuando existen conflictos activos o supuestos desafiados. Sus efectos esperados incluyen transiciones sobre hipótesis y conflictos.  Este operador no constituye por sí solo una lógica no monótona completa, pero sí introduce mecanismos explícitos de retractación, debilitamiento y revisión de compromisos.
+
+`CommitAnswer` produce la respuesta final y la traslada al grafo World. A diferencia de los demás operadores, su papel no es explorar ni reorganizar el estado, sino cerrar la deliberación cuando las condiciones internas lo permiten.
+
+El conjunto de operadores define una gramática mínima de transformaciones deliberativas: iniciar, explorar, integrar, revisar y cerrar. Esta gramática no pretende cubrir todo posible razonamiento humano, pero sí proporciona una estructura operativa suficiente para el prototipo desarrollado.
+
+## 3.7. Invariantes estructurales del estado
+
+Además de precondiciones y efectos, CogMate incorpora invariantes sobre el workbench. Un invariante es una regla que debe cumplirse para que el estado resultante sea aceptable.
+
+La implementación incluye un `InvariantChecker` con reglas como:
+
+* una pregunta marcada como respondida debe tener enlace `answeredBy`;
+* una hipótesis soportada debe tener evidencia de soporte;
+* una hipótesis refutada debe tener evidencia contradictoria;
+* una evidencia enlazada debe apuntar a una hipótesis mediante soporte o contradicción;
+* un gap resuelto debe estar vinculado a evidencia que lo resuelve;
+* un conflicto resuelto debe tener una resolución;
+* una asunción no derrotabile no debe ser desafiada sin generar un conflicto. 
+
+Estas reglas no convierten el sistema en una lógica formal completa, pero sí elevan el nivel de rigor respecto a un agente LLM convencional. El estado no se acepta únicamente porque el modelo haya producido una salida plausible; se acepta si la mutación propuesta conserva propiedades estructurales mínimas.
+
+Formalmente, una transición puede expresarse como:
+
+[
+W_{t+1} = apply(P, W_t)
+]
+
+solo si:
+
+[
+pre_{op}(W_t) = true
+]
+
+[
+valid(P, W_t) = true
+]
+
+[
+Inv(W_{t+1}) = true
+]
+
+En caso contrario, la propuesta se rechaza o el ciclo falla. Esta formulación permite describir CogMate como un sistema de transición controlada sobre un grafo epistémico.
+
+## 3.8. h(W): política heurística de orientación, no teoría de optimalidad
+
+Para seleccionar entre operadores aplicables, CogMate introduce una función heurística (h(W)). Esta función evalúa el estado del workbench en términos de distancia interna al cierre. Sus términos pueden incluir preguntas abiertas, gaps bloqueantes, conflictos activos, hipótesis sin soporte, warrants cuestionados, supuestos desafiados o violaciones de invariantes.
+
+Es importante formular esta pieza con precisión. (h(W)) no es una teoría general de la deliberación, no mide verdad objetiva y no garantiza optimalidad. Es una **política de diseño**: una señal estructural que ayuda al planificador a escoger la siguiente transformación razonable dado el estado actual.
+
+La implementación refleja esta modestia. `HeuristicPolicy` ordena operadores candidatos usando el `expected_h_delta` declarado por cada operador y añade penalizaciones por repetición reciente.  Por tanto, el sistema no demuestra que la trayectoria seleccionada sea óptima; simplemente evita que la ejecución sea una secuencia rígida o una decisión opaca del LLM.
+
+La utilidad de (h(W)) es arquitectónica. Un estado con gaps bloqueantes y conflictos activos debe presionar hacia `Probe` o `Reconsider`; un estado con evidencia sin integrar debe presionar hacia `Synthesize`; un estado sin pregunta raíz debe presionar hacia `Frame`; un estado suficiente debe habilitar `CommitAnswer`.
+
+Así, (h(W)) debe leerse como una heurística endógena de control, no como una métrica epistemológica fuerte. Esta formulación protege mejor la tesis: el valor de CogMate no depende de que (h(W)) sea teóricamente óptima, sino de que el ciclo esté orientado por propiedades explícitas del estado en lugar de depender únicamente de la autopercepción generativa del modelo.
+
+## 3.9. Sufficiency(W): condición interna verificable de cierre
+
+Junto a la heurística, CogMate define una condición de suficiencia:
+
+[
+Sufficiency(W) \in {true, false}
+]
+
+Su función no es orientar el siguiente paso, sino decidir si el estado actual autoriza el cierre. Esta distinción es esencial: (h(W)) ordena la búsqueda; `Sufficiency(W)` habilita o bloquea `CommitAnswer`.
+
+Conviene evitar aquí la expresión “terminación formal” en sentido fuerte. CogMate no demuestra que toda deliberación termine para cualquier entrada, ni que el sistema sea completo, ni que alcance necesariamente una respuesta óptima. Lo que sí proporciona es una **condición interna y verificable de parada**: el sistema puede comprobar si el workbench satisface los requisitos mínimos para comprometer una respuesta.
+
+Una formulación razonable de `Sufficiency(W)` incluye las siguientes condiciones:
+
+[
+Sufficiency(W) =
+RootQuestion(W)
+\land Answered(RootQuestion)
+\land SupportedHypothesis(W)
+\land \neg BlockingGap(W)
+\land \neg CriticalConflict(W)
+\land \neg UnresolvedChallengedWarrant(W)
+\land Inv(W)
+]
+
+En términos menos formales, el sistema puede cerrar si existe una pregunta raíz, si dicha pregunta está funcionalmente respondida, si hay al menos una hipótesis suficientemente soportada, si no quedan gaps bloqueantes, si no hay conflictos críticos activos y si el estado respeta los invariantes estructurales.
+
+La implementación incorpora esta idea mediante un evaluador de suficiencia y mediante el filtrado de operadores que requieren suficiencia antes de poder ejecutarse. El `CandidateSelector` comprueba explícitamente si un operador marcado como dependiente de suficiencia puede ser considerado candidato. 
+
+Por tanto, el cierre en CogMate no depende únicamente de que el LLM “decida responder”. Depende de una propiedad evaluada sobre el workbench. Esto no equivale a terminación formal en sentido matemático fuerte, pero sí representa una mejora arquitectónica: el sistema dispone de un criterio interno, explícito y auditable para comprometer una respuesta.
+
+## 3.10. Revisión y retractación: una forma acotada de corrección no acumulativa
+
+Una crítica razonable sería afirmar que CogMate no implementa una lógica no monótona completa. Esa crítica debe aceptarse. La arquitectura no formaliza una semántica de modelos preferentes, circunscripción, lógica default ni argumentación derrotabile completa. Por tanto, sería excesivo afirmar que CogMate “resuelve” el razonamiento no monótono.
+
+Lo que sí incorpora son **mecanismos operativos de revisión y retractación**. La diferencia es importante. CogMate permite que nueva información altere compromisos previos porque el estado no es puramente acumulativo. Una hipótesis puede pasar de abierta a soportada, de soportada a desafiada, de desafiada a retractada o de abierta a refutada. Un conflicto puede activarse, resolverse o aceptarse. Un supuesto puede ser desafiado o retractado. Un warrant puede quedar cuestionado por un conflicto.
+
+Estos mecanismos están soportados por tres elementos:
+
+1. estados explícitos en el registro epistémico;
+2. efectos de transición sobre conceptos existentes;
+3. el operador `Reconsider`, activado por conflictos activos o supuestos desafiados. 
+
+La propiedad relevante no es, por tanto, “corrección no monótona” en sentido fuerte, sino **capacidad de revisión estructurada**. CogMate no solo añade nueva información al grafo; puede modificar el estatus epistémico de información previa. Esto basta para sostener una afirmación más prudente y defendible: la arquitectura introduce mecanismos explícitos de revisión y retractación que evitan que la deliberación sea meramente acumulativa.
+
+## 3.11. El ciclo completo de deliberación
+
+Integrando los elementos anteriores, el ciclo de CogMate puede describirse así.
+
+Primero, el sistema recibe una entrada del usuario y crea o actualiza el contexto deliberativo. El workbench se inicializa como espacio separado de razonamiento activo. El mensaje del usuario queda registrado como entrada del episodio.
+
+Segundo, el planificador construye una vista del estado actual. Evalúa precondiciones, calcula señales heurísticas, comprueba suficiencia y obtiene el conjunto de operadores candidatos.
+
+Tercero, una política heurística selecciona el operador más adecuado entre los candidatos. La decisión no depende únicamente del LLM, sino de la estructura del workbench, del historial reciente y de los efectos esperados de cada operador.
+
+Cuarto, el operador seleccionado prepara una tarea situada para el LLM o para una herramienta. El resultado no se interpreta como respuesta final inmediata, sino como propuesta de efectos epistémicos.
+
+Quinto, el `SemanticExecutor` y el compilador de propuestas convierten la salida en un patch sobre el grafo, validan tipos, relaciones, estados, referencias e invariantes, y aplican la mutación si resulta aceptable.
+
+Sexto, el sistema reconstruye el snapshot del workbench y vuelve a planificar. Si hay gaps, conflictos o hipótesis insuficientemente soportadas, continúa el ciclo. Si el estado satisface la condición de suficiencia, `CommitAnswer` queda habilitado y la respuesta final se compromete en World.
+
+La implementación del motor simbólico sigue precisamente este patrón: inicializa sesión y grafos, limpia el workbench, registra el mensaje, construye snapshots, planifica, ejecuta operadores, registra deltas epistémicos, detecta invariantes y finaliza cuando `CommitAnswer` produce la respuesta. 
+
+Este ciclo evita dos extremos. Por un lado, evita el cierre puramente generativo, donde el modelo responde porque textualmente parece haber terminado. Por otro lado, evita una deliberación sin criterio de parada. CogMate no demuestra terminación universal, pero sí proporciona un mecanismo explícito de control: cada paso debe estar autorizado por el estado y el cierre debe estar justificado por una condición interna de suficiencia.
+
+---
+
+# Cierre del capítulo: propiedades arquitectónicas resultantes
+
+Los tres pilares descritos forman una arquitectura unificada. El workbench proporciona el estado; la interfaz neural-simbólica regula la relación entre generación y control; y el ciclo de operadores transforma el estado hasta alcanzar una condición interna de cierre o fallar de forma explícita.
+
+De esta combinación emergen cuatro propiedades.
+
+La primera es la **separación de autoridad**. El LLM genera propuestas, pero no posee autoridad directa sobre el estado deliberativo. El sistema simbólico decide qué operadores son aplicables, qué efectos son válidos y cuándo puede cerrarse la deliberación.
+
+La segunda es la **auditabilidad estructural**. La deliberación puede inspeccionarse más allá de la respuesta final. Es posible reconstruir qué preguntas se abrieron, qué hipótesis se propusieron, qué evidencias se añadieron, qué warrants conectaron evidencia e hipótesis, qué gaps bloquearon el cierre y qué conflictos exigieron revisión.
+
+La tercera es la **revisión estructurada de compromisos**. CogMate no implementa una lógica no monótona completa, pero sí evita un razonamiento meramente acumulativo. La arquitectura permite desafiar, retractar, refutar o resolver elementos del workbench mediante transiciones explícitas.
+
+La cuarta es el **cierre verificable por suficiencia**. CogMate no prueba terminación formal en sentido fuerte, pero sí desplaza el cierre desde una decisión textual del modelo hacia una condición evaluable sobre el estado. La respuesta final se compromete cuando el workbench satisface los criterios internos definidos por la arquitectura.
+
+Estas propiedades preparan el terreno para el capítulo siguiente. El capítulo 4 no deberá limitarse a mostrar una ejecución del sistema, sino analizar si estas propiedades aparecen efectivamente en una traza concreta: si el estado se externaliza, si los operadores transforman el grafo, si las propuestas se validan, si existen mecanismos reales de revisión y si el cierre se produce por suficiencia y no por mera finalización textual del LLM.
