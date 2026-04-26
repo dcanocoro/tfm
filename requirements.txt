@@ -6,4 +6,6 @@ openai
 structlog
 rdflib
 tavily-python
+langgraph
+langchain-core
 pytest
