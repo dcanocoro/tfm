@@ -6,11 +6,13 @@ from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 
 
-TerminationReason = Literal["finish_action", "step_limit"]
+TerminationReason = Literal["commit_answer", "step_limit", "error", "fallback_text"]
 
 
-class ReactState(TypedDict):
+class B1State(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
     step_count: int
     final_answer: str | None
     termination: TerminationReason | None
+    error: str | None
+

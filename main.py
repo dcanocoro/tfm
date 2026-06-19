@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from baseline_react.endpoint import router as baseline_router
+from baseline_b1.endpoint import router as baseline_b1_router
 from app.routes.endpoint import router as agent_router
 from app.utils.config import settings
 from app.utils.logging import LoggingMiddleware, get_logger, init_logging
@@ -24,7 +24,7 @@ app.add_middleware(
 )
 app.add_middleware(LoggingMiddleware)
 app.include_router(agent_router)
-app.include_router(baseline_router)
+app.include_router(baseline_b1_router)
 
 
 @app.on_event("startup")

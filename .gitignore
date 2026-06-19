@@ -19,3 +19,5 @@ data/
 gitingest-ingest/
 gitingest-ingest/*
 gitingest-ingest
+
+/docs
